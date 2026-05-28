@@ -73,6 +73,5 @@ export const noDivisionCurrencies = [
   "xau",
 ]
 
-// export const IRAN_COUNTRY_CODE = "ir"
-export const IRAN_COUNTRY_CODE = "dk"
+export const IRAN_COUNTRY_CODE = "ir"
 export const PERSIAN_LOCALE = "fa"
