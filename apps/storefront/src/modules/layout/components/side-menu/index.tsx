@@ -2,6 +2,7 @@
 
 import { Popover, PopoverPanel, Transition } from "@headlessui/react"
 import i18n from "@lib/i18n"
+import type { StoreProductCategory } from "@lib/data/categories"
 import { XMark } from "@medusajs/icons"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { Text } from "@modules/common/components/ui"
@@ -10,11 +11,19 @@ import { Fragment } from "react"
 const SideMenuItems = [
   { label: i18n.t("navigation.home"), href: "/", testId: "home-link" },
   { label: i18n.t("navigation.store"), href: "/store", testId: "store-link" },
-  { label: i18n.t("navigation.account"), href: "/account", testId: "account-link" },
+  {
+    label: i18n.t("navigation.account"),
+    href: "/account",
+    testId: "account-link",
+  },
   { label: i18n.t("navigation.cart"), href: "/cart", testId: "cart-link" },
 ]
 
-const SideMenu = () => {
+const SideMenu = ({
+  categories = [],
+}: {
+  categories?: StoreProductCategory[]
+}) => {
   return (
     <div className="h-full">
       <div className="flex items-center h-full">
@@ -62,22 +71,49 @@ const SideMenu = () => {
                         <XMark />
                       </button>
                     </div>
-                    <ul className="flex flex-col gap-6 items-start justify-start">
-                      {SideMenuItems.map((item) => {
-                        return (
-                          <li key={item.href}>
-                            <LocalizedClientLink
-                              href={item.href}
-                              className="text-3xl leading-10 hover:text-ui-fg-disabled"
-                              onClick={close}
-                              data-testid={item.testId}
-                            >
-                              {item.label}
-                            </LocalizedClientLink>
-                          </li>
-                        )
-                      })}
-                    </ul>
+                    <div className="flex flex-col gap-8 items-start justify-start">
+                      <ul className="flex flex-col gap-6 items-start justify-start">
+                        {SideMenuItems.map((item) => {
+                          return (
+                            <li key={item.href}>
+                              <LocalizedClientLink
+                                href={item.href}
+                                className="text-3xl leading-10 hover:text-ui-fg-disabled"
+                                onClick={close}
+                                data-testid={item.testId}
+                              >
+                                {item.label}
+                              </LocalizedClientLink>
+                            </li>
+                          )
+                        })}
+                      </ul>
+
+                      {categories.length > 0 && (
+                        <nav
+                          aria-label={i18n.t("footer.categories")}
+                          className="w-full"
+                        >
+                          <p className="mb-3 txt-compact-small text-ui-fg-on-color/70">
+                            {i18n.t("footer.categories")}
+                          </p>
+                          <ul className="flex flex-col gap-3 items-start justify-start">
+                            {categories.map((category) => (
+                              <li key={category.id}>
+                                <LocalizedClientLink
+                                  href={`/categories/${category.handle}`}
+                                  className="text-xl leading-8 hover:text-ui-fg-disabled"
+                                  onClick={close}
+                                  data-testid="side-menu-category-link"
+                                >
+                                  {category.name}
+                                </LocalizedClientLink>
+                              </li>
+                            ))}
+                          </ul>
+                        </nav>
+                      )}
+                    </div>
                     <Text className="flex justify-between txt-compact-small">
                       {i18n.t("footer.copyright", {
                         year: new Date().getFullYear(),
