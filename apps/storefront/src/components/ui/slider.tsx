@@ -1,9 +1,10 @@
 "use client"
 
-import { Children, useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
+import { Children, useCallback, useEffect, useMemo, useState } from "react"
 import useEmblaCarousel from "embla-carousel-react"
 import { cn } from "@lib/utils"
+import { ArrowLeft, ArrowRight } from "@medusajs/icons"
 
 export type SliderProps = {
   items?: ReactNode[]
@@ -51,7 +52,7 @@ export function Slider({
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: "start",
     containScroll: "trimSnaps",
-    direction: "ltr",
+    direction: "rtl",
     ...options,
   })
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -147,14 +148,14 @@ export function Slider({
             onClick={scrollPrevious}
             disabled={!canScrollPrevious}
           >
-            ←
+            <ArrowRight className="size-6" />
           </CarouselButton>
           <CarouselButton
             label={nextLabel}
             onClick={scrollNext}
             disabled={!canScrollNext}
           >
-            →
+            <ArrowLeft className="size-6" />
           </CarouselButton>
         </div>
       )}
