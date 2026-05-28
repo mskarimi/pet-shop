@@ -2,7 +2,8 @@
 
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
-import { getAuthHeaders, getCacheOptions } from "./cookies"
+import { orderService } from "@services/orders"
+import { getAuthHeaders } from "./cookies"
 import { HttpTypes } from "@medusajs/types"
 
 export const retrieveOrder = async (id: string) => {
@@ -10,21 +11,15 @@ export const retrieveOrder = async (id: string) => {
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("orders")),
-  }
-
-  return sdk.client
-    .fetch<HttpTypes.StoreOrderResponse>(`/store/orders/${id}`, {
-      method: "GET",
-      query: {
+  return orderService
+    .retrieve(
+      id,
+      {
         fields:
           "*payment_collections.payments,*items,*items.metadata,*items.variant,*items.product",
       },
-      headers,
-      next,
-      cache: "force-cache",
-    })
+      { headers },
+    )
     .then(({ order }) => order)
     .catch((err) => medusaError(err))
 }
@@ -32,30 +27,23 @@ export const retrieveOrder = async (id: string) => {
 export const listOrders = async (
   limit: number = 10,
   offset: number = 0,
-  filters?: Record<string, unknown>
+  filters?: Record<string, unknown>,
 ) => {
   const headers = {
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("orders")),
-  }
-
-  return sdk.client
-    .fetch<HttpTypes.StoreOrderListResponse>(`/store/orders`, {
-      method: "GET",
-      query: {
+  return orderService
+    .list(
+      {
         limit,
         offset,
         order: "-created_at",
         fields: "*items,+items.metadata,*items.variant,*items.product",
         ...filters,
       },
-      headers,
-      next,
-      cache: "force-cache",
-    })
+      { headers },
+    )
     .then(({ orders }) => orders)
     .catch((err) => medusaError(err))
 }
@@ -66,7 +54,7 @@ export const createTransferRequest = async (
     error: string | null
     order: HttpTypes.StoreOrder | null
   },
-  formData: FormData
+  formData: FormData,
 ): Promise<{
   success: boolean
   error: string | null
@@ -87,7 +75,7 @@ export const createTransferRequest = async (
       {
         fields: "id, email",
       },
-      headers
+      headers,
     )
     .then(({ order }) => ({ success: true, error: null, order }))
     .catch((err) => ({ success: false, error: err.message, order: null }))
