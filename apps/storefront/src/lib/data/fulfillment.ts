@@ -1,30 +1,20 @@
 "use server"
 
-import { sdk } from "@lib/config"
 import { HttpTypes } from "@medusajs/types"
-import { getAuthHeaders, getCacheOptions } from "./cookies"
+import { fulfillmentService } from "@services/fulfillment"
+import { getAuthHeaders } from "./cookies"
 
 export const listCartShippingMethods = async (cartId: string) => {
   const headers = {
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("fulfillment")),
-  }
-
-  return sdk.client
-    .fetch<HttpTypes.StoreShippingOptionListResponse>(
-      `/store/shipping-options`,
+  return fulfillmentService
+    .listShippingOptions(
       {
-        method: "GET",
-        query: {
-          cart_id: cartId,
-        },
-        headers,
-        next,
-        cache: "force-cache",
-      }
+        cart_id: cartId,
+      },
+      { headers },
     )
     .then(({ shipping_options }) => shipping_options)
     .catch(() => {
@@ -35,34 +25,26 @@ export const listCartShippingMethods = async (cartId: string) => {
 export const calculatePriceForShippingOption = async (
   optionId: string,
   cartId: string,
-  data?: Record<string, unknown>
+  data?: Record<string, unknown>,
 ) => {
   const headers = {
     ...(await getAuthHeaders()),
   }
 
-  const next = {
-    ...(await getCacheOptions("fulfillment")),
+  const body: { cart_id: string; data?: Record<string, unknown> } = {
+    cart_id: cartId,
   }
-
-  const body = { cart_id: cartId, data }
 
   if (data) {
     body.data = data
   }
 
-  return sdk.client
-    .fetch<{ shipping_option: HttpTypes.StoreCartShippingOption }>(
-      `/store/shipping-options/${optionId}/calculate`,
-      {
-        method: "POST",
-        body,
-        headers,
-        next,
-      }
-    )
+  return fulfillmentService
+    .calculateShippingOption(optionId, body, { headers })
     .then(({ shipping_option }) => shipping_option)
     .catch((_e) => {
       return null
     })
 }
+
+export type StoreCartShippingOption = HttpTypes.StoreCartShippingOption
