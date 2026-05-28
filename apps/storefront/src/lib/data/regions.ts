@@ -1,8 +1,11 @@
 "use server"
 
 import { sdk } from "@lib/config"
+import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { HttpTypes } from "@medusajs/types"
 import { getCacheOptions } from "./cookies"
+
+let iranRegionCache: HttpTypes.StoreRegion | null = null
 
 export const listRegions = async () => {
   const next = {
@@ -32,28 +35,19 @@ export const retrieveRegion = async (id: string) => {
     .then(({ region }) => region)
 }
 
-const regionMap = new Map<string, HttpTypes.StoreRegion>()
-
-export const getRegion = async (countryCode: string) => {
-  if (regionMap.has(countryCode)) {
-    return regionMap.get(countryCode)
+export const getIranRegion = async () => {
+  if (iranRegionCache) {
+    return iranRegionCache
   }
 
   const regions = await listRegions()
 
-  if (!regions) {
-    return null
-  }
+  iranRegionCache =
+    regions.find((region) =>
+      region.countries?.some((country) => country.iso_2 === IRAN_COUNTRY_CODE)
+    ) ?? null
 
-  regions.forEach((region) => {
-    region.countries?.forEach((c) => {
-      regionMap.set(c?.iso_2 ?? "", region)
-    })
-  })
-
-  const region = countryCode
-    ? regionMap.get(countryCode)
-    : regionMap.get("us")
-
-  return region
+  return iranRegionCache
 }
+
+export const getRegion = async (_countryCode?: string) => getIranRegion()

@@ -10,17 +10,17 @@ type ConvertToLocaleParams = {
 
 export const convertToLocale = ({
   amount,
-  currency_code,
-  minimumFractionDigits,
-  maximumFractionDigits,
-  locale = "en-US",
+  currency_code: _currencyCode,
+  minimumFractionDigits = 0,
+  maximumFractionDigits = 0,
+  locale = "fa-IR",
 }: ConvertToLocaleParams) => {
-  return currency_code && !isEmpty(currency_code)
-    ? new Intl.NumberFormat(locale, {
-        style: "currency",
-        currency: currency_code,
-        minimumFractionDigits,
-        maximumFractionDigits,
-      }).format(amount)
-    : amount.toString()
+  if (isEmpty(_currencyCode)) {
+    return amount.toString()
+  }
+
+  return `${new Intl.NumberFormat(locale, {
+    minimumFractionDigits,
+    maximumFractionDigits,
+  }).format(amount)} تومان`
 }

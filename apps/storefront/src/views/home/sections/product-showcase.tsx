@@ -1,5 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { Button, ProductCard, ProductCarousel, Section } from "@components/ui"
+import { t } from "@lib/i18n"
 import { HomeLink } from "../components/home-link"
 
 export function ProductShowcase({
@@ -25,7 +26,7 @@ export function ProductShowcase({
       description={description}
       action={
         <HomeLink countryCode={countryCode} href="/store">
-          <Button variant="outline">View all</Button>
+          <Button variant="outline">{t("home.viewAll")}</Button>
         </HomeLink>
       }
     >
@@ -34,7 +35,7 @@ export function ProductShowcase({
           <ProductCard
             key={product.id}
             product={product}
-            href={`/${countryCode}/products/${product.handle}`}
+            href={`/products/${product.handle}`}
             badge={badge}
           />
         ))}

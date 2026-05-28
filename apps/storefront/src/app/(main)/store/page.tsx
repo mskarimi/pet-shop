@@ -1,11 +1,13 @@
 import { Metadata } from "next"
 
+import { IRAN_COUNTRY_CODE } from "@lib/constants"
+import { t } from "@lib/i18n"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import StoreTemplate from "@modules/store/templates"
 
 export const metadata: Metadata = {
-  title: "Store",
-  description: "Explore all of our products.",
+  title: t("metadata.store.title"),
+  description: t("metadata.store.description"),
 }
 
 type Params = {
@@ -13,21 +15,13 @@ type Params = {
     sortBy?: SortOptions
     page?: string
   }>
-  params: Promise<{
-    countryCode: string
-  }>
 }
 
 export default async function StorePage(props: Params) {
-  const params = await props.params;
-  const searchParams = await props.searchParams;
+  const searchParams = await props.searchParams
   const { sortBy, page } = searchParams
 
   return (
-    <StoreTemplate
-      sortBy={sortBy}
-      page={page}
-      countryCode={params.countryCode}
-    />
+    <StoreTemplate sortBy={sortBy} page={page} countryCode={IRAN_COUNTRY_CODE} />
   )
 }

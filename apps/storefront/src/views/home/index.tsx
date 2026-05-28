@@ -1,3 +1,4 @@
+import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
 import { getHomeProducts } from "./services"
 import { BlogSection } from "./sections/blog-section"
@@ -25,21 +26,21 @@ export async function HomeView({
       <CategoryShortcuts countryCode={countryCode} />
       <ProductShowcase
         countryCode={countryCode}
-        title="Popular right now"
-        description="A horizontally scrollable shelf optimized for fast product comparison on every screen size."
+        title={t("home.popularTitle")}
+        description={t("home.popularDescription")}
         products={popularProducts}
-        badge="Popular"
+        badge={t("home.popularBadge")}
       />
       <PromotionalBanners />
       <BrandShowcase />
       <ProductShowcase
         countryCode={countryCode}
-        title="Best sellers"
-        description="High-confidence picks for food, care, and play, presented with price, rating, and quick action affordances."
+        title={t("home.bestTitle")}
+        description={t("home.bestDescription")}
         products={
           bestSellerProducts.length ? bestSellerProducts : popularProducts
         }
-        badge="Best seller"
+        badge={t("home.bestBadge")}
       />
       <CampaignSection countryCode={countryCode} />
       <BlogSection />

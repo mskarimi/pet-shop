@@ -2,19 +2,19 @@ import Link from "next/link"
 import { AnchorHTMLAttributes, ReactNode } from "react"
 
 type HomeLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
-  countryCode: string
+  countryCode?: string
   href: string
   children: ReactNode
 }
 
 export function HomeLink({
-  countryCode,
+  countryCode: _countryCode,
   href,
   children,
   ...props
 }: HomeLinkProps) {
   return (
-    <Link href={`/${countryCode}${href}`} {...props}>
+    <Link href={href} {...props}>
       {children}
     </Link>
   )
