@@ -1,5 +1,7 @@
-import { ReactNode } from "react"
+import { Children } from "react"
+import type { ReactNode } from "react"
 import { cn } from "@lib/utils"
+import { Slider } from "./slider"
 
 export type ProductCarouselProps = {
   children: ReactNode
@@ -8,15 +10,16 @@ export type ProductCarouselProps = {
 
 export function ProductCarousel({ children, className }: ProductCarouselProps) {
   return (
-    <div
-      className={cn(
-        "-mx-4 overflow-x-auto px-4 pb-4 no-scrollbar small:mx-0 small:px-0",
-        className,
-      )}
-    >
-      <div className="grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-4 small:auto-cols-[minmax(250px,1fr)] medium:auto-cols-[minmax(280px,1fr)]">
-        {children}
-      </div>
-    </div>
+    <Slider
+      items={Children.toArray(children)}
+      options={{ dragFree: true }}
+      className={cn("-mx-4 px-4 pb-4 small:mx-0 small:px-0", className)}
+      viewportClassName="overflow-hidden"
+      containerClassName="gap-4"
+      slideClassName="flex-[0_0_220px] small:flex-[0_0_250px] medium:flex-[0_0_280px]"
+      controls
+      dots={false}
+      ariaLabel="Product carousel"
+    />
   )
 }
