@@ -2,43 +2,43 @@ import { HomeArticle, HomeBanner, HomeCategory } from "../types"
 
 export const petCategories: HomeCategory[] = [
   {
-    title: "Cat",
-    description: "Food, litter, toys",
+    title: "گربه",
+    description: "غذا، خاک، اسباب‌بازی",
     href: "/store",
     icon: "🐈",
     accent: "bg-orange-50",
   },
   {
-    title: "Dog",
-    description: "Meals, treats, care",
+    title: "سگ",
+    description: "غذا، تشویقی، مراقبت",
     href: "/store",
     icon: "🐕",
     accent: "bg-emerald-50",
   },
   {
-    title: "Bird",
-    description: "Seed, cages, health",
+    title: "پرنده",
+    description: "دان، قفس، سلامت",
     href: "/store",
     icon: "🦜",
     accent: "bg-sky-50",
   },
   {
-    title: "Fish",
-    description: "Aquarium essentials",
+    title: "ماهی",
+    description: "ملزومات آکواریوم",
     href: "/store",
     icon: "🐠",
     accent: "bg-cyan-50",
   },
   {
-    title: "Small pets",
-    description: "Hamster & rabbit",
+    title: "حیوانات کوچک",
+    description: "همستر و خرگوش",
     href: "/store",
     icon: "🐹",
     accent: "bg-amber-50",
   },
   {
-    title: "Veterinary",
-    description: "Diet & supplements",
+    title: "دامپزشکی",
+    description: "رژیم و مکمل",
     href: "/store",
     icon: "🩺",
     accent: "bg-rose-50",
@@ -47,20 +47,20 @@ export const petCategories: HomeCategory[] = [
 
 export const promotionalBanners: HomeBanner[] = [
   {
-    eyebrow: "Healthy routines",
-    title: "Vet-approved nutrition for every life stage",
+    eyebrow: "روتین سالم",
+    title: "تغذیه مورد تأیید دامپزشک برای هر سن",
     description:
-      "Shop curated dry food, wet food, treats, and supplements with easy recurring delivery.",
-    actionLabel: "Explore nutrition",
+      "غذای خشک، غذای تر، تشویقی و مکمل‌های منتخب را با خریدی ساده تهیه کنید.",
+    actionLabel: "مشاهده تغذیه",
     tone: "mint",
     icon: "🥣",
   },
   {
-    eyebrow: "Weekend campaign",
-    title: "Bundle toys, grooming, and litter essentials",
+    eyebrow: "کمپین آخر هفته",
+    title: "باندل اسباب‌بازی، نظافت و ملزومات روزانه",
     description:
-      "Create a care basket and discover soft savings across daily essentials.",
-    actionLabel: "Build a bundle",
+      "سبد مراقبت بسازید و برای ملزومات روزانه حیوان خانگی خود انتخاب‌های به‌صرفه پیدا کنید.",
+    actionLabel: "ساخت باندل",
     tone: "amber",
     icon: "🎁",
   },
@@ -79,33 +79,30 @@ export const brands = [
 
 export const articles: HomeArticle[] = [
   {
-    title: "How to transition your pet to a new food safely",
-    excerpt:
-      "A simple seven-day plan that keeps sensitive stomachs comfortable.",
-    category: "Nutrition",
-    readTime: "4 min read",
+    title: "چطور غذای حیوان خانگی را بدون مشکل تغییر دهیم؟",
+    excerpt: "یک برنامه هفت‌روزه ساده برای حفظ آرامش معده‌های حساس.",
+    category: "تغذیه",
+    readTime: "۴ دقیقه مطالعه",
     icon: "🥗",
   },
   {
-    title: "The modern checklist for a calmer grooming day",
-    excerpt:
-      "Tools, timing, and positive reinforcement tips for cats and dogs.",
-    category: "Care",
-    readTime: "6 min read",
+    title: "چک‌لیست مدرن برای روز نظافت آرام‌تر",
+    excerpt: "ابزار، زمان‌بندی و نکات تشویق مثبت برای گربه‌ها و سگ‌ها.",
+    category: "مراقبت",
+    readTime: "۶ دقیقه مطالعه",
     icon: "🛁",
   },
   {
-    title: "Smart enrichment ideas for indoor pets",
-    excerpt:
-      "Turn mealtime and playtime into confidence-building daily rituals.",
-    category: "Wellness",
-    readTime: "5 min read",
+    title: "ایده‌های هوشمند سرگرمی برای حیوانات خانگی داخل خانه",
+    excerpt: "وعده غذایی و زمان بازی را به روتین روزانه اعتمادساز تبدیل کنید.",
+    category: "سلامت",
+    readTime: "۵ دقیقه مطالعه",
     icon: "🧩",
   },
 ]
 
 export const trustHighlights = [
-  { label: "Same-day dispatch", value: "24h" },
-  { label: "Curated brands", value: "120+" },
-  { label: "Happy pet parents", value: "50k+" },
+  { label: "ارسال سریع", value: "۲۴ساعت" },
+  { label: "برند منتخب", value: "+۱۲۰" },
+  { label: "رضایت مشتریان", value: "+۵۰هزار" },
 ]
