@@ -1,5 +1,3 @@
-const path = require("path")
-
 module.exports = {
   darkMode: "class",
   presets: [require("@medusajs/ui-preset")],
@@ -159,9 +157,7 @@ module.exports = {
     },
   },
   plugins: [
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require("tailwindcss-radix")(),
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     require("tailwindcss-animate"),
   ],
 }
