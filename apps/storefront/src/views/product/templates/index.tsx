@@ -1,7 +1,10 @@
 import React, { Suspense } from "react"
 
 import { t } from "@lib/i18n"
-import ImageGallery from "@views/product/components/image-gallery"
+import {
+  ImageGallery,
+  type ImageGalleryImage,
+} from "@components/ui/image-gallery"
 import ProductActions from "@views/product/components/product-actions"
 import ProductOnboardingCta from "@views/product/components/product-onboarding-cta"
 import RelatedProducts from "@views/product/components/related-products"
@@ -299,6 +302,17 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
   const reviewSummary = getReviewSummary(metadata)
   const reviews = getReviews(metadata)
   const details = buildDetails(product)
+  const galleryImages: ImageGalleryImage[] = images.flatMap((image) =>
+    image.url
+      ? [
+          {
+            id: image.id,
+            src: image.url,
+            alt: product.title,
+          },
+        ]
+      : [],
+  )
 
   return (
     <>
@@ -307,7 +321,7 @@ const ProductTemplate: React.FC<ProductTemplateProps> = ({
         data-testid="product-container"
       >
         <div className="lg:sticky lg:top-28">
-          <ImageGallery images={images} title={product.title} />
+          <ImageGallery images={galleryImages} title={product.title} />
         </div>
 
         <section className="rounded-[2rem] border border-slate-100 bg-white p-5 shadow-sm md:p-8">
