@@ -1,14 +1,14 @@
 import { notFound } from "next/navigation"
 
-import { listProducts } from "@lib/data/products"
+import { getAuthHeaders } from "@lib/data/cookies"
 import { getRegion } from "@lib/data/regions"
+import { createQueryClient } from "@lib/react-query"
 import { HttpTypes } from "@medusajs/types"
-import RefinementList from "@modules/store/components/refinement-list"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import type { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import { categoryProductsInfiniteQueryOptions } from "@queries/category-products"
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 import CategoryProductGrid from "./components/category-product-grid"
 import CategorySidebar from "./components/category-sidebar"
-
-const PRODUCT_LIMIT = 12
 
 type CategoryTemplateProps = {
   category: HttpTypes.StoreProductCategory
@@ -66,17 +66,18 @@ export default async function CategoryTemplate({
     return null
   }
 
-  const {
-    response: { products, count },
-  } = await listProducts({
-    pageParam: 1,
-    queryParams: {
-      limit: PRODUCT_LIMIT,
-      category_id: [activeCategory.id],
-      order: sort === "created_at" ? "created_at" : undefined,
-    },
-    countryCode,
-  })
+  const productQueryInput = {
+    categoryId: activeCategory.id,
+    regionId: region.id,
+    sortBy: sort,
+  }
+  const queryClient = createQueryClient()
+
+  await queryClient.prefetchInfiniteQuery(
+    categoryProductsInfiniteQueryOptions(productQueryInput, {
+      headers: await getAuthHeaders(),
+    }),
+  )
 
   return (
     <main
@@ -84,18 +85,19 @@ export default async function CategoryTemplate({
       data-testid="category-container"
       dir="rtl"
     >
-      <div className="flex flex-col gap-6 small:flex-row-reverse small:items-start">
+      <div className="flex flex-col gap-6 small:flex-row small:items-start">
         <CategorySidebar
           categories={
             categories.length ? categories : flattenCategories([category])
           }
           currentCategoryHandle={category.handle}
           selectedCategoryHandle={selectedCategory?.handle}
+          sortBy={sort}
         />
 
         <section className="min-w-0 flex-1">
           <div className="mb-6 rounded-large border border-ui-border-base bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-4 medium:flex-row medium:items-start medium:justify-between">
+            <div className="flex flex-col gap-4">
               <div className="text-right">
                 <p className="text-sm text-ui-fg-muted">دسته‌بندی</p>
                 <h1
@@ -110,18 +112,16 @@ export default async function CategoryTemplate({
                   </p>
                 )}
               </div>
-
-              <RefinementList sortBy={sort} data-testid="sort-by-container" />
             </div>
           </div>
 
-          <CategoryProductGrid
-            categoryId={activeCategory.id}
-            regionId={region.id}
-            sortBy={sort}
-            initialProducts={products}
-            initialCount={count}
-          />
+          <HydrationBoundary state={dehydrate(queryClient)}>
+            <CategoryProductGrid
+              categoryId={activeCategory.id}
+              regionId={region.id}
+              sortBy={sort}
+            />
+          </HydrationBoundary>
         </section>
       </div>
     </main>
