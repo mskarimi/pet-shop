@@ -139,19 +139,7 @@ export default function CategoryProductGrid({
   }
 
   return (
-    <div className="space-y-4" dir="rtl">
-      <div className="flex items-center justify-between gap-4 text-sm text-ui-fg-muted">
-        <span>
-          {products.length} از {totalCount} محصول
-        </span>
-        {query.isFetching && (
-          <span className="inline-flex items-center gap-2">
-            <Spinner />
-            بروزرسانی...
-          </span>
-        )}
-      </div>
-
+    <div className="relative space-y-4" dir="rtl">
       <List
         className="no-scrollbar"
         defaultHeight={listHeight}

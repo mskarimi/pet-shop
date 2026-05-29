@@ -96,25 +96,6 @@ export default async function CategoryTemplate({
         />
 
         <section className="min-w-0 flex-1">
-          <div className="mb-6 rounded-large border border-ui-border-base bg-white p-5 shadow-sm">
-            <div className="flex flex-col gap-4">
-              <div className="text-right">
-                <p className="text-sm text-ui-fg-muted">دسته‌بندی</p>
-                <h1
-                  className="mt-1 text-2xl-semi text-ui-fg-base"
-                  data-testid="category-page-title"
-                >
-                  {activeCategory.name}
-                </h1>
-                {activeCategory.description && (
-                  <p className="mt-3 max-w-3xl text-base-regular text-ui-fg-subtle">
-                    {activeCategory.description}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
           <HydrationBoundary state={dehydrate(queryClient)}>
             <CategoryProductGrid
               categoryId={activeCategory.id}
