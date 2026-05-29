@@ -4,7 +4,7 @@ import { t } from "@lib/i18n"
 import {
   ImageGallery,
   type ImageGalleryImage,
-} from "@components/ui/image-gallery"
+} from "@components/image-gallery"
 import ProductActions from "@views/product/components/product-actions"
 import ProductOnboardingCta from "@views/product/components/product-onboarding-cta"
 import RelatedProducts from "@views/product/components/related-products"

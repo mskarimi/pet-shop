@@ -7,7 +7,7 @@ import Image from "next/image"
 import { cn } from "@lib/utils"
 import { Container } from "@modules/common/components/ui"
 
-import { Slider } from "./slider"
+import { Slider } from "./ui/slider"
 
 export type ImageGalleryImage = {
   id?: string
