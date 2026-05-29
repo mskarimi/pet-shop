@@ -5,7 +5,7 @@ import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { listProducts } from "@lib/data/products"
 import { getIranRegion } from "@lib/data/regions"
 import { t } from "@lib/i18n"
-import ProductTemplate from "@modules/products/templates"
+import ProductTemplate from "@views/product"
 import { HttpTypes } from "@medusajs/types"
 
 type Props = {
@@ -27,7 +27,7 @@ export async function generateStaticParams() {
     console.error(
       `Failed to generate static paths for product pages: ${
         error instanceof Error ? error.message : "Unknown error"
-      }.`
+      }.`,
     )
     return []
   }
@@ -35,7 +35,7 @@ export async function generateStaticParams() {
 
 function getImagesForVariant(
   product: HttpTypes.StoreProduct,
-  selectedVariantId?: string
+  selectedVariantId?: string,
 ) {
   if (!selectedVariantId || !product.variants) {
     return product.images

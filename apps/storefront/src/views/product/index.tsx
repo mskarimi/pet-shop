@@ -1,1 +1,1 @@
-export { default } from "@modules/products/templates"
+export { default } from "./templates"
