@@ -20,6 +20,8 @@ export type SliderProps = {
   ariaLabel?: string
   previousLabel?: string
   nextLabel?: string
+  selectedIndex?: number
+  onSelectedIndexChange?: (index: number) => void
 }
 
 export function Slider({
@@ -36,6 +38,8 @@ export function Slider({
   ariaLabel = "Carousel",
   previousLabel = "Previous slide",
   nextLabel = "Next slide",
+  selectedIndex: selectedIndexProp,
+  onSelectedIndexChange,
 }: SliderProps) {
   const carouselItems = useMemo(() => {
     if (items) {
@@ -65,11 +69,14 @@ export function Slider({
       return
     }
 
+    const nextSelectedIndex = emblaApi.selectedScrollSnap()
+
     setScrollSnaps(emblaApi.scrollSnapList())
-    setSelectedIndex(emblaApi.selectedScrollSnap())
+    setSelectedIndex(nextSelectedIndex)
     setCanScrollPrevious(emblaApi.canScrollPrev())
     setCanScrollNext(emblaApi.canScrollNext())
-  }, [emblaApi])
+    onSelectedIndexChange?.(nextSelectedIndex)
+  }, [emblaApi, onSelectedIndexChange])
 
   const scrollPrevious = useCallback(() => {
     emblaApi?.scrollPrev()
@@ -105,6 +112,14 @@ export function Slider({
         .off("select", updateCarouselState)
     }
   }, [emblaApi, updateCarouselState])
+
+  useEffect(() => {
+    if (!emblaApi || selectedIndexProp === undefined) {
+      return
+    }
+
+    emblaApi.scrollTo(selectedIndexProp)
+  }, [emblaApi, selectedIndexProp])
 
   if (!carouselItems.length) {
     return null
