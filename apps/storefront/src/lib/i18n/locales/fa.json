@@ -117,7 +117,16 @@
     "selectVariant": "انتخاب گزینه",
     "inStock": "موجود",
     "outOfStock": "ناموجود",
-    "priceUnavailable": "قیمت نامشخص"
+    "priceUnavailable": "قیمت نامشخص",
+    "originalPrice": "قیمت قبل",
+    "reviews": "نظر",
+    "comments": "دیدگاه کاربران",
+    "relatedDescription": "محصولات مشابهی که ممکن است برای حیوان خانگی شما مناسب باشند.",
+    "material": "جنس",
+    "originCountry": "کشور سازنده",
+    "type": "نوع",
+    "weight": "وزن",
+    "dimensions": "ابعاد"
   },
   "store": {
     "allProducts": "همه محصولات",

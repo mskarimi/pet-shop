@@ -4,8 +4,10 @@ import { addToCart } from "@lib/data/cart"
 import { useIntersection } from "@lib/hooks/use-in-view"
 import { HttpTypes } from "@medusajs/types"
 import { Button } from "@modules/common/components/ui"
+import { QuantitySelector } from "@components/ui/quantity-selector"
+import { t } from "@lib/i18n"
 import Divider from "@modules/common/components/divider"
-import OptionSelect from "@modules/products/components/product-actions/option-select"
+import OptionSelect from "@views/product/components/product-actions/option-select"
 import { isEqual } from "lodash"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -20,7 +22,7 @@ type ProductActionsProps = {
 }
 
 const optionsAsKeymap = (
-  variantOptions: HttpTypes.StoreProductVariant["options"]
+  variantOptions: HttpTypes.StoreProductVariant["options"],
 ) => {
   return variantOptions?.reduce((acc: Record<string, string>, varopt) => {
     if (varopt.option_id) acc[varopt.option_id] = varopt.value
@@ -38,6 +40,7 @@ export default function ProductActions({
 
   const [options, setOptions] = useState<Record<string, string | undefined>>({})
   const [isAdding, setIsAdding] = useState(false)
+  const [quantity, setQuantity] = useState(1)
 
   // If there is only 1 variant, preselect the options
   useEffect(() => {
@@ -89,7 +92,7 @@ export default function ProductActions({
     }
 
     router.replace(pathname + "?" + params.toString())
-  }, [selectedVariant, isValidVariant])
+  }, [isValidVariant, pathname, router, searchParams, selectedVariant])
 
   // check if the selected variant is in stock
   const inStock = useMemo(() => {
@@ -115,6 +118,16 @@ export default function ProductActions({
     return false
   }, [selectedVariant])
 
+  const stockQuantity = selectedVariant?.manage_inventory
+    ? (selectedVariant.inventory_quantity ?? 0)
+    : null
+
+  const maxQuantity = stockQuantity && stockQuantity > 0 ? stockQuantity : 99
+
+  useEffect(() => {
+    setQuantity((currentQuantity) => Math.min(currentQuantity, maxQuantity))
+  }, [maxQuantity])
+
   const actionsRef = useRef<HTMLDivElement>(null)
 
   const inView = useIntersection(actionsRef, "0px")
@@ -127,7 +140,7 @@ export default function ProductActions({
 
     await addToCart({
       variantId: selectedVariant.id,
-      quantity: 1,
+      quantity,
     })
 
     setIsAdding(false)
@@ -160,6 +173,29 @@ export default function ProductActions({
 
         <ProductPrice product={product} variant={selectedVariant} />
 
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3">
+          <div className="text-small-semi text-slate-700">
+            {t("cart.quantity")}
+          </div>
+          <QuantitySelector
+            value={quantity}
+            min={1}
+            max={maxQuantity}
+            onChange={setQuantity}
+            className="border-slate-200"
+          />
+        </div>
+
+        {selectedVariant && (
+          <div
+            className="text-small-semi text-slate-600"
+            data-testid="stock-status"
+          >
+            {inStock ? t("product.inStock") : t("product.outOfStock")}
+            {inStock && stockQuantity !== null ? ` (${stockQuantity})` : ""}
+          </div>
+        )}
+
         <Button
           onClick={handleAddToCart}
           disabled={
@@ -170,15 +206,15 @@ export default function ProductActions({
             !isValidVariant
           }
           variant="primary"
-          className="w-full h-10"
+          className="h-12 w-full rounded-full bg-emerald-600 text-base font-bold hover:bg-emerald-700"
           isLoading={isAdding}
           data-testid="add-product-button"
         >
-          {!selectedVariant && !options
-            ? "Select variant"
+          {!selectedVariant
+            ? t("product.selectVariant")
             : !inStock || !isValidVariant
-            ? "Out of stock"
-            : "Add to cart"}
+              ? t("product.outOfStock")
+              : t("cart.addToCart")}
         </Button>
         <MobileActions
           product={product}
