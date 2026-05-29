@@ -1,4 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
+import type { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 
 export const queryKeys = {
   regions: {
@@ -12,6 +13,11 @@ export const queryKeys = {
       ["products", "list", params] as const,
     detail: (handle: string, regionId?: string) =>
       ["products", "detail", handle, regionId] as const,
+    categoryListing: (params: {
+      categoryId: string
+      regionId: string
+      sortBy: SortOptions
+    }) => ["products", "category-listing", params] as const,
     related: (productId: string, regionId?: string) =>
       ["products", "related", productId, regionId] as const,
   },

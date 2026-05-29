@@ -1,8 +1,10 @@
 "use client"
 
 import { HttpTypes } from "@medusajs/types"
-import { Button, clx } from "@modules/common/components/ui"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import { Button, clx } from "@modules/common/components/ui"
+import RefinementList from "@modules/store/components/refinement-list"
+import type { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import {
   Drawer,
   DrawerClose,
@@ -17,6 +19,7 @@ type CategorySidebarProps = {
   categories: HttpTypes.StoreProductCategory[]
   currentCategoryHandle: string
   selectedCategoryHandle?: string
+  sortBy: SortOptions
 }
 
 type CategoryNodeProps = {
@@ -112,6 +115,7 @@ const SidebarContent = ({
   categories,
   currentCategoryHandle,
   selectedCategoryHandle,
+  sortBy,
 }: CategorySidebarProps) => {
   const topLevelCategories = useMemo(
     () => getTopLevelCategories(categories),
@@ -137,6 +141,9 @@ const SidebarContent = ({
           />
         ))}
       </ul>
+      <div className="border-t border-ui-border-base pt-4">
+        <RefinementList sortBy={sortBy} data-testid="sort-by-container" />
+      </div>
     </div>
   )
 }
