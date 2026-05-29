@@ -5,15 +5,31 @@ import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { getCategoryByHandle, listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
-import CategoryTemplate from "@modules/categories/templates"
+import CategoryTemplate from "@views/category"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 
 type Props = {
-  params: Promise<{ category: string[] }>
+  params: Promise<{ category: string }>
   searchParams: Promise<{
     sortBy?: SortOptions
-    page?: string
+    category?: string
   }>
+}
+
+const getTopLevelCategories = (
+  categories: HttpTypes.StoreProductCategory[],
+) => {
+  const childIds = new Set<string>()
+
+  categories.forEach((category) => {
+    category.category_children?.forEach(
+      (child) => child.id && childIds.add(child.id),
+    )
+  })
+
+  return categories.filter(
+    (category) => !category.parent_category_id && !childIds.has(category.id),
+  )
 }
 
 export async function generateStaticParams() {
@@ -23,24 +39,28 @@ export async function generateStaticParams() {
     return []
   }
 
-  return product_categories.map((category: HttpTypes.StoreProductCategory) => ({
-    category: [category.handle],
-  }))
+  return getTopLevelCategories(product_categories).map(
+    (category: HttpTypes.StoreProductCategory) => ({
+      category: category.handle,
+    }),
+  )
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const params = await props.params
   try {
-    const productCategory = await getCategoryByHandle(params.category)
+    const productCategory = await getCategoryByHandle([params.category])
 
     const title = t("metadata.category.title", { title: productCategory.name })
-    const description = productCategory.description ?? t("metadata.category.description", { title })
+    const description =
+      productCategory.description ??
+      t("metadata.category.description", { title })
 
     return {
       title,
       description,
       alternates: {
-        canonical: `${params.category.join("/")}`,
+        canonical: params.category,
       },
     }
   } catch {
@@ -51,9 +71,12 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function CategoryPage(props: Props) {
   const searchParams = await props.searchParams
   const params = await props.params
-  const { sortBy, page } = searchParams
+  const { sortBy, category: selectedCategoryHandle } = searchParams
 
-  const productCategory = await getCategoryByHandle(params.category)
+  const [productCategory, productCategories] = await Promise.all([
+    getCategoryByHandle([params.category]),
+    listCategories(),
+  ])
 
   if (!productCategory) {
     notFound()
@@ -62,8 +85,9 @@ export default async function CategoryPage(props: Props) {
   return (
     <CategoryTemplate
       category={productCategory}
+      categories={productCategories}
       sortBy={sortBy}
-      page={page}
+      selectedCategoryHandle={selectedCategoryHandle}
       countryCode={IRAN_COUNTRY_CODE}
     />
   )
