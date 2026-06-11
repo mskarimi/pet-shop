@@ -34,7 +34,7 @@
 
 ## Compatibility
 
-This starter is compatible with versions >= 2 of `@medusajs/medusa`. 
+This starter is compatible with versions >= 2 of `@medusajs/medusa`.
 
 ## Getting Started
 
@@ -60,3 +60,15 @@ Join our [Discord server](https://discord.com/invite/medusajs) to meet other com
 - [Twitter](https://twitter.com/medusajs)
 - [LinkedIn](https://www.linkedin.com/company/medusajs)
 - [Medusa Blog](https://medusajs.com/blog/)
+
+## Local API docs
+
+This Medusa backend uses `@medusajs/medusa` 2.15.3. Medusa publishes official OpenAPI references for the Store and Admin APIs at https://docs.medusajs.com/api, including downloadable OpenAPI YAML from the online Admin and Store API reference pages, but this starter does not expose a local Swagger UI endpoint by default.
+
+For local development, run the backend and open:
+
+```txt
+http://localhost:9000/docs
+```
+
+The `/docs` Swagger UI and `/docs/openapi.json` spec endpoint are enabled only when `NODE_ENV` is `development` or `local`. The generated spec is a route index discovered from installed Medusa core route files and this application's `src/api` route files. It includes `/store` and `/admin` paths and HTTP methods, but it does not infer full request or response schemas; use the official Medusa API reference for complete schemas, parameters, authentication details, and examples.
