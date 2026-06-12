@@ -27,7 +27,7 @@ export default function CheckoutLayout({
           <LocalizedClientLink
             href="/"
             className="txt-compact-xlarge-plus text-ui-fg-subtle hover:text-ui-fg-base uppercase"
-            data-testid="store-link"
+            data-testid="home-link"
           >
             Medusa Store
           </LocalizedClientLink>

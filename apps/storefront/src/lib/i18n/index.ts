@@ -1,6 +1,6 @@
 import i18next from "i18next"
 
-import fa from "./locales/fa.json"
+import fa from "./locales/fa/common.json"
 
 export const resources = {
   fa: {

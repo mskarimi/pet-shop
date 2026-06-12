@@ -1,0 +1,285 @@
+{
+  "brand": {
+    "name": "پت‌شاپ ایران"
+  },
+  "metadata": {
+    "home": {
+      "title": "پت‌شاپ ایران | غذای حیوانات، مراقبت و ملزومات",
+      "description": "خرید غذای حیوانات، تشویقی، اسباب‌بازی، لوازم مراقبت و راهنمای کاربردی برای صاحبان حیوانات خانگی در ایران."
+    },
+    "product": {
+      "title": "{{title}} | پت‌شاپ ایران"
+    },
+    "category": {
+      "title": "{{title}} | پت‌شاپ ایران",
+      "description": "دسته‌بندی {{title}}"
+    },
+    "notFound": {
+      "title": "۴۰۴",
+      "description": "مشکلی پیش آمد"
+    },
+    "addresses": {
+      "title": "آدرس‌ها",
+      "description": "مشاهده آدرس‌های شما"
+    },
+    "profile": {
+      "title": "پروفایل",
+      "description": "مشاهده و ویرایش پروفایل پت‌شاپ ایران"
+    },
+    "account": {
+      "title": "ورود یا ثبت‌نام",
+      "description": "ورود یا ثبت‌نام در پت‌شاپ ایران با رمز یک‌بارمصرف پیامکی."
+    },
+    "categories": {
+      "title": "فروشگاه",
+      "description": "همه محصولات پت‌شاپ را ببینید."
+    },
+    "cart": {
+      "title": "سبد خرید",
+      "description": "مشاهده و مدیریت سبد خرید شما"
+    }
+  },
+  "navigation": {
+    "account": "حساب کاربری",
+    "cart": "سبد خرید",
+    "cartWithCount": "سبد خرید ({{count}})",
+    "menu": "منو",
+    "home": "خانه",
+    "searchPlaceholder": "جستجوی محصولات",
+    "categories": "فروشگاه"
+  },
+  "common": {
+    "loading": "در حال بارگذاری...",
+    "remove": "حذف",
+    "edit": "ویرایش",
+    "save": "ذخیره",
+    "cancel": "لغو",
+    "close": "بستن",
+    "submit": "ثبت",
+    "continue": "ادامه",
+    "back": "بازگشت",
+    "yes": "بله",
+    "no": "خیر",
+    "required": "الزامی",
+    "select": "انتخاب کنید",
+    "search": "جستجو",
+    "viewAll": "مشاهده همه",
+    "sortBy": "مرتب‌سازی",
+    "allCategories": "همه دسته‌بندی‌ها"
+  },
+  "notFound": {
+    "heading": "صفحه پیدا نشد",
+    "body": "صفحه‌ای که قصد مشاهده آن را دارید وجود ندارد.",
+    "cta": "بازگشت به صفحه اصلی"
+  },
+  "account": {
+    "profile": "پروفایل",
+    "addresses": "آدرس‌ها",
+    "orders": "سفارش‌ها",
+    "logout": "خروج",
+    "login": "ورود",
+    "register": "ثبت‌نام",
+    "email": "ایمیل",
+    "password": "رمز عبور",
+    "firstName": "نام",
+    "lastName": "نام خانوادگی",
+    "phone": "شماره تماس",
+    "billingAddress": "آدرس صورتحساب",
+    "shippingAddresses": "آدرس‌های ارسال",
+    "addressesIntro": "آدرس‌های ارسال خود را مشاهده و ویرایش کنید. می‌توانید هر تعداد آدرس که نیاز دارید اضافه کنید تا هنگام تسویه حساب آماده باشند.",
+    "profileIntro": "اطلاعات پروفایل شامل نام، ایمیل و شماره تماس را مشاهده و ویرایش کنید. همچنین می‌توانید آدرس صورتحساب یا رمز عبور را تغییر دهید."
+  },
+  "cart": {
+    "title": "سبد خرید",
+    "empty": "سبد خرید شما خالی است",
+    "summary": "خلاصه سفارش",
+    "subtotal": "جمع جزء",
+    "shipping": "ارسال",
+    "taxes": "مالیات",
+    "total": "مجموع",
+    "checkout": "تسویه حساب",
+    "addToCart": "افزودن به سبد خرید",
+    "quantity": "تعداد",
+    "eyebrow": "سبد خرید فروشگاه",
+    "emptyDescription": "هنوز محصولی به سبد خرید اضافه نکرده‌اید. محصولات موردنیاز حیوان خانگی خود را ببینید و خرید را شروع کنید.",
+    "exploreProducts": "مشاهده محصولات",
+    "itemCount": "{{count}} کالا در سبد شما",
+    "itemCount_one": "{{count}} کالا در سبد شما",
+    "lineTotal": "مبلغ کل",
+    "unitPrice": "قیمت واحد",
+    "remove": "حذف",
+    "continueShopping": "ادامه خرید",
+    "secureCheckout": "پرداخت امن",
+    "summaryDescription": "جزئیات پرداخت بر اساس اطلاعات فعلی سبد نمایش داده می‌شود.",
+    "supportNote": "پس از ثبت سفارش، جزئیات ارسال و پرداخت در مرحله تسویه حساب تکمیل می‌شود.",
+    "signInTitle": "حساب کاربری دارید؟",
+    "signInDescription": "برای تجربه سریع‌تر، مدیریت آدرس‌ها و پیگیری سفارش وارد شوید.",
+    "signIn": "ورود به حساب",
+    "discount": "تخفیف",
+    "addPromotionCode": "افزودن کد تخفیف",
+    "applyPromotionCode": "اعمال",
+    "appliedPromotions": "کدهای اعمال‌شده",
+    "removePromotionCode": "حذف کد تخفیف از سفارش",
+    "variant": "گزینه: {{title}}",
+    "variantUnavailable": "گزینه محصول ثبت نشده است",
+    "selectQuantity": "انتخاب تعداد",
+    "popoverTitle": "پیش‌نمایش سبد خرید",
+    "viewCart": "مشاهده سبد خرید",
+    "quantityWithCount": "تعداد: {{count}}",
+    "moreItems": "{{count}} کالای دیگر در صفحه سبد خرید قابل مشاهده است"
+  },
+  "checkout": {
+    "title": "تسویه حساب",
+    "shippingAddress": "آدرس ارسال",
+    "billingAddress": "آدرس صورتحساب",
+    "delivery": "روش ارسال",
+    "payment": "پرداخت",
+    "review": "بازبینی",
+    "placeOrder": "ثبت سفارش",
+    "country": "کشور",
+    "iran": "ایران",
+    "province": "استان",
+    "city": "شهر",
+    "address": "آدرس",
+    "postalCode": "کد پستی"
+  },
+  "product": {
+    "description": "توضیحات",
+    "details": "جزئیات محصول",
+    "related": "محصولات مرتبط",
+    "selectVariant": "انتخاب گزینه",
+    "inStock": "موجود",
+    "outOfStock": "ناموجود",
+    "priceUnavailable": "قیمت نامشخص",
+    "originalPrice": "قیمت قبل",
+    "reviews": "نظر",
+    "comments": "دیدگاه کاربران",
+    "relatedDescription": "محصولات مشابهی که ممکن است برای حیوان خانگی شما مناسب باشند.",
+    "material": "جنس",
+    "originCountry": "کشور سازنده",
+    "type": "نوع",
+    "weight": "وزن",
+    "dimensions": "ابعاد"
+  },
+  "footer": {
+    "copyright": "© {{year}} پت‌شاپ ایران. همه حقوق محفوظ است.",
+    "categories": "دسته‌بندی‌ها",
+    "company": "پت‌شاپ ایران",
+    "help": "راهنما و پشتیبانی",
+    "description": "فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.",
+    "bottomNote": "ساخته شده با عشق برای حیوانات خانگی و همراهانشان.",
+    "serviceHighlights": {
+      "originalProducts": {
+        "title": "محصولات اصیل",
+        "description": "کالاها از تامین‌کنندگان معتبر تهیه می‌شوند."
+      },
+      "easyReturn": {
+        "title": "بازگشت آسان",
+        "description": "فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود."
+      },
+      "carefulPackaging": {
+        "title": "بسته‌بندی دقیق",
+        "description": "سفارش‌ها با دقت برای ارسال امن آماده می‌شوند."
+      },
+      "fastShipping": {
+        "title": "ارسال سریع",
+        "description": "گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب."
+      }
+    },
+    "links": {
+      "company": {
+        "home": "خانه",
+        "account": "حساب کاربری",
+        "aboutPlaceholder": "درباره ما (TODO)",
+        "categories": "فروشگاه"
+      },
+      "support": {
+        "cart": "سبد خرید",
+        "faqPlaceholder": "پرسش‌های پرتکرار (TODO)",
+        "shippingPlaceholder": "شرایط ارسال (TODO)",
+        "returnsPlaceholder": "بازگشت کالا (TODO)"
+      },
+      "categories": {
+        "allProducts": "همه محصولات"
+      }
+    },
+    "contact": {
+      "title": "ارتباط با پشتیبانی",
+      "addressPlaceholder": "آدرس دفتر یا انبار: TODO",
+      "phonePlaceholder": "تلفن پشتیبانی: TODO",
+      "emailPlaceholder": "ایمیل پشتیبانی: TODO",
+      "hoursPlaceholder": "ساعات پاسخ‌گویی: TODO"
+    }
+  },
+  "home": {
+    "popularTitle": "محبوب‌ترین‌ها",
+    "popularDescription": "محصولات محبوب برای مقایسه سریع و خرید آسان در همه اندازه‌های صفحه.",
+    "popularBadge": "محبوب",
+    "bestTitle": "پرفروش‌ها",
+    "bestDescription": "پیشنهادهای مطمئن برای غذا، مراقبت و بازی حیوانات خانگی همراه با قیمت و اقدام سریع.",
+    "bestBadge": "پرفروش",
+    "shopByPet": "خرید بر اساس حیوان خانگی",
+    "shopByPetDescription": "میانبرهای سریع به دسته‌بندی‌های محبوب برای نیازهای روزمره حیوانات خانگی.",
+    "viewAll": "مشاهده همه",
+    "hero1Eyebrow": "بازار ممتاز حیوانات خانگی",
+    "hero1Title": "هر چیزی که دوست کوچک شما نیاز دارد، با ارسال سریع در ایران.",
+    "hero1Description": "غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و محصولات سلامت حیوانات خانگی را در تجربه‌ای ساده و مدرن پیدا کنید.",
+    "shopEssentials": "خرید ملزومات",
+    "viewCampaigns": "مشاهده کمپین‌ها",
+    "hero2Eyebrow": "منتخب مراقبت از گربه",
+    "hero2Title": "غذای تازه، خاک تمیز و روتین شادتر.",
+    "hero2Description": "سبد خریدی متعادل از غذای پرفروش، خاک، مکمل و محصولات سرگرمی گربه بسازید.",
+    "exploreCat": "مشاهده محصولات گربه",
+    "searchPlaceholder": "جستجوی غذا، تشویقی، اسباب‌بازی و مکمل…",
+    "searchAria": "جستجوی محصولات",
+    "freeShipping": "ارسال رایگان برای خریدهای منتخب",
+    "secureCheckout": "پرداخت امن"
+  },
+  "accountOtp": {
+    "heroEyebrow": "ورود سریع و امن",
+    "heroTitle": "با شماره موبایل وارد حساب پت‌شاپ ایران شوید.",
+    "heroDescription": "برای خرید سریع‌تر، پیگیری سفارش‌ها و مدیریت آدرس‌ها کافی است شماره موبایل خود را تأیید کنید.",
+    "benefitFast": "دریافت کد یک‌بارمصرف بدون نیاز به رمز عبور ثابت",
+    "benefitSecure": "حفظ امنیت حساب با تأیید شماره موبایل در هر ورود",
+    "benefitUnified": "ورود و ثبت‌نام در یک مسیر ساده برای همه مشتریان",
+    "formEyebrow": "حساب کاربری",
+    "phoneTitle": "ورود یا ثبت‌نام",
+    "phoneDescription": "شماره موبایل خود را وارد کنید تا کد تأیید برای شما ارسال شود.",
+    "phoneLabel": "شماره موبایل",
+    "phonePlaceholder": "09123456789",
+    "phoneHelp": "شماره موبایل ایران را با 09 وارد کنید.",
+    "requestOtp": "دریافت کد تأیید",
+    "otpTitle": "کد تأیید را وارد کنید",
+    "otpDescription": "کد ارسال‌شده به {{phone}} را وارد کنید.",
+    "otpLabel": "کد تأیید",
+    "sentTo": "کد تأیید به {{phone}} ارسال شد.",
+    "changePhone": "تغییر شماره",
+    "resendOtp": "ارسال دوباره کد",
+    "resendCountdown": "ارسال دوباره تا {{seconds}} ثانیه دیگر",
+    "verifyOtp": "تأیید و ورود",
+    "loading": "در حال پردازش...",
+    "errors": {
+      "invalidPhone": "لطفاً یک شماره موبایل معتبر ایران وارد کنید.",
+      "invalidOtp": "کد تأیید باید ۶ رقم باشد.",
+      "serviceUnavailable": "ارتباط با سرویس ورود با کد یک‌بارمصرف برقرار نشد. لطفاً دوباره تلاش کنید."
+    }
+  },
+  "category": {
+    "allProducts": "همه محصولات",
+    "sortOptions": {
+      "created_at": "جدیدترین",
+      "price_asc": "قیمت: کم به زیاد",
+      "price_desc": "قیمت: زیاد به کم"
+    },
+    "noProducts": "محصولی پیدا نشد.",
+    "productCard": {
+      "discount": "{{percentage}}٪ تخفیف",
+      "productImageAlt": "تصویر محصول",
+      "errors": {
+        "variantUnavailable": "این محصول تنوع قابل خرید ندارد",
+        "addFailed": "افزودن به سبد خرید ناموفق بود"
+      },
+      "addedToCart": "محصول به سبد خرید اضافه شد"
+    }
+  }
+}

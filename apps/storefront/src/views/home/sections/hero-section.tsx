@@ -20,12 +20,12 @@ export function HeroSection({ countryCode }: { countryCode: string }) {
           {t("home.hero1Description")}
         </p>
         <div className="mt-8 flex flex-col gap-3 xsmall:flex-row">
-          <HomeLink countryCode={countryCode} href="/store">
+          <HomeLink countryCode={countryCode} href="/categories">
             <Button variant="secondary" size="lg">
               {t("home.shopEssentials")}
             </Button>
           </HomeLink>
-          <HomeLink countryCode={countryCode} href="/store">
+          <HomeLink countryCode={countryCode} href="/categories">
             <Button
               variant="outline"
               size="lg"
@@ -58,7 +58,7 @@ export function HeroSection({ countryCode }: { countryCode: string }) {
           {t("home.hero2Description")}
         </p>
         <div className="mt-8">
-          <HomeLink countryCode={countryCode} href="/store">
+          <HomeLink countryCode={countryCode} href="/categories">
             <Button size="lg" variant="secondary">
               {t("home.exploreCat")}
             </Button>

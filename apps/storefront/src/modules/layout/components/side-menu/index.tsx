@@ -10,7 +10,11 @@ import { Fragment } from "react"
 
 const SideMenuItems = [
   { label: i18n.t("navigation.home"), href: "/", testId: "home-link" },
-  { label: i18n.t("navigation.store"), href: "/store", testId: "store-link" },
+  {
+    label: i18n.t("navigation.categories"),
+    href: "/categories",
+    testId: "categories-link",
+  },
   {
     label: i18n.t("navigation.account"),
     href: "/account",

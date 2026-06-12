@@ -1,12 +1,14 @@
 import { Metadata } from "next"
+import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { getCategoryByHandle, listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
+import { isCrawlerRequest } from "@lib/server/is-crawler"
 import { HttpTypes } from "@medusajs/types"
 import CategoryTemplate from "@views/category"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
 
 type Props = {
   params: Promise<{ category: string }>
@@ -73,10 +75,13 @@ export default async function CategoryPage(props: Props) {
   const params = await props.params
   const { sortBy, category: selectedCategoryHandle } = searchParams
 
-  const [productCategory, productCategories] = await Promise.all([
-    getCategoryByHandle([params.category]),
-    listCategories(),
-  ])
+  const [productCategory, productCategories, requestHeaders] =
+    await Promise.all([
+      getCategoryByHandle([params.category]),
+      listCategories(),
+      headers(),
+    ])
+  const isCrawler = isCrawlerRequest(requestHeaders)
 
   if (!productCategory) {
     notFound()
@@ -89,6 +94,7 @@ export default async function CategoryPage(props: Props) {
       sortBy={sortBy}
       selectedCategoryHandle={selectedCategoryHandle}
       countryCode={IRAN_COUNTRY_CODE}
+      isCrawler={isCrawler}
     />
   )
 }

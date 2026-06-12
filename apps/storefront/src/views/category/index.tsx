@@ -1,48 +1,8 @@
 import { notFound } from "next/navigation"
 
-import { getAuthHeaders } from "@lib/data/cookies"
-import { getRegion } from "@lib/data/regions"
-import { createQueryClient } from "@lib/react-query"
-import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@modules/store/components/refinement-list/sort-products"
-import { categoryProductsInfiniteQueryOptions } from "@queries/category-products"
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
-import CategoryProductGrid from "./components/category-product-grid"
-import CategorySidebar from "./components/category-sidebar"
-
-type CategoryTemplateProps = {
-  category: HttpTypes.StoreProductCategory
-  categories: HttpTypes.StoreProductCategory[]
-  sortBy?: SortOptions
-  selectedCategoryHandle?: string
-  countryCode: string
-}
-
-const flattenCategories = (categories: HttpTypes.StoreProductCategory[]) => {
-  const result: HttpTypes.StoreProductCategory[] = []
-
-  const visit = (category: HttpTypes.StoreProductCategory) => {
-    result.push(category)
-    category.category_children?.forEach(visit)
-  }
-
-  categories.forEach(visit)
-
-  return result
-}
-
-const getDescendants = (category: HttpTypes.StoreProductCategory) => {
-  const descendants: HttpTypes.StoreProductCategory[] = []
-
-  const visit = (child: HttpTypes.StoreProductCategory) => {
-    descendants.push(child)
-    child.category_children?.forEach(visit)
-  }
-
-  category.category_children?.forEach(visit)
-
-  return descendants
-}
+import { DEFAULT_CATEGORY_SORT } from "./constants"
+import { CategoryProductsSection } from "./sections/category-products-section"
+import type { CategoryTemplateProps } from "./types"
 
 export default async function CategoryTemplate({
   category,
@@ -50,34 +10,11 @@ export default async function CategoryTemplate({
   sortBy,
   selectedCategoryHandle,
   countryCode,
+  isCrawler,
 }: CategoryTemplateProps) {
-  const sort = sortBy || "created_at"
+  const sort = sortBy || DEFAULT_CATEGORY_SORT
 
-  if (!category || !countryCode) notFound()
-
-  const descendants = getDescendants(category)
-  const selectedCategory = selectedCategoryHandle
-    ? descendants.find((child) => child.handle === selectedCategoryHandle)
-    : undefined
-  const activeCategory = selectedCategory ?? category
-  const region = await getRegion(countryCode)
-
-  if (!region) {
-    return null
-  }
-
-  const productQueryInput = {
-    categoryId: activeCategory.id,
-    regionId: region.id,
-    sortBy: sort,
-  }
-  const queryClient = createQueryClient()
-
-  await queryClient.prefetchInfiniteQuery(
-    categoryProductsInfiniteQueryOptions(productQueryInput, {
-      headers: await getAuthHeaders(),
-    }),
-  )
+  if (!countryCode) notFound()
 
   return (
     <main
@@ -85,26 +22,14 @@ export default async function CategoryTemplate({
       data-testid="category-container"
       dir="rtl"
     >
-      <div className="flex flex-col gap-6 small:flex-row small:items-start">
-        <CategorySidebar
-          categories={
-            categories.length ? categories : flattenCategories([category])
-          }
-          currentCategoryHandle={category.handle}
-          selectedCategoryHandle={selectedCategory?.handle}
-          sortBy={sort}
-        />
-
-        <section className="min-w-0 flex-1">
-          <HydrationBoundary state={dehydrate(queryClient)}>
-            <CategoryProductGrid
-              categoryId={activeCategory.id}
-              regionId={region.id}
-              sortBy={sort}
-            />
-          </HydrationBoundary>
-        </section>
-      </div>
+      <CategoryProductsSection
+        category={category}
+        categories={categories}
+        countryCode={countryCode}
+        selectedCategoryHandle={selectedCategoryHandle}
+        sortBy={sort}
+        isCrawler={isCrawler}
+      />
     </main>
   )
 }

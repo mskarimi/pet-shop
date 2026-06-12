@@ -1,10 +1,10 @@
-import { InputHTMLAttributes, forwardRef } from "react"
+import type { ComponentPropsWithRef } from "react"
 import { cn } from "@lib/utils"
 
-export type SearchInputProps = InputHTMLAttributes<HTMLInputElement>
+export type SearchInputProps = ComponentPropsWithRef<"input">
 
-export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
-  ({ className, ...props }, ref) => (
+export function SearchInput({ className, ref, ...props }: SearchInputProps) {
+  return (
     <div className="relative">
       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
         ⌕
@@ -19,7 +19,5 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
         {...props}
       />
     </div>
-  ),
-)
-
-SearchInput.displayName = "SearchInput"
+  )
+}

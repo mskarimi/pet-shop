@@ -2,18 +2,31 @@ import { getBaseURL } from "@lib/util/env"
 import { ReactQueryProvider } from "@lib/react-query"
 import { Metadata } from "next"
 import "styles/globals.css"
+import TranslationsProvider from "@lib/i18n/TranslationsProvider"
+import AppToaster from "@modules/common/components/toaster"
+import { initTranslations } from "@lib/i18n/server"
+import { i18nConfig } from "@lib/i18n/i18n.config"
 
 export const metadata: Metadata = {
   metadataBase: new URL(getBaseURL()),
 }
 
-export default function RootLayout(props: { children: React.ReactNode }) {
+export default async function RootLayout(props: { children: React.ReactNode }) {
+  const { resources } = await initTranslations()
+
   return (
     <html lang="fa" dir="rtl" data-mode="light">
       <body>
-        <ReactQueryProvider>
-          <main className="relative">{props.children}</main>
-        </ReactQueryProvider>
+        <TranslationsProvider
+          resources={resources}
+          locale={i18nConfig.defaultLanguage}
+          namespaces={i18nConfig.namespaces}
+        >
+          <ReactQueryProvider>
+            <main className="relative">{props.children}</main>
+            <AppToaster />
+          </ReactQueryProvider>
+        </TranslationsProvider>
       </body>
     </html>
   )

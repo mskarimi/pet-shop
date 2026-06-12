@@ -1,6 +1,6 @@
 import { Heading } from "@modules/common/components/ui"
 
-import ItemsPreviewTemplate from "@modules/cart/templates/preview"
+import { ItemsPreviewSection } from "@views/cart/sections/items-preview-section"
 import DiscountCode from "@modules/checkout/components/discount-code"
 import CartTotals from "@modules/common/components/cart-totals"
 import Divider from "@modules/common/components/divider"
@@ -19,7 +19,7 @@ const CheckoutSummary = ({ cart }: { cart: HttpTypes.StoreCart }) => {
         </Heading>
         <Divider className="my-6" />
         <CartTotals totals={cart} />
-        <ItemsPreviewTemplate cart={cart} />
+        <ItemsPreviewSection cart={cart} />
         <div className="my-6">
           <DiscountCode cart={cart} />
         </div>

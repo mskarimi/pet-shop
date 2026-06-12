@@ -1,12 +1,13 @@
 import { Metadata } from "next"
 
-import LoginTemplate from "@modules/account/templates/login-template"
+import { t } from "@lib/i18n"
+import { AccountView } from "@views/account"
 
 export const metadata: Metadata = {
-  title: "Sign in",
-  description: "Sign in to your Medusa Store account.",
+  title: t("metadata.account.title"),
+  description: t("metadata.account.description"),
 }
 
 export default function Login() {
-  return <LoginTemplate />
+  return <AccountView />
 }

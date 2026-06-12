@@ -1,12 +1,13 @@
 import { retrieveCart } from "@lib/data/cart"
+import { t } from "@lib/i18n"
 import { retrieveCustomer } from "@lib/data/customer"
-import CartTemplate from "@modules/cart/templates"
+import { CartView } from "@views/cart"
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 export const metadata: Metadata = {
-  title: "Cart",
-  description: "View your cart",
+  title: t("metadata.cart.title"),
+  description: t("metadata.cart.description"),
 }
 
 export default async function Cart() {
@@ -17,5 +18,5 @@ export default async function Cart() {
 
   const customer = await retrieveCustomer()
 
-  return <CartTemplate cart={cart} customer={customer} />
+  return <CartView cart={cart} customer={customer} />
 }

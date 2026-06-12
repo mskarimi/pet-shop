@@ -1,6 +1,6 @@
 import { ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
 import { productService } from "@services/products"
 import { infiniteQueryOptions } from "@tanstack/react-query"
 
@@ -12,7 +12,7 @@ const CATEGORY_PRODUCT_FIELDS =
   "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,"
 
 export type CategoryProductsQueryInput = {
-  categoryId: string
+  categoryId?: string
   regionId: string
   sortBy: SortOptions
 }
@@ -33,7 +33,7 @@ const getCategoryProductListParams = (
     limit: CATEGORY_PRODUCT_LIMIT,
     offset,
     region_id: input.regionId,
-    category_id: [input.categoryId],
+    ...(input.categoryId ? { category_id: [input.categoryId] } : {}),
     order: input.sortBy === "created_at" ? "created_at" : undefined,
     fields: CATEGORY_PRODUCT_FIELDS,
   } satisfies HttpTypes.FindParams & HttpTypes.StoreProductListParams

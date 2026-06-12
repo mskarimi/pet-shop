@@ -1,12 +1,12 @@
 import { HttpTypes } from "@medusajs/types"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
 
 interface MinPricedProduct extends HttpTypes.StoreProduct {
   _minPrice?: number
 }
 
 /**
- * Helper function to sort products by price until the store API supports sorting by price
+ * Helper function to sort products by price until the backend API supports sorting by price
  * @param products
  * @param sortBy
  * @returns products sorted by price

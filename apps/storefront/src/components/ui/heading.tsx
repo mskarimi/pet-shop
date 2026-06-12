@@ -1,9 +1,9 @@
-import { HTMLAttributes, forwardRef } from "react"
+import type { ComponentPropsWithRef } from "react"
 import { cn } from "@lib/utils"
 
 type HeadingLevel = "h1" | "h2" | "h3" | "h4"
 
-export type HeadingProps = HTMLAttributes<HTMLHeadingElement> & {
+export type HeadingProps = ComponentPropsWithRef<HeadingLevel> & {
   level?: HeadingLevel
 }
 
@@ -14,14 +14,17 @@ const styles: Record<HeadingLevel, string> = {
   h4: "text-base font-bold text-slate-950 small:text-lg",
 }
 
-export const Heading = forwardRef<HTMLHeadingElement, HeadingProps>(
-  ({ className, level: Component = "h2", ...props }, ref) => (
+export function Heading({
+  className,
+  level: Component = "h2",
+  ref,
+  ...props
+}: HeadingProps) {
+  return (
     <Component
       ref={ref}
       className={cn(styles[Component], className)}
       {...props}
     />
-  ),
-)
-
-Heading.displayName = "Heading"
+  )
+}

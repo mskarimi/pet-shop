@@ -25,7 +25,7 @@ export function ProductShowcase({
       title={title}
       description={description}
       action={
-        <HomeLink countryCode={countryCode} href="/store">
+        <HomeLink countryCode={countryCode} href="/categories">
           <Button variant="outline">{t("home.viewAll")}</Button>
         </HomeLink>
       }

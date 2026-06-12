@@ -1,0 +1,52 @@
+import { t } from "@lib/i18n"
+import { EmptyCartMessage } from "./components/empty-cart-message"
+import { SignInPrompt } from "./components/sign-in-prompt"
+import { CartItemsSection } from "./sections/cart-items-section"
+import { OrderSummarySection } from "./sections/order-summary-section"
+import { CartViewProps } from "./types"
+
+export function CartView({ cart, customer }: CartViewProps) {
+  const itemCount =
+    cart?.items?.reduce((total, item) => total + item.quantity, 0) ?? 0
+
+  return (
+    <main className="bg-slate-50 py-8 small:py-12" dir="rtl">
+      <div className="content-container" data-testid="cart-container">
+        {cart?.items?.length ? (
+          <div className="grid gap-6 small:grid-cols-[minmax(0,1fr)_380px] small:items-start medium:gap-8">
+            <section className="overflow-hidden rounded-[2rem] bg-white shadow-sm ring-1 ring-slate-100">
+              <div className="border-b border-slate-100 bg-gradient-to-l from-emerald-50 via-white to-white p-5 small:p-7">
+                <p className="mb-2 text-xs font-black uppercase tracking-[0.22em] text-emerald-600">
+                  {t("cart.eyebrow")}
+                </p>
+                <div className="flex flex-col gap-3 xsmall:flex-row xsmall:items-end xsmall:justify-between">
+                  <div>
+                    <h1 className="text-2xl font-black tracking-tight text-slate-950 small:text-4xl">
+                      {t("cart.title")}
+                    </h1>
+                    <p className="mt-2 text-sm font-medium leading-6 text-slate-500">
+                      {t("cart.itemCount", { count: itemCount })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-4 small:p-6">
+                {!customer && <SignInPrompt />}
+                <CartItemsSection cart={cart} />
+              </div>
+            </section>
+
+            {cart.region && (
+              <aside className="small:sticky small:top-24">
+                <OrderSummarySection cart={cart} />
+              </aside>
+            )}
+          </div>
+        ) : (
+          <EmptyCartMessage />
+        )}
+      </div>
+    </main>
+  )
+}

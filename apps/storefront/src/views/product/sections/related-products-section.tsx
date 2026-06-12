@@ -1,0 +1,48 @@
+import { HttpTypes } from "@medusajs/types"
+import { t } from "@lib/i18n"
+import Product from "../components/product-preview"
+import { getRelatedProducts } from "../services"
+
+type RelatedProductsProps = {
+  product: HttpTypes.StoreProduct
+  countryCode: string
+}
+
+export default async function RelatedProducts({
+  product,
+  countryCode,
+}: RelatedProductsProps) {
+  const { region, products } = await getRelatedProducts({
+    product,
+    countryCode,
+  })
+
+  if (!region) {
+    return null
+  }
+
+  if (!products.length) {
+    return null
+  }
+
+  return (
+    <div className="product-page-constraint">
+      <div className="mb-8 flex flex-col items-start gap-2 text-start md:mb-10">
+        <span className="text-small-semi text-emerald-700">
+          {t("product.related")}
+        </span>
+        <p className="text-2xl-regular text-ui-fg-base max-w-lg">
+          {t("product.relatedDescription")}
+        </p>
+      </div>
+
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-8 small:grid-cols-3 medium:grid-cols-4 md:gap-x-6">
+        {products.map((product) => (
+          <li key={product.id}>
+            <Product region={region} product={product} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

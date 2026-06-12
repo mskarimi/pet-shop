@@ -18,7 +18,7 @@ export function CampaignSection({ countryCode }: { countryCode: string }) {
                 routine basket. Pause or adjust anytime.
               </p>
               <div className="mt-8">
-                <HomeLink countryCode={countryCode} href="/store">
+                <HomeLink countryCode={countryCode} href="/categories">
                   <Button size="lg">Start a routine</Button>
                 </HomeLink>
               </div>

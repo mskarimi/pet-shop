@@ -1,7 +1,7 @@
-import { HTMLAttributes, forwardRef } from "react"
+import type { ComponentPropsWithRef } from "react"
 import { cn } from "@lib/utils"
 
-export type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
+export type BadgeProps = ComponentPropsWithRef<"span"> & {
   variant?: "emerald" | "amber" | "rose" | "slate" | "white"
 }
 
@@ -13,8 +13,13 @@ const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
   white: "bg-white/90 text-slate-900 shadow-sm ring-1 ring-slate-200/70",
 }
 
-export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
-  ({ className, variant = "slate", ...props }, ref) => (
+export function Badge({
+  className,
+  variant = "slate",
+  ref,
+  ...props
+}: BadgeProps) {
+  return (
     <span
       ref={ref}
       className={cn(
@@ -24,7 +29,5 @@ export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
       )}
       {...props}
     />
-  ),
-)
-
-Badge.displayName = "Badge"
+  )
+}

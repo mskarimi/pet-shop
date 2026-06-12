@@ -1,6 +1,5 @@
 export * from "./carts"
 export * from "./categories"
-export * from "./collections"
 export * from "./customers"
 export * from "./fulfillment"
 export * from "./orders"

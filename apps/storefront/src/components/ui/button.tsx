@@ -1,4 +1,5 @@
-import { ButtonHTMLAttributes, forwardRef } from "react"
+import { Slot } from "@radix-ui/react-slot"
+import type { ComponentPropsWithRef } from "react"
 import { cn } from "@lib/utils"
 
 export type ButtonVariant =
@@ -9,10 +10,11 @@ export type ButtonVariant =
   | "soft"
 export type ButtonSize = "sm" | "md" | "lg" | "icon"
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: ButtonVariant
   size?: ButtonSize
   isLoading?: boolean
+  asChild?: boolean
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -34,20 +36,21 @@ const sizeClasses: Record<ButtonSize, string> = {
   icon: "h-10 w-10 rounded-full p-0",
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    {
-      className,
-      variant = "primary",
-      size = "md",
-      isLoading = false,
-      disabled,
-      children,
-      ...props
-    },
-    ref,
-  ) => (
-    <button
+export function Button({
+  className,
+  variant = "primary",
+  size = "md",
+  isLoading = false,
+  asChild = false,
+  disabled,
+  children,
+  ref,
+  ...props
+}: ButtonProps) {
+  const Comp = asChild ? Slot : "button"
+
+  return (
+    <Comp
       ref={ref}
       disabled={disabled || isLoading}
       className={cn(
@@ -59,8 +62,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       {...props}
     >
       {isLoading ? "Loading…" : children}
-    </button>
-  ),
-)
-
-Button.displayName = "Button"
+    </Comp>
+  )
+}

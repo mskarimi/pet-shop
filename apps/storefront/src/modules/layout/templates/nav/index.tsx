@@ -28,10 +28,10 @@ const CategoryNavigation = ({
     return (
       <LocalizedClientLink
         className="whitespace-nowrap transition-colors hover:text-ui-fg-base"
-        href="/store"
-        data-testid="nav-store-link"
+        href="/categories"
+        data-testid="nav-categories-link"
       >
-        {t("navigation.store")}
+        {t("navigation.categories")}
       </LocalizedClientLink>
     )
   }
@@ -67,7 +67,7 @@ export default async function Nav() {
             <LocalizedClientLink
               href="/"
               className="txt-compact-xlarge-plus flex shrink-0 items-center gap-x-2 transition-colors hover:text-ui-fg-base"
-              data-testid="nav-store-link"
+              data-testid="nav-home-link"
               aria-label={t("brand.name")}
             >
               <span
