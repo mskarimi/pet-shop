@@ -14,6 +14,6 @@ describe("normalizeIranianMobilePhone", () => {
   })
 
   it("rejects non-Iranian mobile numbers", () => {
-    expect(() => normalizeIranianMobilePhone("02112345678")).toThrow("Invalid phone number")
+    expect(() => normalizeIranianMobilePhone("02112345678")).toThrow("شماره موبایل وارد شده معتبر نیست.")
   })
 })
