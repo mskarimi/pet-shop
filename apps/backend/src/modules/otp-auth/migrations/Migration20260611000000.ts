@@ -14,12 +14,14 @@ export class Migration20260611000000 extends Migration {
       "user_agent" text null,
       "created_at" timestamptz not null default now(),
       "updated_at" timestamptz not null default now(),
+      "deleted_at" timestamptz null,
       constraint "otp_challenge_pkey" primary key ("id")
     );`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_phone" ON "otp_challenge" (phone);`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_expires_at" ON "otp_challenge" (expires_at);`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_consumed_at" ON "otp_challenge" (consumed_at);`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_created_at" ON "otp_challenge" (created_at);`)
+    this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_deleted_at" ON "otp_challenge" (deleted_at);`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_ip_address" ON "otp_challenge" (ip_address);`)
     this.addSql(`CREATE INDEX IF NOT EXISTS "IDX_otp_challenge_phone_created_at" ON "otp_challenge" (phone, created_at);`)
   }
