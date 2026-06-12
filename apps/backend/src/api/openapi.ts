@@ -94,6 +94,7 @@ const verifyOtpSchema = requestOtpSchema.extend({
 
 const successResponseSchema = z.object({
   success: z.boolean(),
+  message: z.string().optional(),
 })
 
 const otpCustomerSchema = z.object({
@@ -376,9 +377,10 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
       requestBody: createJsonRequestBody({ $ref: "#/components/schemas/RequestOtpInput" }),
       responses: {
         "200": createSchemaResponse("OTP request accepted.", "#/components/schemas/SuccessResponse"),
-        "400": createSchemaResponse("Invalid phone number.", "#/components/schemas/ErrorResponse"),
-        "429": createSchemaResponse("OTP request rate limit exceeded.", "#/components/schemas/ErrorResponse"),
-        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("Invalid or missing phone number.", "#/components/schemas/OtpAuthErrorResponse"),
+        "429": createSchemaResponse("OTP request cooldown or rate limit exceeded.", "#/components/schemas/OtpAuthErrorResponse"),
+        "502": createSchemaResponse("OTP SMS delivery failed.", "#/components/schemas/OtpAuthErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/OtpAuthErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -392,10 +394,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
       requestBody: createJsonRequestBody({ $ref: "#/components/schemas/VerifyOtpInput" }),
       responses: {
         "200": createSchemaResponse("OTP verified.", "#/components/schemas/VerifyOtpResponse"),
-        "400": createSchemaResponse("Invalid OTP request body.", "#/components/schemas/ErrorResponse"),
-        "401": createSchemaResponse("Invalid or expired OTP.", "#/components/schemas/ErrorResponse"),
-        "429": createSchemaResponse("OTP verification rate limit exceeded.", "#/components/schemas/ErrorResponse"),
-        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("Invalid, expired, consumed, or malformed OTP request.", "#/components/schemas/OtpAuthErrorResponse"),
+        "429": createSchemaResponse("OTP verification rate limit exceeded.", "#/components/schemas/OtpAuthErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/OtpAuthErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -658,6 +659,16 @@ const createComponents = (): OpenApiDocument["components"] => ({
         code: { type: "string" },
       },
       required: ["message"],
+    },
+    OtpAuthErrorResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [false] },
+        code: { type: "string" },
+        message: { type: "string" },
+      },
+      required: ["success", "code", "message"],
     },
     RequestOtpInput: zodToJsonSchema(requestOtpSchema),
     VerifyOtpInput: zodToJsonSchema(verifyOtpSchema),
