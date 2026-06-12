@@ -1,6 +1,9 @@
-import fs from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process"
+import fs from "node:fs"
+import path from "node:path"
+import { createRequire } from "node:module"
+
+import { z } from "zod"
 
 type HttpMethod =
   | "get"
@@ -9,31 +12,65 @@ type HttpMethod =
   | "patch"
   | "delete"
   | "options"
-  | "head";
+  | "head"
+
+type JsonSchema = Record<string, unknown>
+
+type OpenApiOperation = {
+  tags: string[]
+  summary: string
+  description: string
+  operationId?: string
+  parameters?: unknown[]
+  requestBody?: unknown
+  security?: Array<Record<string, string[]>>
+  responses: Record<string, unknown>
+  "x-schemaNotes"?: string[]
+}
 
 type OpenApiDocument = {
-  openapi: string;
+  openapi: string
   info: {
-    title: string;
-    version: string;
-    description: string;
-  };
-  servers: Array<{ url: string; description: string }>;
-  externalDocs: { description: string; url: string };
+    title: string
+    version: string
+    description: string
+  }
+  servers: Array<{ url: string; description: string }>
+  externalDocs: { description: string; url: string }
   tags: Array<{
-    name: string;
-    description: string;
-    externalDocs?: { url: string };
-  }>;
-  paths: Record<string, Partial<Record<HttpMethod, unknown>>>;
+    name: string
+    description: string
+    externalDocs?: { url: string }
+  }>
+  paths: Record<string, Partial<Record<HttpMethod, OpenApiOperation>>>
   components: {
-    securitySchemes: Record<string, unknown>;
-  };
-  "x-generatedBy": string;
-  "x-generationNotes": string[];
-};
+    schemas: Record<string, JsonSchema>
+    securitySchemes: Record<string, unknown>
+  }
+  "x-generatedBy": string
+  "x-generationNotes": string[]
+}
 
-const nodeRequire = createRequire(__filename);
+type RouteRoot = {
+  root: string
+  source: string
+  custom: boolean
+}
+
+type MiddlewareMetadata = {
+  matcher: string
+  methods: string[]
+  bodySchema?: JsonSchema
+  querySchema?: JsonSchema
+  auth?: Array<{
+    actor: string
+    methods: string[]
+    options?: Record<string, unknown>
+  }>
+  schemaNotes?: string[]
+}
+
+const nodeRequire = createRequire(__filename)
 
 const HTTP_METHODS = [
   "GET",
@@ -43,32 +80,83 @@ const HTTP_METHODS = [
   "DELETE",
   "OPTIONS",
   "HEAD",
-] as const;
+] as const
 const METHOD_EXPORT_PATTERN =
-  /exports\.(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=|export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=/g;
+  /exports\.(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=|export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=/g
+
+const requestOtpSchema = z.object({
+  phone: z.string().min(1).describe("Customer mobile phone number."),
+})
+
+const verifyOtpSchema = requestOtpSchema.extend({
+  otp: z.string().regex(/^\d{6}$/).describe("Six digit one-time password."),
+})
+
+const successResponseSchema = z.object({
+  success: z.boolean(),
+})
+
+const otpCustomerSchema = z.object({
+  id: z.string(),
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  has_account: z.boolean().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+})
+
+const verifyOtpResponseSchema = z.object({
+  token: z.string().describe("Customer JWT created after a successful OTP verification."),
+  customer: otpCustomerSchema,
+})
+
+export const isApiDocsEnabled = () => {
+  const nodeEnv = process.env.NODE_ENV || "development"
+
+  return (
+    process.env.ENABLE_API_DOCS === "true" ||
+    ["development", "local", "test"].includes(nodeEnv)
+  )
+}
+
+const sanitizeJsonSchema = (schema: unknown): unknown => {
+  if (Array.isArray(schema)) {
+    return schema.map(sanitizeJsonSchema)
+  }
+
+  if (!schema || typeof schema !== "object") {
+    return schema
+  }
+
+  return Object.fromEntries(
+    Object.entries(schema as Record<string, unknown>)
+      .filter(([key]) => key !== "$schema")
+      .map(([key, value]) => [key, sanitizeJsonSchema(value)]),
+  )
+}
+
+const zodToJsonSchema = (schema: z.ZodTypeAny): JsonSchema => {
+  return sanitizeJsonSchema(z.toJSONSchema(schema, { io: "input" })) as JsonSchema
+}
 
 const getMedusaVersion = () => {
-  const packageJsonPath = nodeRequire.resolve("@medusajs/medusa/package.json");
+  const packageJsonPath = nodeRequire.resolve("@medusajs/medusa/package.json")
   const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")) as {
-    version?: string;
-  };
+    version?: string
+  }
 
-  return packageJson.version ?? "unknown";
-};
+  return packageJson.version ?? "unknown"
+}
 
-const getRouteRoots = () => {
-  const medusaPackagePath = nodeRequire.resolve(
-    "@medusajs/medusa/package.json",
-  );
-  const medusaApiPath = path.join(
-    path.dirname(medusaPackagePath),
-    "dist",
-    "api",
-  );
+const getMedusaApiPath = () => {
+  const medusaPackagePath = nodeRequire.resolve("@medusajs/medusa/package.json")
 
+  return path.join(path.dirname(medusaPackagePath), "dist", "api")
+}
+
+const getRouteRoots = (): RouteRoot[] => {
   return [
     {
-      root: medusaApiPath,
+      root: getMedusaApiPath(),
       source: "Medusa core",
       custom: false,
     },
@@ -77,124 +165,570 @@ const getRouteRoots = () => {
       source: "Application custom route",
       custom: true,
     },
-  ];
-};
+  ]
+}
 
 const toOpenApiPath = (relativeDir: string) => {
-  const normalized = relativeDir.split(path.sep).join("/");
+  const normalized = relativeDir.split(path.sep).join("/")
   const withLeadingSlash = normalized.startsWith("/")
     ? normalized
-    : `/${normalized}`;
+    : `/${normalized}`
 
-  return withLeadingSlash.replace(/\[([^\]]+)\]/g, "{$1}");
-};
+  return withLeadingSlash
+    .replace(/\[([^\]]+)\]/g, "{$1}")
+    .replace(/:([^/]+)/g, "{$1}")
+    .replace(/\*$/, "")
+}
 
 const getRouteMethods = (routeFilePath: string) => {
-  const source = fs.readFileSync(routeFilePath, "utf8");
-  const methods = new Set<HttpMethod>();
-  let match: RegExpExecArray | null;
+  const source = fs.readFileSync(routeFilePath, "utf8")
+  const methods = new Set<HttpMethod>()
+  let match: RegExpExecArray | null
 
-  METHOD_EXPORT_PATTERN.lastIndex = 0;
+  METHOD_EXPORT_PATTERN.lastIndex = 0
 
   while ((match = METHOD_EXPORT_PATTERN.exec(source))) {
     const method = (match[1] ||
       match[2] ||
-      match[3]) as (typeof HTTP_METHODS)[number];
+      match[3]) as (typeof HTTP_METHODS)[number]
 
-    methods.add(method.toLowerCase() as HttpMethod);
+    methods.add(method.toLowerCase() as HttpMethod)
   }
 
-  return methods;
-};
+  return methods
+}
 
 const scanRouteFiles = (root: string) => {
   if (!fs.existsSync(root)) {
-    return [] as string[];
+    return [] as string[]
   }
 
-  const routeFiles: string[] = [];
-  const stack = [root];
+  const routeFiles: string[] = []
+  const stack = [root]
 
   while (stack.length) {
-    const current = stack.pop()!;
+    const current = stack.pop()!
 
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const fullPath = path.join(current, entry.name);
+      const fullPath = path.join(current, entry.name)
 
       if (entry.isDirectory()) {
-        stack.push(fullPath);
-        continue;
+        stack.push(fullPath)
+        continue
       }
 
       if (entry.isFile() && /^route\.(js|ts)$/.test(entry.name)) {
-        routeFiles.push(fullPath);
+        routeFiles.push(fullPath)
       }
     }
   }
 
-  return routeFiles;
-};
+  return routeFiles
+}
+
+const getPathParameters = (apiPath: string) => {
+  return Array.from(apiPath.matchAll(/\{([^}]+)\}/g)).map((match) => ({
+    name: match[1],
+    in: "path",
+    required: true,
+    schema: { type: "string" },
+  }))
+}
+
+const getQueryParameters = (schema: JsonSchema) => {
+  const properties = schema.properties
+  const required = Array.isArray(schema.required) ? schema.required : []
+
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
+    return [
+      {
+        name: "query",
+        in: "query",
+        required: false,
+        style: "form",
+        explode: true,
+        schema,
+        description:
+          "Query parameters generated from the route's Medusa zod validator. Nested filters use Medusa's query serialization conventions.",
+      },
+    ]
+  }
+
+  return Object.entries(properties as Record<string, JsonSchema>).map(
+    ([name, propertySchema]) => ({
+      name,
+      in: "query",
+      required: required.includes(name),
+      style: propertySchema.type === "object" ? "deepObject" : "form",
+      explode: true,
+      schema: propertySchema,
+      description:
+        propertySchema.type === "object"
+          ? "Generated from a Medusa zod query validator. Nested filters use Medusa's query serialization conventions."
+          : "Generated from a Medusa zod query validator.",
+    }),
+  )
+}
+
+const getTag = (apiPath: string, custom: boolean) => {
+  if (apiPath.startsWith("/store/auth/otp")) {
+    return "OTP"
+  }
+
+  if (apiPath.startsWith("/store/customers")) {
+    return "Customer"
+  }
+
+  if (apiPath.startsWith("/store/carts")) {
+    return "Cart"
+  }
+
+  if (apiPath.startsWith("/store/products")) {
+    return "Product"
+  }
+
+  if (apiPath.startsWith("/store/orders") || apiPath.startsWith("/admin/orders")) {
+    return "Order"
+  }
+
+  if (apiPath.startsWith("/auth") || apiPath.includes("/auth/")) {
+    return "Auth"
+  }
+
+  if (apiPath.startsWith("/admin")) {
+    return custom ? "Admin API (custom)" : "Admin API"
+  }
+
+  return custom ? "Store API (custom)" : "Store API"
+}
+
+const getSecurity = (
+  apiPath: string,
+  middleware?: MiddlewareMetadata,
+): Array<Record<string, string[]>> | undefined => {
+  if (middleware?.auth?.length) {
+    const auth = middleware.auth[0]
+    const allowUnauthenticated = Boolean(
+      auth.options?.allowUnauthenticated || auth.options?.allowUnregistered,
+    )
+
+    if (allowUnauthenticated) {
+      return undefined
+    }
+
+    if (auth.actor === "customer") {
+      return [{ customerBearerAuth: [] }, { customerSession: [] }]
+    }
+
+    if (auth.actor === "user") {
+      return [{ adminBearerAuth: [] }, { adminSession: [] }]
+    }
+  }
+
+  if (apiPath.startsWith("/admin")) {
+    return [{ adminBearerAuth: [] }, { adminApiKey: [] }, { adminSession: [] }]
+  }
+
+  return undefined
+}
+
+const createSchemaResponse = (description: string, schemaRef: string) => ({
+  description,
+  content: {
+    "application/json": {
+      schema: { $ref: schemaRef },
+    },
+  },
+})
+
+const createJsonRequestBody = (schema: JsonSchema | { $ref: string }) => ({
+  required: true,
+  content: {
+    "application/json": {
+      schema,
+    },
+  },
+})
+
+const createDefaultResponses = (apiPath: string, method: HttpMethod) => {
+  const successStatus = method === "post" ? "200" : "200"
+
+  return {
+    [successStatus]: {
+      description:
+        "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available.",
+    },
+    "400": createSchemaResponse("Validation error.", "#/components/schemas/ErrorResponse"),
+    "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+    "403": createSchemaResponse("The authenticated principal is not allowed to access this resource.", "#/components/schemas/ErrorResponse"),
+    "404": createSchemaResponse("Resource not found.", "#/components/schemas/ErrorResponse"),
+    default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+  }
+}
+
+const getManualOperation = (apiPath: string, method: HttpMethod) => {
+  if (apiPath === "/store/auth/otp/request" && method === "post") {
+    return {
+      tags: ["OTP", "Auth"],
+      summary: "Request a customer OTP",
+      description:
+        "Starts the custom phone OTP flow. The request body schema is generated from the zod validator used by the route handler.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/RequestOtpInput" }),
+      responses: {
+        "200": createSchemaResponse("OTP request accepted.", "#/components/schemas/SuccessResponse"),
+        "400": createSchemaResponse("Invalid phone number.", "#/components/schemas/ErrorResponse"),
+        "429": createSchemaResponse("OTP request rate limit exceeded.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/auth/otp/verify" && method === "post") {
+    return {
+      tags: ["OTP", "Auth"],
+      summary: "Verify a customer OTP",
+      description:
+        "Completes the custom phone OTP flow and returns the stable response shape returned by the OTP service.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/VerifyOtpInput" }),
+      responses: {
+        "200": createSchemaResponse("OTP verified.", "#/components/schemas/VerifyOtpResponse"),
+        "400": createSchemaResponse("Invalid OTP request body.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Invalid or expired OTP.", "#/components/schemas/ErrorResponse"),
+        "429": createSchemaResponse("OTP verification rate limit exceeded.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (["/store/custom", "/admin/custom"].includes(apiPath) && method === "get") {
+    return {
+      summary: `${method.toUpperCase()} ${apiPath}`,
+      description:
+        "Project-specific health-style route that returns HTTP 200 with no response body.",
+      responses: {
+        "200": { description: "OK. No response body." },
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  return undefined
+}
 
 const createOperation = ({
   apiPath,
   method,
   source,
   custom,
+  middleware,
 }: {
-  apiPath: string;
-  method: HttpMethod;
-  source: string;
-  custom: boolean;
-}) => {
-  const isAdminRoute = apiPath.startsWith("/admin");
-  const tag = isAdminRoute ? "Admin API" : "Store API";
+  apiPath: string
+  method: HttpMethod
+  source: string
+  custom: boolean
+  middleware?: MiddlewareMetadata
+}): OpenApiOperation => {
+  const manualOperation = getManualOperation(apiPath, method)
+  const pathParameters = getPathParameters(apiPath)
+  const parameters: unknown[] = [...pathParameters]
+  const schemaNotes = [...(middleware?.schemaNotes ?? [])]
+
+  if (middleware?.querySchema) {
+    parameters.push(...getQueryParameters(middleware.querySchema))
+  }
+
+  const requestBody = manualOperation?.requestBody ??
+    (middleware?.bodySchema ? createJsonRequestBody(middleware.bodySchema) : undefined)
+  const security = getSecurity(apiPath, middleware)
 
   return {
-    tags: [custom ? `${tag} (custom)` : tag],
-    summary: `${method.toUpperCase()} ${apiPath}`,
-    description: [
-      `${source} route discovered from the installed application files.`,
-      "This generated local reference lists available route paths and HTTP methods only; consult Medusa's official API reference for full schemas, authentication rules, query parameters, and examples.",
-    ].join(" "),
-    ...(isAdminRoute
-      ? { security: [{ bearerAuth: [] }, { adminApiKey: [] }] }
-      : {}),
-    responses: {
-      "200": {
-        description:
-          "Successful response. Response schema is not inferred by this local route scanner.",
+    tags: manualOperation?.tags ?? [getTag(apiPath, custom)],
+    summary: manualOperation?.summary ?? `${method.toUpperCase()} ${apiPath}`,
+    description:
+      manualOperation?.description ??
+      [
+        `${source} route discovered from installed application files.`,
+        middleware?.bodySchema || middleware?.querySchema
+          ? "Available request body and/or query schemas were generated from Medusa zod validators registered in route middleware."
+          : "No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed.",
+        "Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+      ].join(" "),
+    ...(parameters.length ? { parameters } : {}),
+    ...(requestBody ? { requestBody } : {}),
+    ...(security ? { security } : {}),
+    responses: manualOperation?.responses ?? createDefaultResponses(apiPath, method),
+    ...(schemaNotes.length ? { "x-schemaNotes": schemaNotes } : {}),
+  }
+}
+
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+const routeMatchesMiddleware = (apiPath: string, method: HttpMethod, middleware: MiddlewareMetadata) => {
+  const normalizedMatcher = toOpenApiPath(middleware.matcher)
+  const matcherPattern = normalizedMatcher
+    .split("/")
+    .map((segment) => {
+      if (!segment) {
+        return ""
+      }
+
+      if (segment.startsWith("{") && segment.endsWith("}")) {
+        return "[^/]+"
+      }
+
+      return escapeRegex(segment)
+    })
+    .join("/")
+  const matcherRegex = new RegExp(`^${matcherPattern}/?$`)
+
+  const methodMatches =
+    middleware.methods.includes("ALL") ||
+    middleware.methods.includes(method.toUpperCase())
+  const wildcardMatches =
+    middleware.matcher.endsWith("*") && apiPath.startsWith(normalizedMatcher)
+
+  return (
+    methodMatches &&
+    (normalizedMatcher === apiPath || wildcardMatches || matcherRegex.test(apiPath))
+  )
+}
+
+const getMiddlewareForRoute = (
+  apiPath: string,
+  method: HttpMethod,
+  middlewareMetadata: MiddlewareMetadata[],
+) => {
+  return middlewareMetadata.find((middleware) =>
+    routeMatchesMiddleware(apiPath, method, middleware),
+  )
+}
+
+const collectMedusaMiddlewareMetadata = () => {
+  const script = String.raw`
+const fs = require("node:fs")
+const path = require("node:path")
+
+const root = path.dirname(path.dirname(require.resolve("@medusajs/framework")))
+const zod = require("zod")
+const validateBodyModule = require(path.join(root, "dist/http/utils/validate-body.js"))
+const validateQueryModule = require(path.join(root, "dist/http/utils/validate-query.js"))
+const frameworkHttpAuthModule = require(path.join(root, "dist/http/middlewares/authenticate-middleware.js"))
+const utilsAuthModule = require(path.join(path.dirname(require.resolve("@medusajs/medusa/package.json")), "dist/utils/middlewares/authenticate-middleware.js"))
+
+const sanitizeJsonSchema = (schema) => {
+  if (Array.isArray(schema)) {
+    return schema.map(sanitizeJsonSchema)
+  }
+
+  if (!schema || typeof schema !== "object") {
+    return schema
+  }
+
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(([key]) => key !== "$schema")
+      .map(([key, value]) => [key, sanitizeJsonSchema(value)]),
+  )
+}
+
+const toJsonSchema = (schema) => {
+  try {
+    return { schema: sanitizeJsonSchema(zod.toJSONSchema(schema, { io: "input" })) }
+  } catch (error) {
+    return { note: error instanceof Error ? error.message : "Unable to convert zod schema to JSON Schema" }
+  }
+}
+
+validateBodyModule.validateAndTransformBody = (schema) => {
+  const fn = () => undefined
+  const converted = toJsonSchema(schema)
+  fn.__openapi = { type: "body", ...converted }
+  return fn
+}
+
+validateQueryModule.validateAndTransformQuery = (schema) => {
+  const fn = () => undefined
+  const converted = toJsonSchema(schema)
+  fn.__openapi = { type: "query", ...converted }
+  return fn
+}
+
+const captureAuthenticate = (actor, methods, options) => {
+  const fn = () => undefined
+  fn.__openapi = { type: "auth", actor, methods: Array.isArray(methods) ? methods : [methods], options }
+  return fn
+}
+
+frameworkHttpAuthModule.authenticate = captureAuthenticate
+utilsAuthModule.authenticate = captureAuthenticate
+
+const medusaApiPath = path.join(path.dirname(require.resolve("@medusajs/medusa/package.json")), "dist", "api")
+const files = []
+const walk = (directory) => {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const fullPath = path.join(directory, entry.name)
+    if (entry.isDirectory()) {
+      walk(fullPath)
+    } else if (entry.name === "middlewares.js") {
+      files.push(fullPath)
+    }
+  }
+}
+walk(medusaApiPath)
+
+const metadata = []
+for (const file of files) {
+  let exported
+  try {
+    exported = require(file)
+  } catch (error) {
+    continue
+  }
+
+  for (const value of Object.values(exported)) {
+    if (!Array.isArray(value)) {
+      continue
+    }
+
+    for (const route of value) {
+      if (!route || !route.matcher || !route.middlewares) {
+        continue
+      }
+
+      const methods = Array.isArray(route.method) ? route.method : [route.method || "ALL"]
+      const item = { matcher: route.matcher, methods, schemaNotes: [] }
+
+      for (const middleware of route.middlewares) {
+        const openapi = middleware && middleware.__openapi
+        if (!openapi) {
+          continue
+        }
+
+        if (openapi.type === "body") {
+          if (openapi.schema) item.bodySchema = openapi.schema
+          if (openapi.note) item.schemaNotes.push("Body schema conversion skipped: " + openapi.note)
+        }
+
+        if (openapi.type === "query") {
+          if (openapi.schema) item.querySchema = openapi.schema
+          if (openapi.note) item.schemaNotes.push("Query schema conversion skipped: " + openapi.note)
+        }
+
+        if (openapi.type === "auth") {
+          item.auth ||= []
+          item.auth.push({ actor: openapi.actor, methods: openapi.methods, options: openapi.options })
+        }
+      }
+
+      metadata.push(item)
+    }
+  }
+}
+
+process.stdout.write(JSON.stringify(metadata))
+`
+
+  try {
+    return JSON.parse(
+      execFileSync(process.execPath, ["-e", script], {
+        cwd: process.cwd(),
+        env: {
+          ...process.env,
+          MEDUSA_TELEMETRY_DISABLED: "true",
+        },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 30_000,
+      }),
+    ) as MiddlewareMetadata[]
+  } catch {
+    return []
+  }
+}
+
+const createComponents = (): OpenApiDocument["components"] => ({
+  schemas: {
+    ErrorResponse: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        type: { type: "string" },
+        message: { type: "string" },
+        code: { type: "string" },
       },
-      default: {
-        description:
-          "Error response. See the running Medusa backend for details.",
-      },
+      required: ["message"],
     },
-  };
-};
+    RequestOtpInput: zodToJsonSchema(requestOtpSchema),
+    VerifyOtpInput: zodToJsonSchema(verifyOtpSchema),
+    SuccessResponse: zodToJsonSchema(successResponseSchema),
+    OtpCustomer: zodToJsonSchema(otpCustomerSchema),
+    VerifyOtpResponse: zodToJsonSchema(verifyOtpResponseSchema),
+  },
+  securitySchemes: {
+    adminBearerAuth: {
+      type: "http",
+      scheme: "bearer",
+      bearerFormat: "JWT",
+      description: "Admin bearer token for protected Admin API routes.",
+    },
+    customerBearerAuth: {
+      type: "http",
+      scheme: "bearer",
+      bearerFormat: "JWT",
+      description: "Customer bearer token for protected Store API customer routes.",
+    },
+    adminSession: {
+      type: "apiKey",
+      in: "cookie",
+      name: "connect.sid",
+      description: "Admin session cookie used by the Medusa dashboard.",
+    },
+    customerSession: {
+      type: "apiKey",
+      in: "cookie",
+      name: "connect.sid",
+      description: "Customer session cookie, when session auth is enabled.",
+    },
+    adminApiKey: {
+      type: "apiKey",
+      in: "header",
+      name: "x-medusa-access-token",
+      description: "Admin API key, when configured and required by the route.",
+    },
+    publishableApiKey: {
+      type: "apiKey",
+      in: "header",
+      name: "x-publishable-api-key",
+      description: "Publishable API key for Store API routes that require one.",
+    },
+  },
+})
 
 export const createOpenApiDocument = (): OpenApiDocument => {
-  const medusaVersion = getMedusaVersion();
-  const paths: OpenApiDocument["paths"] = {};
+  const medusaVersion = getMedusaVersion()
+  const paths: OpenApiDocument["paths"] = {}
+  const middlewareMetadata = collectMedusaMiddlewareMetadata()
 
   for (const routeRoot of getRouteRoots()) {
     for (const routeFilePath of scanRouteFiles(routeRoot.root)) {
       const relativeDir = path.relative(
         routeRoot.root,
         path.dirname(routeFilePath),
-      );
-      const apiPath = toOpenApiPath(relativeDir);
+      )
+      const apiPath = toOpenApiPath(relativeDir)
 
       if (!apiPath.startsWith("/store") && !apiPath.startsWith("/admin")) {
-        continue;
+        continue
       }
 
-      const methods = getRouteMethods(routeFilePath);
+      const methods = getRouteMethods(routeFilePath)
 
       if (!methods.size) {
-        continue;
+        continue
       }
 
-      paths[apiPath] ??= {};
+      paths[apiPath] ??= {}
 
       for (const method of methods) {
         paths[apiPath][method] = createOperation({
@@ -202,7 +736,8 @@ export const createOpenApiDocument = (): OpenApiDocument => {
           method,
           source: routeRoot.source,
           custom: routeRoot.custom,
-        });
+          middleware: getMiddlewareForRoute(apiPath, method, middlewareMetadata),
+        })
       }
     }
   }
@@ -210,11 +745,11 @@ export const createOpenApiDocument = (): OpenApiDocument => {
   return {
     openapi: "3.0.3",
     info: {
-      title: "DTC Starter Medusa API",
+      title: "Medusa Backend API",
       version: medusaVersion,
       description: [
-        `Development-only OpenAPI route index generated from installed Medusa ${medusaVersion} route files and this app's src/api routes.`,
-        "Medusa publishes official Admin and Store API OpenAPI references online, but this starter does not expose a local Swagger UI endpoint by default.",
+        `Development-only OpenAPI document generated from installed Medusa ${medusaVersion} route files, Medusa zod route validators, and this app's src/api routes.`,
+        "Project-specific request and response schemas are included only where they are backed by existing validators or stable handler return values.",
       ].join(" "),
     },
     servers: [
@@ -228,57 +763,28 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       url: "https://docs.medusajs.com/api",
     },
     tags: [
-      {
-        name: "Store API",
-        description: "Core Medusa Store API routes under /store.",
-        externalDocs: { url: "https://docs.medusajs.com/api/store" },
-      },
-      {
-        name: "Admin API",
-        description: "Core Medusa Admin API routes under /admin.",
-        externalDocs: { url: "https://docs.medusajs.com/api/admin" },
-      },
-      {
-        name: "Store API (custom)",
-        description: "Application custom Store API routes under src/api/store.",
-      },
-      {
-        name: "Admin API (custom)",
-        description: "Application custom Admin API routes under src/api/admin.",
-      },
+      { name: "Store API", description: "Core Medusa Store API routes under /store." },
+      { name: "Admin API", description: "Core Medusa Admin API routes under /admin." },
+      { name: "Store API (custom)", description: "Application custom Store API routes under src/api/store." },
+      { name: "Admin API (custom)", description: "Application custom Admin API routes under src/api/admin." },
+      { name: "Auth", description: "Authentication routes and flows." },
+      { name: "Customer", description: "Customer routes." },
+      { name: "Cart", description: "Cart routes." },
+      { name: "Product", description: "Product routes." },
+      { name: "Order", description: "Order routes." },
+      { name: "OTP", description: "Project-specific phone OTP authentication routes." },
     ],
     paths: Object.fromEntries(
       Object.entries(paths).sort(([a], [b]) => a.localeCompare(b)),
     ),
-    components: {
-      securitySchemes: {
-        bearerAuth: {
-          type: "http",
-          scheme: "bearer",
-          bearerFormat: "JWT",
-          description: "Admin bearer token, when required by the route.",
-        },
-        adminApiKey: {
-          type: "apiKey",
-          in: "header",
-          name: "x-medusa-access-token",
-          description:
-            "Admin API key, when configured and required by the route.",
-        },
-        publishableApiKey: {
-          type: "apiKey",
-          in: "header",
-          name: "x-publishable-api-key",
-          description:
-            "Publishable API key for Store API routes that require one.",
-        },
-      },
-    },
+    components: createComponents(),
     "x-generatedBy": "apps/backend/src/api/openapi.ts",
     "x-generationNotes": [
-      "This document intentionally excludes request/response schemas because Medusa does not expose a local generated OpenAPI document from this project by default.",
-      "Route paths and HTTP methods are discovered from @medusajs/medusa/dist/api and apps/backend/src/api route files.",
-      "The Swagger UI and JSON endpoint are disabled unless NODE_ENV is development or local.",
+      "Swagger UI is served at /swagger and the complete JSON document is served at /api-docs only when NODE_ENV is development/local/test or ENABLE_API_DOCS=true.",
+      "Core Medusa route paths and HTTP methods are discovered from @medusajs/medusa/dist/api.",
+      "Core Medusa request body and query schemas are best-effort conversions from registered zod validators; schemas that cannot be safely converted are omitted with x-schemaNotes.",
+      "Project-specific OTP schemas are manual OpenAPI components derived from the route zod validators and OTP service return type.",
+      "Core Medusa response schemas are not inferred because this project does not ship a local official Medusa OpenAPI response schema bundle.",
     ],
-  };
-};
+  }
+}
