@@ -47,6 +47,8 @@ type OtpConfig = {
   verifyWindowSeconds: number
   maxVerifyAttemptsPerIp: number
   debugLog: boolean
+  debugUseFixedCode: boolean
+  debugFixedCode?: string
   hashSecret: string
   nodeEnv: string
 }
@@ -172,6 +174,14 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
   }
 
   generateOtp(): string {
+    if (this.config.debugUseFixedCode) {
+      if (!this.config.debugFixedCode) {
+        throw new Error("OTP_DEBUG_FIXED_CODE must be configured when OTP_DEBUG_USE_FIXED_CODE=true")
+      }
+
+      return this.config.debugFixedCode
+    }
+
     return crypto.randomInt(0, 1_000_000).toString().padStart(6, "0")
   }
 
@@ -261,9 +271,18 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
   private readConfig(): OtpConfig {
     const nodeEnv = process.env.NODE_ENV || "development"
     const hashSecret = process.env.OTP_HASH_SECRET || this.jwtConfig.jwtSecret
+    const isProduction = nodeEnv === "production"
+    const debugUseFixedCode = !isProduction && process.env.OTP_DEBUG_USE_FIXED_CODE === "true"
+    const debugFixedCode = process.env.OTP_DEBUG_FIXED_CODE
 
-    if (nodeEnv === "production" && !process.env.OTP_HASH_SECRET) {
+    if (isProduction && !process.env.OTP_HASH_SECRET) {
       throw new Error("OTP_HASH_SECRET must be configured in production")
+    }
+
+    if (!isProduction && (debugUseFixedCode || debugFixedCode) && !/^\d{6}$/.test(debugFixedCode ?? "")) {
+      throw new Error(
+        "OTP_DEBUG_FIXED_CODE must be exactly 6 numeric digits when configured for development OTP debugging"
+      )
     }
 
     return {
@@ -276,6 +295,8 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       verifyWindowSeconds: readPositiveInteger("OTP_VERIFY_WINDOW_SECONDS", 3600),
       maxVerifyAttemptsPerIp: readPositiveInteger("OTP_MAX_VERIFY_ATTEMPTS_PER_IP", 100),
       debugLog: process.env.OTP_DEBUG_LOG === "true",
+      debugUseFixedCode,
+      ...(debugUseFixedCode ? { debugFixedCode } : {}),
       hashSecret,
       nodeEnv,
     }
