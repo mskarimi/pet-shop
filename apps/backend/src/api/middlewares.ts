@@ -1,24 +1,22 @@
-import { defineMiddlewares } from "@medusajs/framework/http";
-import swaggerUi from "swagger-ui-express";
+import { defineMiddlewares } from "@medusajs/framework/http"
+import swaggerUi from "swagger-ui-express"
 
-import { createOpenApiDocument } from "./openapi";
+import { createOpenApiDocument, isApiDocsEnabled } from "./openapi"
 
-const isDocsEnabled = () =>
-  ["development", "local"].includes(process.env.NODE_ENV || "development");
-
-// Visit http://localhost:9000/docs while running `pnpm --filter @dtc/backend dev`.
-// The UI is development-only so generated API docs are not exposed from production builds.
+// Development-only API documentation. Visit http://localhost:9000/swagger for
+// Swagger UI or http://localhost:9000/api-docs for the full OpenAPI JSON.
+// Docs are disabled outside development/local/test unless ENABLE_API_DOCS=true.
 export default defineMiddlewares({
-  routes: isDocsEnabled()
+  routes: isApiDocsEnabled()
     ? [
         {
-          matcher: "/docs",
+          matcher: "/swagger",
           middlewares: [
             ...swaggerUi.serve,
             swaggerUi.setup(createOpenApiDocument(), {
               explorer: true,
               swaggerOptions: {
-                url: "/docs/openapi.json",
+                url: "/api-docs",
                 persistAuthorization: false,
                 displayRequestDuration: true,
               },
@@ -27,4 +25,4 @@ export default defineMiddlewares({
         },
       ]
     : [],
-});
+})

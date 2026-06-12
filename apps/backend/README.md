@@ -63,12 +63,13 @@ Join our [Discord server](https://discord.com/invite/medusajs) to meet other com
 
 ## Local API docs
 
-This Medusa backend uses `@medusajs/medusa` 2.15.3. Medusa publishes official OpenAPI references for the Store and Admin APIs at https://docs.medusajs.com/api, including downloadable OpenAPI YAML from the online Admin and Store API reference pages, but this starter does not expose a local Swagger UI endpoint by default.
-
-For local development, run the backend and open:
+This Medusa backend uses `@medusajs/medusa` 2.15.3. The project exposes development-only local API documentation for the installed backend routes:
 
 ```txt
-http://localhost:9000/docs
+http://localhost:9000/swagger
+http://localhost:9000/api-docs
 ```
 
-The `/docs` Swagger UI and `/docs/openapi.json` spec endpoint are enabled only when `NODE_ENV` is `development` or `local`. The generated spec is a route index discovered from installed Medusa core route files and this application's `src/api` route files. It includes `/store` and `/admin` paths and HTTP methods, but it does not infer full request or response schemas; use the official Medusa API reference for complete schemas, parameters, authentication details, and examples.
+The `/swagger` UI and `/api-docs` OpenAPI JSON endpoint are enabled when `NODE_ENV` is `development`, `local`, or `test`. They can be explicitly enabled with `ENABLE_API_DOCS=true`, but they are not enabled in production by default.
+
+The generated document includes Store and Admin route paths discovered from the installed Medusa backend plus project-specific routes under `src/api`. Core Medusa request body and query schemas are converted from registered zod route validators where possible. Project-specific OTP request and response schemas are documented manually from the route validators and service return type. Core Medusa response schemas are not invented when a stable local schema is unavailable; use the official Medusa API reference for canonical core response models and examples.
