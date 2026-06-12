@@ -1,0 +1,387 @@
+import crypto from "node:crypto"
+
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  MedusaService,
+  Modules,
+  generateJwtToken,
+} from "@medusajs/framework/utils"
+import type {
+  AuthIdentityDTO,
+  CustomerDTO,
+  FilterableCustomerProps,
+  IAuthModuleService,
+  ICustomerModuleService,
+  Logger,
+  ModuleOptions,
+} from "@medusajs/framework/types"
+
+import OtpChallenge from "./models/otp-challenge"
+import { normalizeIranianMobilePhone } from "./phone"
+import { createSmsProvider, type SmsProvider } from "./providers/sms-provider"
+import type { OtpChallengeDTO, RequestOtpInput, VerifyOtpInput, VerifyOtpResult } from "./types"
+
+type Dependencies = {
+  [Modules.AUTH]: IAuthModuleService
+  [Modules.CUSTOMER]: ICustomerModuleService
+  [ContainerRegistrationKeys.CONFIG_MODULE]: {
+    projectConfig: {
+      http: {
+        jwtSecret: string
+        jwtExpiresIn?: string | number
+        jwtOptions?: Record<string, unknown>
+      }
+    }
+  }
+  [ContainerRegistrationKeys.LOGGER]?: Logger
+}
+
+type OtpConfig = {
+  ttlSeconds: number
+  maxAttempts: number
+  requestCooldownSeconds: number
+  requestWindowSeconds: number
+  maxRequestsPerPhone: number
+  maxRequestsPerIp: number
+  verifyWindowSeconds: number
+  maxVerifyAttemptsPerIp: number
+  debugLog: boolean
+  hashSecret: string
+  nodeEnv: string
+}
+
+type ListConfig<T> = {
+  order?: Record<string, "ASC" | "DESC">
+  take?: number
+  select?: (keyof T)[]
+  relations?: string[]
+}
+
+const OTP_PROVIDER = "otp"
+
+const readPositiveInteger = (key: string, defaultValue: number): number => {
+  const value = process.env[key]
+
+  if (!value) {
+    return defaultValue
+  }
+
+  const parsed = Number.parseInt(value, 10)
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return defaultValue
+  }
+
+  return parsed
+}
+
+const toDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value))
+
+class OtpAuthService extends MedusaService({ OtpChallenge }) {
+  private readonly authService: IAuthModuleService
+  private readonly customerService: ICustomerModuleService
+  private readonly logger?: Logger
+  private readonly smsProvider: SmsProvider
+  private readonly config: OtpConfig
+  private readonly jwtConfig: Dependencies[typeof ContainerRegistrationKeys.CONFIG_MODULE]["projectConfig"]["http"]
+
+  constructor(dependencies: Dependencies, options?: ModuleOptions) {
+    super(dependencies, options)
+
+    this.authService = dependencies[Modules.AUTH]
+    this.customerService = dependencies[Modules.CUSTOMER]
+    this.logger = dependencies[ContainerRegistrationKeys.LOGGER]
+    this.jwtConfig = dependencies[ContainerRegistrationKeys.CONFIG_MODULE].projectConfig.http
+    this.config = this.readConfig()
+    this.smsProvider = createSmsProvider({
+      logger: this.logger,
+      debugLog: this.config.debugLog,
+      nodeEnv: this.config.nodeEnv,
+    })
+  }
+
+  async requestOtp(input: RequestOtpInput): Promise<void> {
+    const phone = this.normalizePhone(input.phone)
+    const ipAddress = this.cleanMetadata(input.ipAddress, 128)
+    const userAgent = this.cleanMetadata(input.userAgent, 512)
+
+    await this.enforceRequestRateLimit(phone, ipAddress)
+
+    const otp = this.generateOtp()
+    const codeHash = this.hashOtp(phone, otp)
+    await this.createOtpChallenge(phone, codeHash, ipAddress, userAgent)
+    await this.sendOtp(phone, otp)
+  }
+
+  async verifyOtp(input: VerifyOtpInput): Promise<VerifyOtpResult> {
+    const phone = this.normalizePhone(input.phone)
+    const ipAddress = this.cleanMetadata(input.ipAddress, 128)
+
+    if (!/^\d{6}$/.test(input.otp)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid OTP")
+    }
+
+    await this.enforceVerifyRateLimit(ipAddress)
+
+    const challenge = await this.findLatestChallenge(phone)
+
+    if (!challenge || challenge.consumed_at) {
+      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+    }
+
+    if (toDate(challenge.expires_at).getTime() <= Date.now()) {
+      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+    }
+
+    if (challenge.attempts >= challenge.max_attempts) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP attempts")
+    }
+
+    if (!this.compareOtp(phone, input.otp, challenge.code_hash)) {
+      const attempts = challenge.attempts + 1
+      await this.updateOtpChallenges({
+        id: challenge.id,
+        attempts,
+        ...(attempts >= challenge.max_attempts ? { consumed_at: new Date() } : {}),
+      })
+
+      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+    }
+
+    await this.consumeOtpChallenge(challenge.id)
+
+    const customer = await this.findOrCreateCustomer(phone)
+    const authIdentity = await this.findOrCreateAuthIdentity(phone, customer.id)
+    const token = this.createCustomerJwt(authIdentity, customer.id)
+
+    return {
+      token,
+      customer: {
+        id: customer.id,
+        phone: customer.phone,
+        email: customer.email,
+        has_account: customer.has_account,
+        metadata: customer.metadata,
+      },
+    }
+  }
+
+  normalizePhone(phone: string): string {
+    return normalizeIranianMobilePhone(phone)
+  }
+
+  generateOtp(): string {
+    return crypto.randomInt(0, 1_000_000).toString().padStart(6, "0")
+  }
+
+  hashOtp(phone: string, otp: string): string {
+    return crypto.createHmac("sha256", this.config.hashSecret).update(`${phone}:${otp}`).digest("hex")
+  }
+
+  compareOtp(phone: string, otp: string, expectedHash: string): boolean {
+    const submittedHash = this.hashOtp(phone, otp)
+    const submittedBuffer = Buffer.from(submittedHash, "hex")
+    const expectedBuffer = Buffer.from(expectedHash, "hex")
+
+    return submittedBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(submittedBuffer, expectedBuffer)
+  }
+
+  async enforceRequestRateLimit(phone: string, ipAddress?: string | null): Promise<void> {
+    const cooldownSince = new Date(Date.now() - this.config.requestCooldownSeconds * 1000)
+    const recentPhoneChallenges = await this.listOtpChallenges(
+      { phone, created_at: { $gte: cooldownSince } },
+      { take: 1, order: { created_at: "DESC" } } as ListConfig<OtpChallengeDTO>
+    )
+
+    if (recentPhoneChallenges.length > 0) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Please wait before requesting another OTP")
+    }
+
+    const windowSince = new Date(Date.now() - this.config.requestWindowSeconds * 1000)
+    const [, phoneCount] = await this.listAndCountOtpChallenges({ phone, created_at: { $gte: windowSince } })
+
+    if (phoneCount >= this.config.maxRequestsPerPhone) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP requests")
+    }
+
+    if (ipAddress) {
+      const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
+
+      if (ipCount >= this.config.maxRequestsPerIp) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP requests")
+      }
+    }
+  }
+
+  async enforceVerifyRateLimit(ipAddress?: string | null): Promise<void> {
+    if (!ipAddress) {
+      return
+    }
+
+    const windowSince = new Date(Date.now() - this.config.verifyWindowSeconds * 1000)
+    const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
+
+    if (ipCount >= this.config.maxVerifyAttemptsPerIp) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP attempts")
+    }
+  }
+
+  async createOtpChallenge(
+    phone: string,
+    codeHash: string,
+    ipAddress?: string | null,
+    userAgent?: string | null
+  ): Promise<OtpChallengeDTO> {
+    return await this.createOtpChallenges({
+      phone,
+      code_hash: codeHash,
+      expires_at: new Date(Date.now() + this.config.ttlSeconds * 1000),
+      attempts: 0,
+      max_attempts: this.config.maxAttempts,
+      consumed_at: null,
+      ip_address: ipAddress || null,
+      user_agent: userAgent || null,
+    })
+  }
+
+  async consumeOtpChallenge(id: string): Promise<void> {
+    await this.updateOtpChallenges({ id, consumed_at: new Date() })
+  }
+
+  async sendOtp(phone: string, otp: string): Promise<void> {
+    try {
+      await this.smsProvider.sendOtp(phone, otp)
+    } catch (error) {
+      this.logger?.error(error instanceof Error ? error.message : "OTP SMS provider failed")
+      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "Unable to send OTP")
+    }
+  }
+
+  private readConfig(): OtpConfig {
+    const nodeEnv = process.env.NODE_ENV || "development"
+    const hashSecret = process.env.OTP_HASH_SECRET || this.jwtConfig.jwtSecret
+
+    if (nodeEnv === "production" && !process.env.OTP_HASH_SECRET) {
+      throw new Error("OTP_HASH_SECRET must be configured in production")
+    }
+
+    return {
+      ttlSeconds: readPositiveInteger("OTP_TTL_SECONDS", 300),
+      maxAttempts: readPositiveInteger("OTP_MAX_ATTEMPTS", 5),
+      requestCooldownSeconds: readPositiveInteger("OTP_REQUEST_COOLDOWN_SECONDS", 60),
+      requestWindowSeconds: readPositiveInteger("OTP_REQUEST_WINDOW_SECONDS", 3600),
+      maxRequestsPerPhone: readPositiveInteger("OTP_MAX_REQUESTS_PER_PHONE", 5),
+      maxRequestsPerIp: readPositiveInteger("OTP_MAX_REQUESTS_PER_IP", 20),
+      verifyWindowSeconds: readPositiveInteger("OTP_VERIFY_WINDOW_SECONDS", 3600),
+      maxVerifyAttemptsPerIp: readPositiveInteger("OTP_MAX_VERIFY_ATTEMPTS_PER_IP", 100),
+      debugLog: process.env.OTP_DEBUG_LOG === "true",
+      hashSecret,
+      nodeEnv,
+    }
+  }
+
+  private async findLatestChallenge(phone: string): Promise<OtpChallengeDTO | undefined> {
+    const challenges = await this.listOtpChallenges(
+      { phone },
+      { take: 1, order: { created_at: "DESC" } } as ListConfig<OtpChallengeDTO>
+    )
+
+    return challenges[0]
+  }
+
+  private async findOrCreateCustomer(phone: string): Promise<CustomerDTO> {
+    const existing = await this.customerService.listCustomers(
+      { phone } as unknown as FilterableCustomerProps,
+      { take: 1 }
+    )
+
+    if (existing[0]) {
+      const metadata = this.mergeCustomerMetadata(existing[0].metadata)
+      return await this.customerService.updateCustomers(existing[0].id, {
+        phone,
+        metadata,
+      })
+    }
+
+    return await this.customerService.createCustomers({
+      phone,
+      has_account: true,
+      metadata: this.mergeCustomerMetadata(),
+    })
+  }
+
+  private async findOrCreateAuthIdentity(phone: string, customerId: string): Promise<AuthIdentityDTO> {
+    const identities = await this.authService.listAuthIdentities(
+      { provider_identities: { provider: OTP_PROVIDER, entity_id: phone } },
+      { take: 1, relations: ["provider_identities"] }
+    )
+
+    const appMetadata = { customer_id: customerId }
+
+    if (identities[0]) {
+      const identity = await this.authService.updateAuthIdentities({
+        id: identities[0].id,
+        app_metadata: {
+          ...(identities[0].app_metadata ?? {}),
+          ...appMetadata,
+        },
+      })
+
+      return {
+        ...identity,
+        provider_identities: identities[0].provider_identities,
+      }
+    }
+
+    return await this.authService.createAuthIdentities({
+      app_metadata: appMetadata,
+      provider_identities: [
+        {
+          provider: OTP_PROVIDER,
+          entity_id: phone,
+          user_metadata: { phone },
+        },
+      ],
+    })
+  }
+
+  private createCustomerJwt(authIdentity: AuthIdentityDTO, customerId: string): string {
+    return generateJwtToken(
+      {
+        actor_id: customerId,
+        actor_type: "customer",
+        auth_identity_id: authIdentity.id,
+        auth_provider: OTP_PROVIDER,
+        app_metadata: {
+          ...(authIdentity.app_metadata ?? {}),
+          customer_id: customerId,
+        },
+        user_metadata: { phone: authIdentity.provider_identities?.[0]?.entity_id },
+      },
+      {
+        secret: this.jwtConfig.jwtSecret,
+        expiresIn: this.jwtConfig.jwtExpiresIn,
+        jwtOptions: this.jwtConfig.jwtOptions,
+      }
+    )
+  }
+
+  private mergeCustomerMetadata(metadata?: Record<string, unknown> | null): Record<string, unknown> {
+    return {
+      ...(metadata ?? {}),
+      phone_verified: true,
+      phone_verified_at: new Date().toISOString(),
+    }
+  }
+
+  private cleanMetadata(value: string | null | undefined, maxLength: number): string | null {
+    if (!value) {
+      return null
+    }
+
+    return value.slice(0, maxLength)
+  }
+}
+
+export default OtpAuthService
