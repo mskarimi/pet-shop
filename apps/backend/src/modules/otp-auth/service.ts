@@ -2,7 +2,6 @@ import crypto from "node:crypto"
 
 import {
   ContainerRegistrationKeys,
-  MedusaError,
   MedusaService,
   Modules,
   generateJwtToken,
@@ -18,6 +17,7 @@ import type {
 } from "@medusajs/framework/types"
 
 import OtpChallenge from "./models/otp-challenge"
+import { OtpAuthError } from "./errors"
 import { normalizeIranianMobilePhone } from "./phone"
 import { createSmsProvider, type SmsProvider } from "./providers/sms-provider"
 import type { OtpChallengeDTO, RequestOtpInput, VerifyOtpInput, VerifyOtpResult } from "./types"
@@ -121,23 +121,27 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     const ipAddress = this.cleanMetadata(input.ipAddress, 128)
 
     if (!/^\d{6}$/.test(input.otp)) {
-      throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid OTP")
+      throw new OtpAuthError("OTP_CODE_INVALID_FORMAT")
     }
 
     await this.enforceVerifyRateLimit(ipAddress)
 
     const challenge = await this.findLatestChallenge(phone)
 
-    if (!challenge || challenge.consumed_at) {
-      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+    if (!challenge) {
+      throw new OtpAuthError("OTP_INVALID")
+    }
+
+    if (challenge.consumed_at) {
+      throw new OtpAuthError("OTP_CONSUMED")
     }
 
     if (toDate(challenge.expires_at).getTime() <= Date.now()) {
-      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+      throw new OtpAuthError("OTP_EXPIRED")
     }
 
     if (challenge.attempts >= challenge.max_attempts) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP attempts")
+      throw new OtpAuthError("OTP_TOO_MANY_ATTEMPTS")
     }
 
     if (!this.compareOtp(phone, input.otp, challenge.code_hash)) {
@@ -148,7 +152,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
         ...(attempts >= challenge.max_attempts ? { consumed_at: new Date() } : {}),
       })
 
-      throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Invalid or expired OTP")
+      throw new OtpAuthError("OTP_INVALID")
     }
 
     await this.consumeOtpChallenge(challenge.id)
@@ -205,21 +209,21 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     )
 
     if (recentPhoneChallenges.length > 0) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Please wait before requesting another OTP")
+      throw new OtpAuthError("OTP_REQUEST_COOLDOWN")
     }
 
     const windowSince = new Date(Date.now() - this.config.requestWindowSeconds * 1000)
     const [, phoneCount] = await this.listAndCountOtpChallenges({ phone, created_at: { $gte: windowSince } })
 
     if (phoneCount >= this.config.maxRequestsPerPhone) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP requests")
+      throw new OtpAuthError("OTP_TOO_MANY_REQUESTS")
     }
 
     if (ipAddress) {
       const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
 
       if (ipCount >= this.config.maxRequestsPerIp) {
-        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP requests")
+        throw new OtpAuthError("OTP_TOO_MANY_REQUESTS")
       }
     }
   }
@@ -233,7 +237,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
 
     if (ipCount >= this.config.maxVerifyAttemptsPerIp) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Too many OTP attempts")
+      throw new OtpAuthError("OTP_TOO_MANY_ATTEMPTS")
     }
   }
 
@@ -264,7 +268,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       await this.smsProvider.sendOtp(phone, otp)
     } catch (error) {
       this.logger?.error(error instanceof Error ? error.message : "OTP SMS provider failed")
-      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "Unable to send OTP")
+      throw new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
     }
   }
 

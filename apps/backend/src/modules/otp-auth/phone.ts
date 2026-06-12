@@ -1,4 +1,4 @@
-import { MedusaError } from "@medusajs/framework/utils"
+import { OtpAuthError } from "./errors"
 
 const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
 const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩"
@@ -32,7 +32,7 @@ export const normalizeIranianMobilePhone = (value: string): string => {
   }
 
   if (!/^\d+$/.test(digits)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid phone number")
+    throw new OtpAuthError("OTP_PHONE_INVALID")
   }
 
   if (digits.startsWith("0098")) {
@@ -44,7 +44,7 @@ export const normalizeIranianMobilePhone = (value: string): string => {
   }
 
   if (!/^989\d{9}$/.test(digits)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid phone number")
+    throw new OtpAuthError("OTP_PHONE_INVALID")
   }
 
   return `+${digits}`
