@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { Metadata } from "next"
 
 import { t } from "@lib/i18n"
@@ -9,5 +10,9 @@ export const metadata: Metadata = {
 }
 
 export default function Login() {
-  return <AccountView />
+  return (
+    <Suspense>
+      <AccountView />
+    </Suspense>
+  )
 }

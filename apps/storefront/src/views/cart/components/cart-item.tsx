@@ -3,7 +3,7 @@
 import { updateLineItem } from "@lib/data/cart"
 import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
-import ErrorMessage from "@modules/checkout/components/error-message"
+import ErrorMessage from "@modules/common/components/error-message"
 import DeleteButton from "@modules/common/components/delete-button"
 import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
@@ -65,7 +65,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
 
         <Table.Cell className="text-left">
           <Text
-            className="txt-medium-plus text-ui-fg-base"
+            className="text-sm leading-medium font-medium text-ui-fg-base"
             data-testid="product-title"
           >
             {item.product_title}
@@ -197,4 +197,3 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
     </article>
   )
 }
-

@@ -1,3 +1,5 @@
+"use client"
+
 import { Button, Container, Input } from "@components/ui"
 
 export function NewsletterSection() {

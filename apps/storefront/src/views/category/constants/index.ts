@@ -1,4 +1,4 @@
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 export const DEFAULT_CATEGORY_SORT: SortOptions = "created_at"
 export const CATEGORY_GRID_GAP = 16

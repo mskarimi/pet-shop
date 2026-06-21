@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 export const queryKeys = {
   regions: {
@@ -13,6 +13,10 @@ export const queryKeys = {
       ["products", "list", params] as const,
     detail: (handle: string, regionId?: string) =>
       ["products", "detail", handle, regionId] as const,
+    variantByOptions: (
+      productId: string,
+      options: Record<string, string | undefined>,
+    ) => ["products", "variant-by-options", productId, options] as const,
     categoryListing: (params: {
       categoryId?: string
       regionId: string
@@ -29,9 +33,13 @@ export const queryKeys = {
       ["categories", "handle", handle.join("/")] as const,
   },
   carts: {
+    all: ["carts"] as const,
     current: ["carts", "current"] as const,
     shippingOptions: (cartId?: string) =>
       ["carts", cartId, "shipping-options"] as const,
+  },
+  customers: {
+    me: ["customers", "me"] as const,
   },
   orders: {
     all: ["orders"] as const,
@@ -43,6 +51,7 @@ export const queryKeys = {
     list: (regionId: string) => ["payment-providers", regionId] as const,
   },
   productVariants: {
-    detail: (id: string) => ["product-variants", id] as const,
+    detail: (id: string, regionId?: string) =>
+      ["product-variants", id, regionId] as const,
   },
 } as const

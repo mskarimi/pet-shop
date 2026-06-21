@@ -5,7 +5,7 @@ import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import { isCrawlerRequest } from "@lib/server/is-crawler"
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 import CategoryTemplate from "@views/category"
 
 export const metadata: Metadata = {

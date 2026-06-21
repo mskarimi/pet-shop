@@ -4,20 +4,23 @@ import { QuantitySelector } from "@components/ui/quantity-selector"
 import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
 import Divider from "@modules/common/components/divider"
-import { Button } from "@modules/common/components/ui"
+import { Button } from "@components/ui"
 import { useProductActions } from "../hooks/use-product-actions"
 import MobileActions from "./mobile-actions"
 import OptionSelect from "./option-select"
 import ProductPrice from "./product-price"
 
 type ProductActionsProps = {
+  handle: string
   product: HttpTypes.StoreProduct
   region: HttpTypes.StoreRegion
   disabled?: boolean
 }
 
 export default function ProductActions({
+  handle,
   product,
+  region,
   disabled,
 }: ProductActionsProps) {
   const {
@@ -26,6 +29,7 @@ export default function ProductActions({
     inStock,
     inView,
     isAdding,
+    canSubmitCartQuantity,
     isValidVariant,
     maxQuantity,
     options,
@@ -33,8 +37,9 @@ export default function ProductActions({
     selectedVariant,
     setOptionValue,
     setQuantity,
-    stockQuantity,
-  } = useProductActions(product)
+    variantError,
+    variantLoading,
+  } = useProductActions({ handle, product, regionId: region.id })
 
   return (
     <>
@@ -51,7 +56,7 @@ export default function ProductActions({
                       updateOption={setOptionValue}
                       title={option.title ?? ""}
                       data-testid="product-options"
-                      disabled={!!disabled || isAdding}
+                      disabled={!!disabled || isAdding || variantLoading}
                     />
                   </div>
                 )
@@ -69,36 +74,26 @@ export default function ProductActions({
           </div>
           <QuantitySelector
             value={quantity}
-            min={1}
+            min={0}
             max={maxQuantity}
             onChange={setQuantity}
             className="border-slate-200"
           />
         </div>
 
-        {selectedVariant && (
-          <div
-            className="text-small-semi text-slate-600"
-            data-testid="stock-status"
-          >
-            {inStock ? t("product.inStock") : t("product.outOfStock")}
-            {inStock && stockQuantity !== null ? ` (${stockQuantity})` : ""}
+        {variantError && (
+          <div className="text-small-semi text-rose-600">
+            {t("product.variantSelectionError")}
           </div>
         )}
 
         <Button
           onClick={handleAddToCart}
-          disabled={
-            !inStock ||
-            !selectedVariant ||
-            !!disabled ||
-            isAdding ||
-            !isValidVariant
-          }
+          disabled={!!disabled || !canSubmitCartQuantity}
           variant="primary"
-          className="h-12 w-full rounded-full bg-emerald-600 text-base font-bold hover:bg-emerald-700"
           isLoading={isAdding}
           data-testid="add-product-button"
+          loadingContent={t("common.loading")}
         >
           {!selectedVariant
             ? t("product.selectVariant")
@@ -115,7 +110,8 @@ export default function ProductActions({
           handleAddToCart={handleAddToCart}
           isAdding={isAdding}
           show={!inView}
-          optionsDisabled={!!disabled || isAdding}
+          optionsDisabled={!!disabled || isAdding || variantLoading}
+          cartActionDisabled={!!disabled || !canSubmitCartQuantity}
         />
       </div>
     </>

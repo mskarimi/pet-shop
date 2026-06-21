@@ -1,4 +1,5 @@
 import "server-only"
+import { revalidateTag } from "next/cache"
 import { cookies as nextCookies } from "next/headers"
 
 export const getAuthHeaders = async (): Promise<
@@ -18,10 +19,30 @@ export const getAuthHeaders = async (): Promise<
   }
 }
 
-export const getCacheTag = async (tag: string): Promise<string> => {
+export const CACHE_TAGS = {
+  carts: "carts",
+  customers: "customers",
+  fulfillment: "fulfillment",
+  orders: "orders",
+} as const
+
+export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]
+
+const CACHE_ID_MAX_LENGTH = 128
+const CACHE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
+
+const getSafeCacheId = (cacheId: string | undefined): string | null => {
+  if (!cacheId || cacheId.length > CACHE_ID_MAX_LENGTH) {
+    return null
+  }
+
+  return CACHE_ID_PATTERN.test(cacheId) ? cacheId : null
+}
+
+export const getCacheTag = async (tag: CacheTag): Promise<string> => {
   try {
     const cookies = await nextCookies()
-    const cacheId = cookies.get("_medusa_cache_id")?.value
+    const cacheId = getSafeCacheId(cookies.get("_medusa_cache_id")?.value)
 
     if (!cacheId) {
       return ""
@@ -34,19 +55,25 @@ export const getCacheTag = async (tag: string): Promise<string> => {
 }
 
 export const getCacheOptions = async (
-  tag: string
+  tag: CacheTag,
 ): Promise<{ tags: string[] } | Record<string, never>> => {
-  if (typeof window !== "undefined") {
-    return {}
-  }
-
   const cacheTag = await getCacheTag(tag)
 
   if (!cacheTag) {
     return {}
   }
 
-  return { tags: [`${cacheTag}`] }
+  return { tags: [cacheTag] }
+}
+
+export const revalidateCacheTag = async (tag: CacheTag): Promise<void> => {
+  const cacheTag = await getCacheTag(tag)
+
+  if (!cacheTag) {
+    return
+  }
+
+  revalidateTag(cacheTag)
 }
 
 export const setAuthToken = async (token: string) => {

@@ -12,7 +12,7 @@ export default function AppToaster() {
       toastOptions={{
         classNames: {
           toast:
-            "rounded-large border border-ui-border-base bg-white text-right font-sans text-ui-fg-base shadow-elevation-card-hover",
+            "rounded-large border border-ui-border-base bg-white text-right font-iranSans text-ui-fg-base shadow-elevation-card-hover",
           title: "text-sm font-medium leading-6",
           description: "text-xs text-ui-fg-muted",
           closeButton:

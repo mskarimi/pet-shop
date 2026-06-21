@@ -2,6 +2,7 @@
 
 import { sortProducts } from "@lib/util/sort-products"
 import { Skeleton } from "@components/ui/skeleton"
+import ProductCard from "@modules/common/components/product-card"
 import Spinner from "@modules/common/icons/spinner"
 import { categoryProductsInfiniteQueryOptions } from "@queries/category-products"
 import { useInfiniteQuery } from "@tanstack/react-query"
@@ -17,7 +18,6 @@ import { List } from "react-window"
 import { CATEGORY_GRID_GAP, DEFAULT_CATEGORY_EMPTY_MESSAGE } from "../constants"
 import type { CategoryProductGridProps, ProductRowProps } from "../types"
 import { getColumnCount, getRowHeightCount } from "../utils"
-import CategoryProductCard from "./category-product-card"
 
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect
@@ -72,17 +72,14 @@ const ProductRow = ({
       style={{ ...style, boxSizing: "border-box" }}
       className="px-1 pb-4"
     >
-      <div
-        className="flex h-full flex-row"
-        style={{ gap: CATEGORY_GRID_GAP }}
-      >
+      <div className="flex h-full flex-row" style={{ gap: CATEGORY_GRID_GAP }}>
         {rowProducts.map((product) => (
           <div
             key={product.id}
             className="min-w-0"
             style={{ flex: `0 0 ${cardWidth}`, maxWidth: cardWidth }}
           >
-            <CategoryProductCard product={product} />
+            <ProductCard product={product} />
           </div>
         ))}
       </div>
@@ -175,7 +172,7 @@ export default function CategoryProductGrid({
       <div className="space-y-4" role="list">
         {products.map((product) => (
           <div key={product.id} role="listitem" className="w-full">
-            <CategoryProductCard product={product} />
+            <ProductCard product={product} />
           </div>
         ))}
       </div>

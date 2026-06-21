@@ -1,0 +1,137 @@
+"use client"
+
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@components/ui"
+import { signout } from "@lib/data/customer"
+import { t } from "@lib/i18n"
+import { ArrowRightOnRectangle } from "@medusajs/icons"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import MapPin from "@modules/common/icons/map-pin"
+import User from "@modules/common/icons/user"
+import { useState, useTransition } from "react"
+
+type UserAccountPopoverProps = {
+  customerName: string
+  customerEmail?: string | null
+  customerPhone?: string | null
+}
+
+const getInitials = (name: string) => {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.at(0))
+    .join("")
+    .toUpperCase()
+}
+
+const UserAccountPopover = ({
+  customerName,
+  customerEmail,
+  customerPhone,
+}: UserAccountPopoverProps) => {
+  const [open, setOpen] = useState(false)
+  const [isPending, startTransition] = useTransition()
+
+  const close = () => setOpen(false)
+  const secondaryText = customerPhone || customerEmail
+  const initials =
+    getInitials(customerName) || t("navigation.account").at(0) || "A"
+
+  const handleLogout = () => {
+    startTransition(async () => {
+      await signout()
+    })
+  }
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className="group inline-flex min-h-10 max-w-[12rem] items-center gap-2 rounded-2xl px-3 text-right text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+        data-testid="nav-account-trigger"
+        aria-label={t("account.header.openMenu", { name: customerName })}
+      >
+        <span
+          className="grid size-7 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700 ring-1 ring-emerald-100"
+          aria-hidden="true"
+        >
+          {initials}
+        </span>
+        <span className="hidden min-w-0 flex-col leading-5 md:flex">
+          <span className="truncate px-1 font-bold text-slate-900">
+            {customerName}
+          </span>
+        </span>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="end"
+        sideOffset={12}
+        className="w-72 overflow-hidden rounded-[1.75rem] p-0 text-right"
+        data-testid="nav-account-dropdown"
+      >
+        <div className="bg-slate-50 p-4">
+          <div className="flex items-center gap-3">
+            <div
+              className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700 ring-1 ring-emerald-100"
+              aria-hidden="true"
+            >
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-black text-slate-950">
+                {customerName}
+              </p>
+              {secondaryText && (
+                <p className="truncate text-xs font-semibold text-slate-500">
+                  {secondaryText}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-1 p-2">
+          <LocalizedClientLink
+            href="/account/profile"
+            onClick={close}
+            className="flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            data-testid="nav-account-profile-link"
+          >
+            <User size={18} aria-hidden="true" />
+            <span>{t("account.profile")}</span>
+          </LocalizedClientLink>
+
+          <LocalizedClientLink
+            href="/account/addresses"
+            onClick={close}
+            className="flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            data-testid="nav-account-addresses-link"
+          >
+            <MapPin size={18} aria-hidden="true" />
+            <span>{t("account.addresses")}</span>
+          </LocalizedClientLink>
+        </div>
+
+        <div className="border-t border-slate-100 p-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            className="w-full justify-start rounded-2xl px-3 text-sm font-bold text-slate-700 hover:text-red-600"
+            onClick={handleLogout}
+            disabled={isPending}
+            data-testid="nav-account-logout-button"
+          >
+            <ArrowRightOnRectangle aria-hidden="true" />
+            <span>
+              {isPending ? t("account.header.loggingOut") : t("account.logout")}
+            </span>
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export default UserAccountPopover

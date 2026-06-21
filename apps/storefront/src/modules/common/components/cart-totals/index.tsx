@@ -43,7 +43,7 @@ const CartTotals: React.FC<CartTotalsProps> = ({
         className={
           isCard
             ? "flex flex-col gap-y-3 text-sm font-semibold text-slate-500"
-            : "flex flex-col gap-y-2 txt-medium text-ui-fg-subtle"
+            : "flex flex-col gap-y-2 text-sm leading-medium font-normal text-ui-fg-subtle"
         }
       >
         <div className="flex items-center justify-between gap-4">
@@ -104,7 +104,7 @@ const CartTotals: React.FC<CartTotalsProps> = ({
         className={
           isCard
             ? "flex items-center justify-between gap-4 text-slate-950"
-            : "flex items-center justify-between text-ui-fg-base mb-2 txt-medium"
+            : "flex items-center justify-between text-ui-fg-base mb-2 text-sm leading-medium font-normal"
         }
       >
         <span className={isCard ? "text-base font-black" : undefined}>
@@ -112,7 +112,9 @@ const CartTotals: React.FC<CartTotalsProps> = ({
         </span>
         <span
           className={
-            isCard ? "text-xl font-black text-emerald-600" : "txt-xlarge-plus"
+            isCard
+              ? "text-xl font-black text-emerald-600"
+              : "text-lg leading-[1.8rem] font-medium"
           }
           data-testid="cart-total"
           data-value={total || 0}

@@ -1,5 +1,5 @@
 import type { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 export type CategoryTemplateProps = {
   category?: HttpTypes.StoreProductCategory

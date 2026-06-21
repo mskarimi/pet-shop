@@ -1,6 +1,6 @@
 import { ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 import { productService } from "@services/products"
 import { infiniteQueryOptions } from "@tanstack/react-query"
 

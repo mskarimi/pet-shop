@@ -1,192 +1,315 @@
 "use client"
 
+import type { ComponentType } from "react"
+import { useMemo, useTransition } from "react"
+
+import { Button } from "@components/ui"
 import { signout } from "@lib/data/customer"
+import { useCustomerQuery } from "@queries/customers"
+import { t } from "@lib/i18n"
+import { cn, normalizePhoneNumber } from "@lib/utils"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
-import { HttpTypes } from "@medusajs/types"
+import type { HttpTypes } from "@medusajs/types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { clx } from "@modules/common/components/ui"
-import ChevronDown from "@modules/common/icons/chevron-down"
 import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
 import { usePathname } from "next/navigation"
 
-const AccountNav = ({
-  customer,
-}: {
-  customer: HttpTypes.StoreCustomer | null
-}) => {
+const ACCOUNT_ROUTES = [
+  {
+    href: "/account/profile",
+    label: t("account.profile"),
+    description: t("account.nav.profileDescription"),
+    icon: User,
+    testId: "profile-link",
+  },
+  {
+    href: "/account/addresses",
+    label: t("account.addresses"),
+    description: t("account.nav.addressesDescription"),
+    icon: MapPin,
+    testId: "addresses-link",
+  },
+  {
+    href: "/account/orders",
+    label: t("account.orders"),
+    description: t("account.nav.ordersDescription"),
+    icon: Package,
+    testId: "orders-link",
+  },
+] as const
+
+type AccountRoute = (typeof ACCOUNT_ROUTES)[number]
+
+type IconComponent = ComponentType<{
+  size?: number | string
+  className?: string
+}>
+
+const isAccountRouteActive = (route: string, href: AccountRoute["href"]) => {
+  return route === href || route.startsWith(`${href}/`)
+}
+
+const getCustomerDisplayName = (customer: HttpTypes.StoreCustomer | null) => {
+  const fullName = [customer?.first_name, customer?.last_name]
+    .filter(Boolean)
+    .join(" ")
+    .trim()
+
+  return (
+    fullName ||
+    normalizePhoneNumber(customer?.phone) ||
+    customer?.email ||
+    t("navigation.account")
+  )
+}
+
+const AccountNav = () => {
   const route = usePathname()
-  const handleLogout = async () => {
-    await signout()
+  const [isPending, startTransition] = useTransition()
+  const { data: customer = null } = useCustomerQuery()
+  const customerName = useMemo(
+    () => getCustomerDisplayName(customer),
+    [customer],
+  )
+  const secondaryText = normalizePhoneNumber(customer?.phone) || customer?.email
+  const handleLogout = () => {
+    startTransition(async () => {
+      await signout()
+    })
+  }
+
+  if (route === '/account/checkout') {
+    return null
   }
 
   return (
-    <div>
+    <nav aria-label={t("account.nav.ariaLabel")} className="w-full">
       <div className="small:hidden" data-testid="mobile-account-nav">
-        {route !== "/account" ? (
-          <LocalizedClientLink
-            href="/account"
-            className="flex items-center gap-x-2 text-small-regular py-2"
-            data-testid="account-main-link"
-          >
-            <>
-              <ChevronDown className="transform rotate-90" />
-              <span>حساب کاربری</span>
-            </>
-          </LocalizedClientLink>
-        ) : (
-          <>
-            <div className="text-xl-semi mb-4 px-8">
-              سلام {customer?.first_name}
-            </div>
-            <div className="text-base-regular">
-              <ul>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/profile"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="profile-link"
-                  >
-                    <>
-                      <div className="flex items-center gap-x-2">
-                        <User size={20} />
-                        <span>پروفایل</span>
-                      </div>
-                      <ChevronDown className="transform -rotate-90" />
-                    </>
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/addresses"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="addresses-link"
-                  >
-                    <>
-                      <div className="flex items-center gap-x-2">
-                        <MapPin size={20} />
-                        <span>آدرس‌ها</span>
-                      </div>
-                      <ChevronDown className="transform -rotate-90" />
-                    </>
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/orders"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="orders-link"
-                  >
-                    <div className="flex items-center gap-x-2">
-                      <Package size={20} />
-                      <span>سفارش‌ها</span>
-                    </div>
-                    <ChevronDown className="transform -rotate-90" />
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8 w-full"
-                    onClick={handleLogout}
-                    data-testid="logout-button"
-                  >
-                    <div className="flex items-center gap-x-2">
-                      <ArrowRightOnRectangle />
-                      <span>خروج</span>
-                    </div>
-                    <ChevronDown className="transform -rotate-90" />
-                  </button>
-                </li>
-              </ul>
-            </div>
-          </>
-        )}
+        <div className="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-sm">
+          <AccountNavHeader
+            customerName={customerName}
+            secondaryText={secondaryText}
+            compact
+          />
+          <MobileAccountNavList
+            route={route}
+            onLogout={handleLogout}
+            isPending={isPending}
+          />
+        </div>
       </div>
-      <div className="hidden small:block" data-testid="account-nav">
-        <div>
-          <div className="pb-4">
-            <h3 className="text-base-semi">حساب کاربری</h3>
-          </div>
-          <div className="text-base-regular">
-            <ul className="flex mb-0 justify-start items-start flex-col gap-y-4">
-              <li>
-                <AccountNavLink
-                  href="/account"
-                  route={route!}
-                  data-testid="overview-link"
-                >
-                  نمای کلی
-                </AccountNavLink>
-              </li>
-              <li>
-                <AccountNavLink
-                  href="/account/profile"
-                  route={route!}
-                  data-testid="profile-link"
-                >
-                  پروفایل
-                </AccountNavLink>
-              </li>
-              <li>
-                <AccountNavLink
-                  href="/account/addresses"
-                  route={route!}
-                  data-testid="addresses-link"
-                >
-                  آدرس‌ها
-                </AccountNavLink>
-              </li>
-              <li>
-                <AccountNavLink
-                  href="/account/orders"
-                  route={route!}
-                  data-testid="orders-link"
-                >
-                  سفارش‌ها
-                </AccountNavLink>
-              </li>
-              <li className="text-grey-700">
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  data-testid="logout-button"
-                >
-                  خروج
-                </button>
-              </li>
+
+      <div
+        className="hidden small:block small:sticky small:top-24"
+        data-testid="account-nav"
+      >
+        <div className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm ring-1 ring-black/[0.02]">
+          <AccountNavHeader
+            customerName={customerName}
+            secondaryText={secondaryText}
+          />
+
+          <div className="border-t border-slate-100 p-3">
+            <ul className="flex flex-col gap-1">
+              {ACCOUNT_ROUTES.map((item) => (
+                <li key={item.href}>
+                  <AccountNavLink item={item} route={route} />
+                </li>
+              ))}
             </ul>
           </div>
+
+          <div className="border-t border-slate-100 p-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              className="w-full justify-start rounded-2xl px-3 font-bold text-slate-600 hover:bg-red-50 hover:text-red-600"
+              onClick={handleLogout}
+              disabled={isPending}
+              data-testid="logout-button"
+            >
+              <ArrowRightOnRectangle aria-hidden="true" />
+              <span>
+                {isPending
+                  ? t("account.header.loggingOut")
+                  : t("account.logout")}
+              </span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+type AccountNavHeaderProps = {
+  customerName: string
+  secondaryText?: string | null
+  compact?: boolean
+}
+
+const AccountNavHeader = ({
+  customerName,
+  secondaryText,
+  compact = false,
+}: AccountNavHeaderProps) => {
+  return (
+    <div
+      className={cn(
+        "relative overflow-hidden bg-gradient-to-br from-emerald-50 via-white to-teal-50",
+        compact ? "p-5" : "p-6",
+      )}
+    >
+      <div className="absolute -left-10 -top-10 size-28 rounded-full bg-emerald-100/70" />
+      <div className="absolute -bottom-12 right-8 size-24 rounded-full bg-teal-100/60" />
+      <div className="relative flex items-center gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-black text-emerald-700">
+            {t("account.nav.greeting")}
+          </p>
+          <h3 className="truncate text-lg font-black tracking-tight text-slate-950">
+            {customerName}
+          </h3>
+          <p className="truncate text-xs font-semibold text-slate-500">
+            {secondaryText || t("account.nav.subtitle")}
+          </p>
         </div>
       </div>
     </div>
   )
 }
 
-type AccountNavLinkProps = {
-  href: string
+type MobileAccountNavListProps = {
   route: string
-  children: React.ReactNode
-  "data-testid"?: string
+  onLogout: () => void
+  isPending: boolean
 }
 
-const AccountNavLink = ({
-  href,
+const MobileAccountNavList = ({
   route,
-  children,
-  "data-testid": dataTestId,
-}: AccountNavLinkProps) => {
-  const active = route === href
+  onLogout,
+  isPending,
+}: MobileAccountNavListProps) => {
+  return (
+    <div className="border-t border-slate-100 py-3" dir="rtl">
+      <ul className="no-scrollbar flex w-full snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-3">
+        {ACCOUNT_ROUTES.map((item) => (
+          <li key={item.href} className="shrink-0 snap-start">
+            <MobileNavLink item={item} route={route} />
+          </li>
+        ))}
+        <li className="shrink-0 snap-start">
+          <MobileLogoutButton onLogout={onLogout} isPending={isPending} />
+        </li>
+      </ul>
+    </div>
+  )
+}
+
+type MobileNavLinkProps = {
+  item: AccountRoute
+  route: string
+}
+
+const MobileNavLink = ({ item, route }: MobileNavLinkProps) => {
+  const Icon = item.icon as IconComponent
+  const active = isAccountRouteActive(route, item.href)
+
   return (
     <LocalizedClientLink
-      href={href}
-      className={clx("text-ui-fg-subtle hover:text-ui-fg-base", {
-        "text-ui-fg-base font-semibold": active,
-      })}
-      data-testid={dataTestId}
+      href={item.href}
+      className={cn(
+        "group flex min-w-[9.5rem] items-center gap-2 rounded-2xl border px-3 py-3 text-sm font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600",
+        active
+          ? "border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm shadow-emerald-100"
+          : "border-slate-100 bg-slate-50 text-slate-700 hover:border-slate-200 hover:bg-white hover:text-slate-950",
+      )}
+      aria-current={active ? "page" : undefined}
+      data-testid={item.testId}
     >
-      {children}
+      <span
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-xl transition-colors",
+          active ? "bg-white" : "bg-white group-hover:bg-slate-100",
+        )}
+        aria-hidden="true"
+      >
+        <Icon size={18} />
+      </span>
+      <span className="truncate">{item.label}</span>
+    </LocalizedClientLink>
+  )
+}
+
+type MobileLogoutButtonProps = {
+  onLogout: () => void
+  isPending: boolean
+}
+
+const MobileLogoutButton = ({
+  onLogout,
+  isPending,
+}: MobileLogoutButtonProps) => {
+  return (
+    <button
+      type="button"
+      className="group flex min-w-[9.5rem] items-center gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 text-right text-sm font-black text-slate-700 transition-colors hover:border-red-100 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 disabled:pointer-events-none disabled:opacity-60"
+      onClick={onLogout}
+      disabled={isPending}
+      data-testid="logout-button"
+    >
+      <span
+        className="grid size-9 shrink-0 place-items-center rounded-xl bg-white transition-colors group-hover:bg-white"
+        aria-hidden="true"
+      >
+        <ArrowRightOnRectangle />
+      </span>
+      <span className="truncate">
+        {isPending ? t("account.header.loggingOut") : t("account.logout")}
+      </span>
+    </button>
+  )
+}
+
+type AccountNavLinkProps = {
+  item: AccountRoute
+  route: string
+}
+
+const AccountNavLink = ({ item, route }: AccountNavLinkProps) => {
+  const active = isAccountRouteActive(route, item.href)
+  const Icon = item.icon as IconComponent
+
+  return (
+    <LocalizedClientLink
+      href={item.href}
+      className={cn(
+        "group flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600",
+        active
+          ? "bg-emerald-50 text-emerald-700 shadow-sm shadow-emerald-100"
+          : "text-slate-600 hover:bg-slate-50 hover:text-slate-950",
+      )}
+      aria-current={active ? "page" : undefined}
+      data-testid={item.testId}
+    >
+      <span
+        className={cn(
+          "grid size-9 shrink-0 place-items-center rounded-xl transition-colors",
+          active ? "bg-white" : "bg-slate-100 group-hover:bg-white",
+        )}
+        aria-hidden="true"
+      >
+        <Icon size={18} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block">{item.label}</span>
+        <span className="block truncate text-xs font-medium text-slate-500">
+          {item.description}
+        </span>
+      </span>
     </LocalizedClientLink>
   )
 }

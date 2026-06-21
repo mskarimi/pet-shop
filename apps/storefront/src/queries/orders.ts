@@ -4,12 +4,10 @@ import { useQuery } from "@tanstack/react-query"
 import { orderService, OrderListParams } from "@services/orders"
 
 import { queryKeys } from "./keys"
+import { ordersQueryOptions } from "./order-options"
 
 export const useOrdersQuery = (params?: OrderListParams) =>
-  useQuery({
-    queryKey: queryKeys.orders.list(params),
-    queryFn: () => orderService.list(params),
-  })
+  useQuery(ordersQueryOptions(params))
 
 export const useOrderQuery = (id: string) =>
   useQuery({

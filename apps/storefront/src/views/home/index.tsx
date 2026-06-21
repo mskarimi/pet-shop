@@ -6,7 +6,6 @@ import { BrandShowcase } from "./sections/brand-showcase"
 import { CampaignSection } from "./sections/campaign-section"
 import { CategoryShortcuts } from "./sections/category-shortcuts"
 import { HeroSection } from "./sections/hero-section"
-import { MobileStickyActions } from "./sections/mobile-sticky-actions"
 import { NewsletterSection } from "./sections/newsletter-section"
 import { ProductShowcase } from "./sections/product-showcase"
 import { PromotionalBanners } from "./sections/promotional-banners"
@@ -45,7 +44,6 @@ export async function HomeView({
       <CampaignSection countryCode={countryCode} />
       <BlogSection />
       <NewsletterSection />
-      <MobileStickyActions countryCode={countryCode} />
     </main>
   )
 }

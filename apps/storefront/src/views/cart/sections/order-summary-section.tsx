@@ -5,7 +5,7 @@ import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
 import CartTotals from "@modules/common/components/cart-totals"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import DiscountCode from "@modules/checkout/components/discount-code"
+import DiscountCode from "../components/discount-code"
 import { getCartCheckoutStep } from "../services"
 
 type OrderSummarySectionProps = {
@@ -38,7 +38,7 @@ export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
             className="w-full"
             data-testid="checkout-button"
           >
-            <LocalizedClientLink href={`/checkout?step=${step}`}>
+            <LocalizedClientLink href={`/account/checkout?step=${step}`}>
               {t("cart.checkout")}
             </LocalizedClientLink>
           </Button>
@@ -56,4 +56,3 @@ export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
     </div>
   )
 }
-

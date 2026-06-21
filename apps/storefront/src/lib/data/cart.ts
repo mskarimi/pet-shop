@@ -5,11 +5,11 @@ import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
 import { cartService } from "@services/carts"
 import { fulfillmentService } from "@services/fulfillment"
-import { revalidateTag } from "next/cache"
 import { redirect } from "next/navigation"
 import {
+  CACHE_TAGS,
   getAuthHeaders,
-  getCacheTag,
+  revalidateCacheTag,
   getCartId,
   removeCartId,
   setCartId,
@@ -20,6 +20,7 @@ import { getIranRegion } from "./regions"
 /**
  * Retrieves a cart by its ID. If no ID is provided, it will use the cart ID from the cookies.
  * @param cartId - optional - The ID of the cart to retrieve.
+ * @param fields
  * @returns The cart object if found, or null if not found.
  */
 export async function retrieveCart(cartId?: string, fields?: string) {
@@ -69,15 +70,12 @@ export async function getOrSetCart() {
     cart = cartResp.cart
 
     await setCartId(cart.id)
-
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag, "max")
+    await revalidateCacheTag(CACHE_TAGS.carts)
   }
 
   if (cart && cart?.region_id !== region.id) {
     await sdk.store.cart.update(cart.id, { region_id: region.id }, {}, headers)
-    const cartCacheTag = await getCacheTag("carts")
-    revalidateTag(cartCacheTag, "max")
+    await revalidateCacheTag(CACHE_TAGS.carts)
   }
 
   return cart
@@ -97,11 +95,8 @@ export async function updateCart(data: HttpTypes.StoreUpdateCart) {
   return sdk.store.cart
     .update(cartId, data, {}, headers)
     .then(async ({ cart }: { cart: HttpTypes.StoreCart }) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      await revalidateCacheTag(CACHE_TAGS.fulfillment)
 
       return cart
     })
@@ -141,11 +136,8 @@ export async function addToCart({
       headers,
     )
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      await revalidateCacheTag(CACHE_TAGS.fulfillment)
     })
     .catch(medusaError)
 }
@@ -174,11 +166,8 @@ export async function updateLineItem({
   await sdk.store.cart
     .updateLineItem(cartId, lineId, { quantity }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      await revalidateCacheTag(CACHE_TAGS.fulfillment)
     })
     .catch(medusaError)
 }
@@ -201,11 +190,8 @@ export async function deleteLineItem(lineId: string) {
   await sdk.store.cart
     .deleteLineItem(cartId, lineId, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      await revalidateCacheTag(CACHE_TAGS.fulfillment)
     })
     .catch(medusaError)
 }
@@ -224,8 +210,7 @@ export async function setShippingMethod({
   return sdk.store.cart
     .addShippingMethod(cartId, { option_id: shippingMethodId }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
     })
     .catch(medusaError)
 }
@@ -241,8 +226,7 @@ export async function initiatePaymentSession(
   return sdk.store.payment
     .initiatePaymentSession(cart, data, {}, headers)
     .then(async (resp) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
       return resp
     })
     .catch(medusaError)
@@ -262,56 +246,25 @@ export async function applyPromotions(codes: string[]) {
   return sdk.store.cart
     .update(cartId, { promo_codes: codes }, {}, headers)
     .then(async () => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
-
-      const fulfillmentCacheTag = await getCacheTag("fulfillment")
-      revalidateTag(fulfillmentCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      await revalidateCacheTag(CACHE_TAGS.fulfillment)
     })
     .catch(medusaError)
 }
 
 export async function applyGiftCard(_code: string) {
-  //   const cartId = getCartId()
-  //   if (!cartId) return "No cartId cookie found"
-  //   try {
-  //     await updateCart(cartId, { gift_cards: [{ code }] }).then(() => {
-  //       revalidateTag("cart")
-  //     })
-  //   } catch (error: any) {
-  //     throw error
-  //   }
+  // Gift card support is not implemented for this storefront.
 }
 
 export async function removeDiscount(_code: string) {
-  // const cartId = getCartId()
-  // if (!cartId) return "No cartId cookie found"
-  // try {
-  //   await deleteDiscount(cartId, code)
-  //   revalidateTag("cart")
-  // } catch (error: any) {
-  //   throw error
-  // }
+  // Discount removal is not implemented for this storefront.
 }
 
 export async function removeGiftCard(
   _codeToRemove: string,
   _giftCards: { code: string }[],
-  // giftCards: GiftCard[]
 ) {
-  //   const cartId = getCartId()
-  //   if (!cartId) return "No cartId cookie found"
-  //   try {
-  //     await updateCart(cartId, {
-  //       gift_cards: [...giftCards]
-  //         .filter((gc) => gc.code !== codeToRemove)
-  //         .map((gc) => ({ code: gc.code })),
-  //     }).then(() => {
-  //       revalidateTag("cart")
-  //     })
-  //   } catch (error: any) {
-  //     throw error
-  //   }
+  // Gift card removal is not implemented for this storefront.
 }
 
 export async function submitPromotionForm(
@@ -379,7 +332,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
     return e instanceof Error ? e.message : "An unknown error occurred"
   }
 
-  redirect("/checkout?step=delivery")
+  redirect("/account/checkout?step=delivery")
 }
 
 /**
@@ -401,15 +354,13 @@ export async function placeOrder(cartId?: string) {
   const cartRes = await sdk.store.cart
     .complete(id, {}, headers)
     .then(async (cartRes) => {
-      const cartCacheTag = await getCacheTag("carts")
-      revalidateTag(cartCacheTag, "max")
+      await revalidateCacheTag(CACHE_TAGS.carts)
       return cartRes
     })
     .catch(medusaError)
 
   if (cartRes?.type === "order") {
-    const orderCacheTag = await getCacheTag("orders")
-    revalidateTag(orderCacheTag, "max")
+    await revalidateCacheTag(CACHE_TAGS.orders)
 
     removeCartId()
     redirect(`/order/${cartRes?.order.id}/confirmed`)

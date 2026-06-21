@@ -25,18 +25,18 @@ export function DialogContent({
 }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out" />
+      <DialogPrimitive.Overlay className="fixed top-0 left-0 right-0 bottom-0 z-50 bg-slate-950/50 backdrop-blur-sm data-[state=open]:animate-fade-in-top data-[state=closed]:animate-out" />
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-3xl bg-white p-6 shadow-2xl outline-none data-[state=open]:animate-enter data-[state=closed]:animate-leave",
+          "fixed inset-0 z-50 m-auto h-fit w-[calc(100%-2rem)] max-w-lg rounded-3xl bg-white p-6 shadow-2xl outline-none data-[state=open]:animate-enter data-[state=closed]:animate-leave",
           className,
         )}
         {...props}
       >
         {children}
         <DialogPrimitive.Close
-          className="absolute right-4 top-4 rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+          className="absolute flex items-center justify-center size-6 left-4 top-4 rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
           aria-label="Close"
         >
           ×

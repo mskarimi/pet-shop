@@ -16,7 +16,7 @@ const getFooterCategories = async () => {
     .then((categories) =>
       categories
         .filter((category) => !category.parent_category)
-        .slice(0, FOOTER_LINK_LIMIT)
+        .slice(0, FOOTER_LINK_LIMIT),
     )
     .catch(() => [] as StoreProductCategory[])
 }
@@ -35,7 +35,9 @@ type FooterSection = {
 
 const FooterLinkList = ({ section }: { section: FooterSection }) => (
   <div className="flex flex-col gap-y-4">
-    <h3 className="txt-small-plus text-ui-fg-base">{section.title}</h3>
+    <h3 className="text-small leading-[1.3rem] font-medium text-ui-fg-base">
+      {section.title}
+    </h3>
     <ul
       className="grid grid-cols-1 gap-y-3 text-small-regular text-ui-fg-subtle"
       data-testid={section.testId}
@@ -45,11 +47,13 @@ const FooterLinkList = ({ section }: { section: FooterSection }) => (
           <LocalizedClientLink
             className={clx(
               "transition-colors hover:text-ui-fg-base",
-              link.isPlaceholder && "text-ui-fg-muted"
+              link.isPlaceholder && "text-ui-fg-muted",
             )}
             href={link.href}
             data-testid={
-              section.testId === "footer-categories" ? "category-link" : undefined
+              section.testId === "footer-categories"
+                ? "category-link"
+                : undefined
             }
             aria-disabled={link.isPlaceholder}
           >
@@ -99,7 +103,7 @@ const ServiceHighlights = () => {
             {highlight.icon}
           </span>
           <div className="flex flex-col gap-y-1">
-            <h3 className="txt-small-plus text-ui-fg-base">
+            <h3 className="text-small leading-[1.3rem] font-medium text-ui-fg-base">
               {highlight.title}
             </h3>
             <p className="text-small-regular text-ui-fg-subtle">
@@ -177,7 +181,7 @@ export default async function Footer() {
           <div className="flex flex-col gap-y-5">
             <LocalizedClientLink
               href="/"
-              className="txt-compact-xlarge-plus flex items-center gap-x-3 text-ui-fg-base transition-colors hover:text-ui-fg-subtle"
+              className="text-lg leading-5 font-medium flex items-center gap-x-3 text-ui-fg-base transition-colors hover:text-ui-fg-subtle"
               aria-label={t("brand.name")}
             >
               <span
@@ -200,7 +204,7 @@ export default async function Footer() {
               <div className="flex items-start gap-x-3">
                 <MapPin size="18" aria-hidden="true" />
                 <div className="flex flex-col gap-y-1">
-                  <span className="txt-small-plus text-ui-fg-base">
+                  <span className="text-small leading-[1.3rem] font-medium text-ui-fg-base">
                     {t("footer.contact.title")}
                   </span>
                   <span>{t("footer.contact.addressPlaceholder")}</span>
@@ -222,12 +226,14 @@ export default async function Footer() {
         </div>
 
         <div className="flex flex-col gap-3 border-t border-ui-border-base py-5 text-small-regular text-ui-fg-muted small:flex-row small:items-center small:justify-between">
-          <Text className="txt-compact-small">
+          <Text className="text-small leading-5 font-normal">
             {t("footer.copyright", {
               year: new Date().getFullYear(),
             })}
           </Text>
-          <Text className="txt-compact-small">{t("footer.bottomNote")}</Text>
+          <Text className="text-small leading-5 font-normal">
+            {t("footer.bottomNote")}
+          </Text>
         </div>
       </div>
     </footer>

@@ -8,7 +8,7 @@ import { t } from "@lib/i18n"
 import { isCrawlerRequest } from "@lib/server/is-crawler"
 import { HttpTypes } from "@medusajs/types"
 import CategoryTemplate from "@views/category"
-import type { SortOptions } from "@views/category/components/refinement-list/sort-products"
+import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 type Props = {
   params: Promise<{ category: string }>

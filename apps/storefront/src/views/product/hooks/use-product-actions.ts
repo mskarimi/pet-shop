@@ -1,32 +1,48 @@
 "use client"
 
-import { addToCart } from "@lib/data/cart"
+import {
+  useAddToCartMutation,
+  useCurrentCartQuery,
+  useDeleteCartLineItemMutation,
+  useUpdateCartLineItemMutation,
+} from "@queries/cart"
+import { useProductDetail, useProductVariantByOptions } from "@queries/products"
 import { useIntersection } from "@lib/hooks/use-in-view"
 import { HttpTypes } from "@medusajs/types"
 import { isEqual } from "lodash"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { PRODUCT_FALLBACK_MAX_QUANTITY } from "../constants"
 
 const optionsAsKeymap = (
   variantOptions: HttpTypes.StoreProductVariant["options"],
 ) => {
-  return variantOptions?.reduce((acc: Record<string, string>, varopt) => {
-    if (varopt.option_id) acc[varopt.option_id] = varopt.value
-    return acc
-  }, {})
+  return (
+    variantOptions?.reduce((acc: Record<string, string>, varopt) => {
+      if (varopt.option_id) acc[varopt.option_id] = varopt.value
+      return acc
+    }, {}) ?? {}
+  )
 }
 
-export function useProductActions(product: HttpTypes.StoreProduct) {
-  const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-
+export function useProductActions({
+  handle,
+  product: initialProduct,
+  regionId,
+}: {
+  handle: string
+  product: HttpTypes.StoreProduct
+  regionId?: string
+}) {
   const [options, setOptions] = useState<Record<string, string | undefined>>({})
-  const [isAdding, setIsAdding] = useState(false)
-  const [quantity, setQuantity] = useState(1)
+  const [quantity, setQuantity] = useState(0)
   const actionsRef = useRef<HTMLDivElement>(null)
   const inView = useIntersection(actionsRef, "0px")
+  const addToCartMutation = useAddToCartMutation()
+  const updateLineItemMutation = useUpdateCartLineItemMutation()
+  const deleteLineItemMutation = useDeleteCartLineItemMutation()
+  const cartQuery = useCurrentCartQuery()
+  const productQuery = useProductDetail({ handle, regionId })
+  const product = productQuery.data ?? initialProduct
 
   useEffect(() => {
     if (product.variants?.length === 1) {
@@ -34,17 +50,6 @@ export function useProductActions(product: HttpTypes.StoreProduct) {
       setOptions(variantOptions ?? {})
     }
   }, [product.variants])
-
-  const selectedVariant = useMemo(() => {
-    if (!product.variants || product.variants.length === 0) {
-      return
-    }
-
-    return product.variants.find((variant) => {
-      const variantOptions = optionsAsKeymap(variant.options)
-      return isEqual(variantOptions, options)
-    })
-  }, [product.variants, options])
 
   const setOptionValue = (optionId: string, value: string) => {
     setOptions((previousOptions) => ({
@@ -60,22 +65,13 @@ export function useProductActions(product: HttpTypes.StoreProduct) {
     })
   }, [product.variants, options])
 
-  useEffect(() => {
-    const params = new URLSearchParams(searchParams.toString())
-    const value = isValidVariant ? selectedVariant?.id : null
+  const variantQuery = useProductVariantByOptions({
+    product,
+    regionId,
+    options,
+  })
 
-    if (params.get("v_id") === value) {
-      return
-    }
-
-    if (value) {
-      params.set("v_id", value)
-    } else {
-      params.delete("v_id")
-    }
-
-    router.replace(pathname + "?" + params.toString())
-  }, [isValidVariant, pathname, router, searchParams, selectedVariant])
+  const selectedVariant = variantQuery.data ?? undefined
 
   const inStock = useMemo(() => {
     if (selectedVariant && !selectedVariant.manage_inventory) {
@@ -86,14 +82,10 @@ export function useProductActions(product: HttpTypes.StoreProduct) {
       return true
     }
 
-    if (
+    return !!(
       selectedVariant?.manage_inventory &&
       (selectedVariant?.inventory_quantity || 0) > 0
-    ) {
-      return true
-    }
-
-    return false
+    )
   }, [selectedVariant])
 
   const stockQuantity = selectedVariant?.manage_inventory
@@ -105,21 +97,68 @@ export function useProductActions(product: HttpTypes.StoreProduct) {
       ? stockQuantity
       : PRODUCT_FALLBACK_MAX_QUANTITY
 
+  const selectedCartLineItem = useMemo(() => {
+    if (!selectedVariant?.id) {
+      return undefined
+    }
+
+    return cartQuery.data?.items?.find((item) => {
+      return (
+        item.variant_id === selectedVariant.id ||
+        item.variant?.id === selectedVariant.id
+      )
+    })
+  }, [cartQuery.data?.items, selectedVariant?.id])
+
+  const cartQuantity = selectedCartLineItem?.quantity ?? 0
+
   useEffect(() => {
-    setQuantity((currentQuantity) => Math.min(currentQuantity, maxQuantity))
-  }, [maxQuantity])
+    setQuantity(Math.min(cartQuantity, maxQuantity))
+  }, [cartQuantity, maxQuantity, selectedVariant?.id])
+
+  const handleQuantityChange = (nextQuantity: number) => {
+    setQuantity(Math.max(0, Math.min(maxQuantity, nextQuantity)))
+  }
+
+  const hasCartQuantityChanged = quantity !== cartQuantity
+  const isAdding =
+    addToCartMutation.isPending ||
+    updateLineItemMutation.isPending ||
+    deleteLineItemMutation.isPending
+  const canSubmitCartQuantity = Boolean(
+    selectedVariant?.id &&
+    isValidVariant &&
+    !variantQuery.isFetching &&
+    !isAdding &&
+    hasCartQuantityChanged &&
+    (inStock || (selectedCartLineItem && quantity === 0)) &&
+    (quantity > 0 || selectedCartLineItem),
+  )
 
   const handleAddToCart = async () => {
-    if (!selectedVariant?.id) return null
+    if (!selectedVariant?.id || !canSubmitCartQuantity) return null
 
-    setIsAdding(true)
+    if (quantity > 0 && selectedCartLineItem?.id) {
+      await updateLineItemMutation.mutateAsync({
+        lineId: selectedCartLineItem.id,
+        quantity,
+      })
+      return null
+    }
 
-    await addToCart({
-      variantId: selectedVariant.id,
-      quantity,
-    })
+    if (quantity > 0) {
+      await addToCartMutation.mutateAsync({
+        variantId: selectedVariant.id,
+        quantity,
+      })
+      return null
+    }
 
-    setIsAdding(false)
+    if (selectedCartLineItem?.id) {
+      await deleteLineItemMutation.mutateAsync(selectedCartLineItem.id)
+    }
+
+    return null
   }
 
   return {
@@ -127,14 +166,17 @@ export function useProductActions(product: HttpTypes.StoreProduct) {
     handleAddToCart,
     inStock,
     inView,
+    canSubmitCartQuantity,
     isAdding,
     isValidVariant,
     maxQuantity,
     options,
     quantity,
     selectedVariant,
+    variantError: variantQuery.error,
+    variantLoading: variantQuery.isFetching,
     setOptionValue,
-    setQuantity,
+    setQuantity: handleQuantityChange,
     stockQuantity,
   }
 }

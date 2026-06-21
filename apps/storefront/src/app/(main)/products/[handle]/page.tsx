@@ -1,16 +1,17 @@
 import { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { listProducts } from "@lib/data/products"
+import { createQueryClient } from "@lib/react-query"
+import { queryKeys } from "@queries/keys"
 import { getIranRegion } from "@lib/data/regions"
 import { t } from "@lib/i18n"
-import ProductTemplate from "@views/product"
-import { HttpTypes } from "@medusajs/types"
+import Product from "@views/product"
 
 type Props = {
   params: Promise<{ handle: string }>
-  searchParams: Promise<{ v_id?: string }>
 }
 
 export async function generateStaticParams() {
@@ -31,23 +32,6 @@ export async function generateStaticParams() {
     )
     return []
   }
-}
-
-function getImagesForVariant(
-  product: HttpTypes.StoreProduct,
-  selectedVariantId?: string,
-) {
-  if (!selectedVariantId || !product.variants) {
-    return product.images
-  }
-
-  const variant = product.variants!.find((v) => v.id === selectedVariantId)
-  if (!variant || !variant.images?.length) {
-    return product.images
-  }
-
-  const imageIdsMap = new Map(variant.images!.map((i) => [i.id, true]))
-  return product.images?.filter((i) => imageIdsMap.has(i.id)) ?? null
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -82,31 +66,34 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function ProductPage(props: Props) {
   const params = await props.params
   const region = await getIranRegion()
-  const searchParams = await props.searchParams
-
-  const selectedVariantId = searchParams.v_id
-
   if (!region) {
     notFound()
   }
 
-  const pricedProduct = await listProducts({
-    countryCode: IRAN_COUNTRY_CODE,
-    queryParams: { handle: params.handle },
-  }).then(({ response }) => response.products[0])
+  const queryClient = createQueryClient()
 
-  if (!pricedProduct) {
+  const product = await queryClient.fetchQuery({
+    queryKey: queryKeys.products.detail(params.handle, region.id),
+    queryFn: () =>
+      listProducts({
+        countryCode: IRAN_COUNTRY_CODE,
+        queryParams: { handle: params.handle },
+      }).then(({ response }) => response.products[0] ?? null),
+  })
+
+  if (!product) {
     notFound()
   }
 
-  const images = getImagesForVariant(pricedProduct, selectedVariantId)
-
   return (
-    <ProductTemplate
-      product={pricedProduct}
-      region={region}
-      countryCode={IRAN_COUNTRY_CODE}
-      images={images ?? []}
-    />
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <Product
+        handle={params.handle}
+        product={product}
+        region={region}
+        countryCode={IRAN_COUNTRY_CODE}
+        images={product.images ?? []}
+      />
+    </HydrationBoundary>
   )
 }

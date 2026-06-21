@@ -113697,21 +113697,31 @@
             }
           },
           "400": {
-            "description": "Invalid phone number.",
+            "description": "Invalid or missing phone number.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
           },
           "429": {
-            "description": "OTP request rate limit exceeded.",
+            "description": "OTP request cooldown or rate limit exceeded.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "OTP SMS delivery failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
@@ -113721,7 +113731,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
@@ -113759,21 +113769,11 @@
             }
           },
           "400": {
-            "description": "Invalid OTP request body.",
+            "description": "Invalid, expired, consumed, or malformed OTP request.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid or expired OTP.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
@@ -113783,7 +113783,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
@@ -113793,7 +113793,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
                 }
               }
             }
@@ -130590,6 +130590,29 @@
           "message"
         ]
       },
+      "OtpAuthErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "code",
+          "message"
+        ]
+      },
       "RequestOtpInput": {
         "type": "object",
         "properties": {
@@ -130627,6 +130650,9 @@
         "properties": {
           "success": {
             "type": "boolean"
+          },
+          "message": {
+            "type": "string"
           }
         },
         "required": [

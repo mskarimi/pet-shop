@@ -1,6 +1,3 @@
-import { Suspense } from "react"
-
-import SkeletonRelatedProducts from "@modules/skeletons/templates/skeleton-related-products"
 import { notFound } from "next/navigation"
 import { ProductDetailsSection } from "./sections/product-details-section"
 import { ProductMainSection } from "./sections/product-main-section"
@@ -14,7 +11,8 @@ import {
   isRecord,
 } from "./utils"
 
-export function ProductView({
+export function Product({
+  handle,
   product,
   region,
   countryCode,
@@ -32,6 +30,7 @@ export function ProductView({
   return (
     <>
       <ProductMainSection
+        handle={handle}
         product={product}
         region={region}
         images={images}
@@ -44,12 +43,10 @@ export function ProductView({
         className="content-container my-16"
         data-testid="related-products-container"
       >
-        <Suspense fallback={<SkeletonRelatedProducts />}>
-          <RelatedProductsSection product={product} countryCode={countryCode} />
-        </Suspense>
+        <RelatedProductsSection product={product} countryCode={countryCode} />
       </div>
     </>
   )
 }
 
-export default ProductView
+export default Product

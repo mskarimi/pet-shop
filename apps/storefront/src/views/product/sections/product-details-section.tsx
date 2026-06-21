@@ -17,7 +17,7 @@ export function ProductDetailsSection({
   }
 
   return (
-    <section className="content-container mt-10 grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+    <section className="content-container mt-10 grid gap-6 md:grid-cols-[1.2fr_0.8fr]">
       {hasDescription && (
         <article className="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm">
           <h2 className="text-xl-semi text-slate-950">

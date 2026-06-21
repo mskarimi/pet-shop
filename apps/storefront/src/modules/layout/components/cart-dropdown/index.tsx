@@ -3,23 +3,20 @@
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@components/ui"
 import { t } from "@lib/i18n"
 import { convertToLocale } from "@lib/util/money"
-import { HttpTypes } from "@medusajs/types"
 import DeleteButton from "@modules/common/components/delete-button"
 import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Thumbnail from "@views/product/components/thumbnail"
+import { useCurrentCartQuery } from "@queries/cart"
 import { getCartCheckoutStep } from "@views/cart/services"
 import { useState } from "react"
 
 const CART_PREVIEW_LIMIT = 4
 
-const CartDropdown = ({
-  cart: cartState,
-}: {
-  cart?: HttpTypes.StoreCart | null
-}) => {
+const CartDropdown = () => {
   const [cartDropdownOpen, setCartDropdownOpen] = useState(false)
+  const { data: cartState, isError, isLoading } = useCurrentCartQuery()
 
   const close = () => setCartDropdownOpen(false)
   const totalItems =
@@ -45,14 +42,16 @@ const CartDropdown = ({
     <div className="z-50 h-full">
       <Popover open={cartDropdownOpen} onOpenChange={setCartDropdownOpen}>
         <PopoverTrigger
-          className="flex h-full items-center gap-2 transition-colors hover:text-ui-fg-base focus:outline-none"
+          className="inline-flex min-h-10 items-center gap-2 rounded-2xl px-4 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
           data-testid="nav-cart-link"
           aria-label={t("navigation.cartWithCount", { count: totalItems })}
         >
           <span>{t("navigation.cart")}</span>
-          <span className="grid min-w-6 place-items-center rounded-full bg-emerald-50 px-2 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-100">
-            {totalItems}
-          </span>
+          {totalItems > 0 ? (
+            <span className="grid min-w-5 place-items-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-black leading-5 text-white shadow-sm">
+              {totalItems}
+            </span>
+          ) : null}
         </PopoverTrigger>
         <PopoverContent
           align="end"
@@ -60,13 +59,21 @@ const CartDropdown = ({
           className="w-[calc(100vw-2rem)] max-w-[440px] overflow-hidden rounded-[2rem] p-0 ring-1 ring-slate-100"
           data-testid="nav-cart-dropdown"
         >
-          {cartState && previewItems.length ? (
+          {isLoading ? (
+            <div className="p-6 text-center text-sm font-bold text-slate-500">
+              {t("cart.loading")}
+            </div>
+          ) : isError ? (
+            <div className="p-6 text-center text-sm font-bold text-red-600">
+              {t("cart.loadError")}
+            </div>
+          ) : cartState && previewItems.length ? (
             <>
               <div className="max-h-[min(52vh,430px)] overflow-y-auto p-4 no-scrollbar">
                 <div className="flex flex-col gap-3">
                   {previewItems.map((item) => (
                     <article
-                      className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-shadow hover:shadow-md"
+                      className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 rounded-3xl border border-slate-100 bg-white p-3"
                       key={item.id}
                       data-testid="cart-item"
                     >
@@ -179,7 +186,7 @@ const CartDropdown = ({
                   </Button>
                   <Button asChild size="md" className="w-full">
                     <LocalizedClientLink
-                      href={`/checkout?step=${checkoutStep}`}
+                      href={`/account/checkout?step=${checkoutStep}`}
                       onClick={close}
                       data-testid="checkout-button"
                     >

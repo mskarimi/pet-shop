@@ -1,4 +1,4 @@
-import { apiGet, ApiRequestOptions } from "@lib/api"
+import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 
 export const cartService = {
@@ -11,4 +11,15 @@ export const cartService = {
       ...config,
       params,
     }),
+  updateLineItem: (
+    cartId: string,
+    lineId: string,
+    body: { quantity: number },
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<HttpTypes.StoreCartResponse, { quantity: number }>(
+      `/store/carts/${cartId}/line-items/${lineId}`,
+      body,
+      config,
+    ),
 }

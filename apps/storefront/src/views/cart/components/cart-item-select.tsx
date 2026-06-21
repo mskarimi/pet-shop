@@ -46,7 +46,7 @@ export const CartItemSelect = forwardRef<HTMLSelectElement, NativeSelectProps>(
           onFocus={() => innerRef.current?.focus()}
           onBlur={() => innerRef.current?.blur()}
           className={clx(
-            "relative flex items-center txt-compact-small border text-ui-fg-base group",
+            "relative flex items-center text-small leading-5 font-normal border text-ui-fg-base group",
             className,
             {
               "text-ui-fg-subtle": isPlaceholder,
@@ -69,8 +69,7 @@ export const CartItemSelect = forwardRef<HTMLSelectElement, NativeSelectProps>(
         </IconBadge>
       </div>
     )
-  }
+  },
 )
 
 CartItemSelect.displayName = "CartItemSelect"
-

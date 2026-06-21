@@ -2,6 +2,7 @@ import { getBaseURL } from "@lib/util/env"
 import { ReactQueryProvider } from "@lib/react-query"
 import { Metadata } from "next"
 import "styles/globals.css"
+import "styles/fonts.css"
 import TranslationsProvider from "@lib/i18n/TranslationsProvider"
 import AppToaster from "@modules/common/components/toaster"
 import { initTranslations } from "@lib/i18n/server"
@@ -16,7 +17,7 @@ export default async function RootLayout(props: { children: React.ReactNode }) {
 
   return (
     <html lang="fa" dir="rtl" data-mode="light">
-      <body>
+      <body className="font-iranSans antialiased">
         <TranslationsProvider
           resources={resources}
           locale={i18nConfig.defaultLanguage}

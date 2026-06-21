@@ -6,11 +6,17 @@ export type AccountOtpRequestInput = {
 }
 
 export type StoreRequestOtpResponse = {
-  /** SuccessResponse from /store/auth/otp/request. */
+  /** SuccessResponse.success from /store/auth/otp/request. */
   success: boolean
+  /** Optional success message returned by the OTP request endpoint. */
+  message?: string
 }
 
 export type AccountOtpRequestResponse = StoreRequestOtpResponse
+
+export type AccountOtpActionResult<TResponse> =
+  | { data: TResponse; error?: never }
+  | { data?: never; error: AccountOtpErrorResponse }
 
 export type AccountOtpVerifyInput = {
   /** Customer mobile phone number. */
@@ -38,9 +44,15 @@ export type AccountOtpVerifyResponse = {
   redirectTo: string
 }
 
-export type AccountOtpErrorResponse = {
+export type StoreOtpAuthErrorResponse = {
+  /** OtpAuthErrorResponse.success is always false for OTP API errors. */
+  success: false
+  code: string
   message: string
-  type?: string
-  code?: string
-  [key: string]: unknown
+}
+
+export type AccountOtpErrorResponse = StoreOtpAuthErrorResponse & {
+  /** HTTP status from the failed request; included by the storefront API client. */
+  status: number
+  details?: unknown
 }

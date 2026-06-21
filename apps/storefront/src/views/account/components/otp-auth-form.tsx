@@ -1,13 +1,13 @@
 "use client"
 
-import { FormEvent, useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { SubmitEventHandler, useEffect, useMemo, useRef, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 
 import { Button } from "@components/ui/button"
 import { Input } from "@components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@components/ui/input-otp"
 import { useTranslate } from "@lib/i18n/client"
-import { onlyNumberValue } from "@lib/utils"
+import { getMutationErrorMessage, onlyNumberValue } from "@lib/utils"
 
 import {
   ACCOUNT_OTP_LENGTH,
@@ -21,22 +21,28 @@ import {
 } from "../hooks/use-account-otp"
 import type { AccountOtpStep } from "../types"
 
-const getMutationErrorMessage = (error: unknown, fallback: string) => {
-  if (error instanceof Error && error.message) {
-    return error.message
+const getSafeCallbackUrl = (callbackUrl: string | null) => {
+  if (
+    !callbackUrl ||
+    !callbackUrl.startsWith("/") ||
+    callbackUrl.startsWith("//")
+  ) {
+    return null
   }
 
-  return fallback
+  return callbackUrl
 }
 
 export function OtpAuthForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { t } = useTranslate("common")
   const [step, setStep] = useState<AccountOtpStep>("phone")
   const [phone, setPhone] = useState("")
   const [otp, setOtp] = useState("")
   const [formError, setFormError] = useState<string | null>(null)
   const [resendSeconds, setResendSeconds] = useState(0)
+  const otpInputRef = useRef<HTMLInputElement>(null)
 
   const requestOtpMutation = useRequestAccountOtpMutation()
   const verifyOtpMutation = useVerifyAccountOtpMutation()
@@ -45,6 +51,12 @@ export function OtpAuthForm() {
   const normalizedOtp = useMemo(() => onlyNumberValue(otp), [otp])
   const isRequestingOtp = requestOtpMutation.isPending
   const isVerifyingOtp = verifyOtpMutation.isPending
+
+  useEffect(() => {
+    if (step === "otp") {
+      otpInputRef.current?.focus()
+    }
+  }, [step])
 
   useEffect(() => {
     if (!resendSeconds) {
@@ -67,7 +79,17 @@ export function OtpAuthForm() {
     }
 
     try {
-      await requestOtpMutation.mutateAsync({ phone: normalizedPhone })
+      const response = await requestOtpMutation.mutateAsync({
+        phone: normalizedPhone,
+      })
+
+      if (!response.success) {
+        setFormError(
+          response.message ?? t("accountOtp.errors.serviceUnavailable"),
+        )
+        return
+      }
+
       setStep("otp")
       setOtp("")
       setResendSeconds(ACCOUNT_OTP_RESEND_DELAY_SECONDS)
@@ -95,8 +117,10 @@ export function OtpAuthForm() {
         otp: normalizedOtp,
       })
 
+      const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"))
+
       router.refresh()
-      router.push(response.redirectTo ?? "/account")
+      router.push(callbackUrl ?? response.redirectTo ?? "/account/profile")
     } catch (error) {
       setFormError(
         getMutationErrorMessage(
@@ -107,7 +131,7 @@ export function OtpAuthForm() {
     }
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit: SubmitEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault()
 
     if (step === "phone") {
@@ -213,15 +237,15 @@ export function OtpAuthForm() {
                 {t("accountOtp.otpLabel")}
               </label>
               <InputOTP
+                ref={otpInputRef}
                 id="account-otp"
-                dir="ltr"
                 maxLength={ACCOUNT_OTP_LENGTH}
                 value={otp}
                 onChange={(value) => {
                   setOtp(onlyNumberValue(value))
                   setFormError(null)
                 }}
-                containerClassName="justify-center gap-2 small:gap-3"
+                containerClassName="justify-center gap-2 small:gap-3 dir-ltr"
                 aria-describedby="account-otp-error"
                 data-testid="account-otp-input"
               >

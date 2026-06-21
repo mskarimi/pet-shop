@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { regionService } from "@services/regions"
 
+import { iranRegionQueryOptions } from "./region-options"
 import { queryKeys } from "./keys"
 
 export const useRegionsQuery = () =>
@@ -17,3 +18,5 @@ export const useRegionQuery = (id: string) =>
     queryFn: () => regionService.retrieve(id),
     enabled: Boolean(id),
   })
+
+export const useIranRegionQuery = () => useQuery(iranRegionQueryOptions())

@@ -1,5 +1,5 @@
 import { Slot } from "@radix-ui/react-slot"
-import type { ComponentPropsWithRef } from "react"
+import type { ComponentPropsWithRef, ReactNode } from "react"
 import { cn } from "@lib/utils"
 
 export type ButtonVariant =
@@ -14,19 +14,20 @@ export type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: ButtonVariant
   size?: ButtonSize
   isLoading?: boolean
+  loadingContent?: ReactNode
   asChild?: boolean
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-600",
+    "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none",
   secondary:
-    "bg-slate-950 text-white shadow-sm hover:bg-slate-800 focus-visible:ring-slate-950",
+    "bg-slate-950 text-white shadow-sm hover:bg-slate-800 focus-visible:ring-slate-950 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none",
   outline:
-    "border border-slate-200 bg-white text-slate-900 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:ring-emerald-600",
+    "border border-slate-200 bg-white text-slate-900 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:ring-emerald-600 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400",
   ghost:
-    "text-slate-700 hover:bg-slate-100 hover:text-slate-950 focus-visible:ring-slate-400",
-  soft: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus-visible:ring-emerald-600",
+    "text-slate-700 hover:bg-slate-100 hover:text-slate-950 focus-visible:ring-slate-400 disabled:bg-transparent disabled:text-slate-400",
+  soft: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus-visible:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-400",
 }
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -41,6 +42,7 @@ export function Button({
   variant = "primary",
   size = "md",
   isLoading = false,
+  loadingContent = "Loading…",
   asChild = false,
   disabled,
   children,
@@ -54,14 +56,14 @@ export function Button({
       ref={ref}
       disabled={disabled || isLoading}
       className={cn(
-        "inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 whitespace-nowrap font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none",
         variantClasses[variant],
         sizeClasses[size],
         className,
       )}
       {...props}
     >
-      {isLoading ? "Loading…" : children}
+      {isLoading ? loadingContent : children}
     </Comp>
   )
 }

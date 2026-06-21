@@ -1,6 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { t } from "@lib/i18n"
-import Product from "../components/product-preview"
+import ProductCard from "@modules/common/components/product-card"
 import { getRelatedProducts } from "../services"
 
 type RelatedProductsProps = {
@@ -28,9 +28,6 @@ export default async function RelatedProducts({
   return (
     <div className="product-page-constraint">
       <div className="mb-8 flex flex-col items-start gap-2 text-start md:mb-10">
-        <span className="text-small-semi text-emerald-700">
-          {t("product.related")}
-        </span>
         <p className="text-2xl-regular text-ui-fg-base max-w-lg">
           {t("product.relatedDescription")}
         </p>
@@ -39,7 +36,7 @@ export default async function RelatedProducts({
       <ul className="grid grid-cols-2 gap-x-4 gap-y-8 small:grid-cols-3 medium:grid-cols-4 md:gap-x-6">
         {products.map((product) => (
           <li key={product.id}>
-            <Product region={region} product={product} />
+            <ProductCard product={product} />
           </li>
         ))}
       </ul>
