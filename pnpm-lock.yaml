@@ -43,7 +43,7 @@ importers:
         specifier: 2.16.0
         version: 2.16.0(@medusajs/cli@2.16.0(@types/node@25.9.4))(@types/node@25.9.4)(ioredis@5.8.2)(vite@7.3.5(@types/node@25.9.4)(jiti@1.21.7)(terser@5.44.1)(yaml@2.9.0))(zod@4.4.3)
       '@medusajs/loyalty-plugin':
-        specifier: ^2.16.0
+        specifier: 2.16.0
         version: 2.16.0(@medusajs/admin-sdk@2.16.0)(@medusajs/cli@2.16.0(@types/node@25.9.4))(@medusajs/dashboard@2.16.0(@emotion/is-prop-valid@1.4.0)(@types/react-dom@19.2.3(@types/react@19.2.15))(@types/react@19.2.15)(typescript@5.9.3))(@medusajs/framework@2.16.0(@medusajs/cli@2.16.0(@types/node@25.9.4))(@types/node@25.9.4)(ioredis@5.8.2)(vite@7.3.5(@types/node@25.9.4)(jiti@1.21.7)(terser@5.44.1)(yaml@2.9.0))(zod@4.4.3))(@medusajs/icons@2.16.0(react@19.2.7))(@medusajs/test-utils@2.16.0)(@medusajs/ui@4.1.16(@types/react-dom@19.2.3(@types/react@19.2.15))(@types/react@19.2.15)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(typescript@5.9.3))(react-dom@19.2.7(react@19.2.7))(react-router-dom@6.30.4(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react@19.2.7)
       '@medusajs/medusa':
         specifier: 2.16.0
@@ -21736,7 +21736,7 @@ snapshots:
       '@strapi/design-system': 2.2.0(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.2)(@codemirror/language@6.12.3)(@codemirror/lint@6.9.6)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.0)(@strapi/icons@2.2.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(@types/react-dom@19.2.3(@types/react@19.2.15))(@types/react@19.2.15)(codemirror@5.65.21)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@strapi/icons': 2.2.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@strapi/permissions': 5.46.1
-      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.4.5)
+      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.9.3)
       '@strapi/typescript-utils': 5.46.1
       '@strapi/utils': 5.46.1
       '@testing-library/dom': 10.4.1
@@ -21935,7 +21935,7 @@ snapshots:
       '@strapi/database': 5.46.1(@types/node@20.19.26)(pg@8.20.0)
       '@strapi/design-system': 2.2.0(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.2)(@codemirror/language@6.12.3)(@codemirror/lint@6.9.6)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.0)(@strapi/icons@2.2.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)))(@types/react-dom@19.2.3(@types/react@19.2.15))(@types/react@19.2.15)(codemirror@5.65.21)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
       '@strapi/icons': 2.2.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(styled-components@6.4.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
-      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.4.5)
+      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.9.3)
       '@strapi/utils': 5.46.1
       date-fns: 2.30.0
       date-fns-tz: 2.0.1(date-fns@2.30.0)
@@ -22036,7 +22036,7 @@ snapshots:
       '@strapi/generators': 5.46.1(@types/node@20.19.26)
       '@strapi/logger': 5.46.1
       '@strapi/permissions': 5.46.1
-      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.4.5)
+      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.9.3)
       '@strapi/typescript-utils': 5.46.1
       '@strapi/utils': 5.46.1
       '@vercel/stega': 0.1.2
@@ -22468,7 +22468,7 @@ snapshots:
       '@strapi/openapi': 5.46.1
       '@strapi/permissions': 5.46.1
       '@strapi/review-workflows': 5.46.1(59532773ad220a0f0f96a01c8a44f040)
-      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.4.5)
+      '@strapi/types': 5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.9.3)
       '@strapi/typescript-utils': 5.46.1
       '@strapi/upload': 5.46.1(a11036c1d91d65a6acf7da1b08b94cad)
       '@strapi/utils': 5.46.1
@@ -22569,36 +22569,6 @@ snapshots:
       - webpack-cli
       - webpack-dev-server
       - webpack-plugin-serve
-
-  '@strapi/types@5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.4.5)':
-    dependencies:
-      '@casl/ability': 6.7.5
-      '@koa/cors': 5.0.0
-      '@koa/router': 12.0.2
-      '@strapi/database': 5.46.1(@types/node@20.19.26)(pg@8.20.0)
-      '@strapi/logger': 5.46.1
-      '@strapi/permissions': 5.46.1
-      '@strapi/utils': 5.46.1
-      commander: 8.3.0
-      json-logic-js: 2.0.5
-      koa: 2.16.4
-      koa-body: 6.0.1
-      node-schedule: 2.1.1
-      typedoc: 0.28.19(typescript@5.4.5)
-      typedoc-github-wiki-theme: 2.1.0(typedoc-plugin-markdown@4.11.0(typedoc@0.28.19(typescript@5.9.3)))
-      typedoc-plugin-markdown: 4.11.0(typedoc@0.28.19(typescript@5.9.3))
-      zod: 3.25.67
-    transitivePeerDependencies:
-      - '@types/node'
-      - better-sqlite3
-      - mysql
-      - mysql2
-      - pg
-      - pg-native
-      - sqlite3
-      - supports-color
-      - tedious
-      - typescript
 
   '@strapi/types@5.46.1(@types/node@20.19.26)(pg@8.20.0)(typescript@5.9.3)':
     dependencies:
@@ -30412,15 +30382,6 @@ snapshots:
   typedoc-plugin-markdown@4.11.0(typedoc@0.28.19(typescript@5.9.3)):
     dependencies:
       typedoc: 0.28.19(typescript@5.9.3)
-
-  typedoc@0.28.19(typescript@5.4.5):
-    dependencies:
-      '@gerrit0/mini-shiki': 3.23.0
-      lunr: 2.3.9
-      markdown-it: 14.2.0
-      minimatch: 10.2.5
-      typescript: 5.4.5
-      yaml: 2.9.0
 
   typedoc@0.28.19(typescript@5.9.3):
     dependencies:
