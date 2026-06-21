@@ -5,6 +5,7 @@ loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 module.exports = defineConfig({
   plugins: [
     {
+      // Enables Loyalty (gift cards) and Store Credit (wallet) features.
       resolve: "@medusajs/loyalty-plugin",
       options: {},
     },
