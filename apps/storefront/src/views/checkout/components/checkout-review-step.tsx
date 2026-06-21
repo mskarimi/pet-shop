@@ -1,6 +1,7 @@
 "use client"
 
 import { Minus, Plus } from "@medusajs/icons"
+import type { ReactNode } from "react"
 import type { HttpTypes } from "@medusajs/types"
 
 import { Button } from "@components/ui"
@@ -15,6 +16,7 @@ type CheckoutReviewStepProps = {
   itemQuantities: Record<string, number>
   canPay: boolean
   paymentError: string | null
+  paymentMethodSelector: ReactNode
   isPlacingOrder: boolean
   isUpdatingLine: boolean
   isDeletingLine: boolean
@@ -30,6 +32,7 @@ export function CheckoutReviewStep({
   itemQuantities,
   canPay,
   paymentError,
+  paymentMethodSelector,
   isPlacingOrder,
   isUpdatingLine,
   isDeletingLine,
@@ -123,6 +126,8 @@ export function CheckoutReviewStep({
           </article>
         ))}
       </div>
+
+      {paymentMethodSelector}
 
       {!canPay ? (
         <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-700">

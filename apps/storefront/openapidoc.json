@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Medusa Backend API",
-    "version": "2.15.3",
-    "description": "Development-only OpenAPI document generated from installed Medusa 2.15.3 route files, Medusa zod route validators, and this app's src/api routes. Project-specific request and response schemas are included only where they are backed by existing validators or stable handler return values."
+    "version": "2.16.0",
+    "description": "Development-only OpenAPI document generated from installed Medusa 2.16.0 route files, Medusa zod route validators, and this app's src/api routes. Project-specific request and response schemas are included only where they are backed by existing validators or stable handler return values."
   },
   "servers": [
     {
@@ -35669,12 +35669,26 @@
                 "type": "object",
                 "properties": {
                   "carry_over_promotions": {
-                    "type": "boolean"
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "internal_note": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
-                },
-                "required": [
-                  "carry_over_promotions"
-                ]
+                }
               }
             }
           }
@@ -41067,6 +41081,9 @@
                 "type": "object",
                 "properties": {
                   "order_id": {
+                    "type": "string"
+                  },
+                  "provider_id": {
                     "type": "string"
                   }
                 },
@@ -70616,6 +70633,81 @@
         }
       }
     },
+    "/admin/rbac/me/permissions": {
+      "get": {
+        "tags": [
+          "Admin API"
+        ],
+        "summary": "GET /admin/rbac/me/permissions",
+        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/rbac/policies": {
       "post": {
         "tags": [
@@ -70801,7 +70893,7 @@
             "style": "form",
             "explode": true,
             "schema": {
-              "default": 50,
+              "default": 20,
               "type": "number"
             },
             "description": "Generated from a Medusa zod query validator."
@@ -72243,6 +72335,1299 @@
         }
       }
     },
+    "/admin/rbac/policies/{id}/roles": {
+      "get": {
+        "tags": [
+          "Admin API"
+        ],
+        "summary": "GET /admin/rbac/policies/{id}/roles",
+        "description": "Medusa core route discovered from installed application files. Available request body and/or query schemas were generated from Medusa zod validators registered in route middleware. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 0,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 10,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "with_deleted",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/rbac/policies/assignable": {
+      "get": {
+        "tags": [
+          "Admin API"
+        ],
+        "summary": "GET /admin/rbac/policies/assignable",
+        "description": "Medusa core route discovered from installed application files. Available request body and/or query schemas were generated from Medusa zod validators registered in route middleware. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 0,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 20,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "with_deleted",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "created_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "updated_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "deleted_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "$and",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "resource": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "operation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "deleted_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "$or",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "resource": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "operation": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "deleted_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "description": "Generated from a Medusa zod query validator."
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/rbac/roles": {
       "post": {
         "tags": [
@@ -72327,6 +73712,13 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "policy_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 },
                 "required": [
@@ -74575,6 +75967,1110 @@
                         "type": "array",
                         "items": {
                           "type": "string"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "description": "Generated from a Medusa zod query validator."
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/rbac/roles/assignable": {
+      "get": {
+        "tags": [
+          "Admin API"
+        ],
+        "summary": "GET /admin/rbac/roles/assignable",
+        "description": "Medusa core route discovered from installed application files. Available request body and/or query schemas were generated from Medusa zod validators registered in route middleware. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 0,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "default": 50,
+              "type": "number"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "with_deleted",
+            "in": "query",
+            "required": true,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "created_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "updated_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "deleted_at",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "$eq": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$ne": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    },
+                    "$in": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$nin": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "$like": {
+                      "type": "string"
+                    },
+                    "$ilike": {
+                      "type": "string"
+                    },
+                    "$re": {
+                      "type": "string"
+                    },
+                    "$contains": {
+                      "type": "string"
+                    },
+                    "$gt": {
+                      "type": "string"
+                    },
+                    "$gte": {
+                      "type": "string"
+                    },
+                    "$lt": {
+                      "type": "string"
+                    },
+                    "$lte": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "$and",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "parent_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "deleted_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "description": "Generated from a Medusa zod query validator."
+          },
+          {
+            "name": "$or",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "parent_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "deleted_at": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "$eq": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$ne": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          "$in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$nin": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "$like": {
+                            "type": "string"
+                          },
+                          "$ilike": {
+                            "type": "string"
+                          },
+                          "$re": {
+                            "type": "string"
+                          },
+                          "$contains": {
+                            "type": "string"
+                          },
+                          "$gt": {
+                            "type": "string"
+                          },
+                          "$gte": {
+                            "type": "string"
+                          },
+                          "$lt": {
+                            "type": "string"
+                          },
+                          "$lte": {
+                            "type": "string"
+                          }
                         }
                       }
                     ]
@@ -114826,23 +117322,47 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "option_id": {
-                    "type": "string"
-                  },
-                  "data": {
+                "anyOf": [
+                  {
                     "type": "object",
-                    "propertyNames": {
-                      "type": "string"
+                    "properties": {
+                      "option_id": {
+                        "type": "string"
+                      },
+                      "data": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
                     },
-                    "additionalProperties": {}
+                    "required": [
+                      "option_id"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "option_id": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "option_id"
+                      ]
+                    }
                   }
-                },
-                "required": [
-                  "option_id"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -130617,9 +133137,9 @@
         "type": "object",
         "properties": {
           "phone": {
-            "description": "Customer mobile phone number.",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Customer mobile phone number."
           }
         },
         "required": [
@@ -130630,14 +133150,14 @@
         "type": "object",
         "properties": {
           "phone": {
-            "description": "Customer mobile phone number.",
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Customer mobile phone number."
           },
           "otp": {
-            "description": "Six digit one-time password.",
             "type": "string",
-            "pattern": "^\\d{6}$"
+            "pattern": "^\\d{6}$",
+            "description": "Six digit one-time password."
           }
         },
         "required": [
@@ -130711,8 +133231,8 @@
         "type": "object",
         "properties": {
           "token": {
-            "description": "Customer JWT created after a successful OTP verification.",
-            "type": "string"
+            "type": "string",
+            "description": "Customer JWT created after a successful OTP verification."
           },
           "customer": {
             "type": "object",

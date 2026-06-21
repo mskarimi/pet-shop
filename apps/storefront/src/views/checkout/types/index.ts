@@ -1,8 +1,3 @@
-import type { HttpTypes } from "@medusajs/types"
-
-export type CheckoutViewProps = {
-  cart: HttpTypes.StoreCart | null
-  customer: HttpTypes.StoreCustomer
-}
+export type CheckoutViewProps = Record<string, never>
 
 export type CheckoutContentSectionProps = CheckoutViewProps

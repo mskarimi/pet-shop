@@ -18,6 +18,10 @@ import { useIranRegionQuery } from "@queries/regions"
 import { applyCheckoutAddress } from "../services"
 import { CheckoutAddressStep } from "./checkout-address-step"
 import { CheckoutReviewStep } from "./checkout-review-step"
+import {
+  CheckoutPaymentMethod,
+  PaymentMethodSelector,
+} from "./payment-method-selector"
 
 type CheckoutStep = "address" | "review"
 
@@ -42,6 +46,8 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const [addressError, setAddressError] = useState<string | null>(null)
   const [addressLoading, setAddressLoading] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<CheckoutPaymentMethod>("online")
   const [isPlacingOrder, setIsPlacingOrder] = useState(false)
   const [draftQuantities, setDraftQuantities] = useState<
     Record<string, number>
@@ -54,6 +60,20 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const currencyCode = activeCart.currency_code ?? "irr"
   const items = activeCart.items ?? []
 
+  const payableAmount = activeCart.total ?? null
+  const isAuthenticated = Boolean(activeCustomer.id)
+  const walletBalance: number | null = null
+  const isWalletBalanceLoading = false
+  const walletBalanceError = true
+  const canUseWallet =
+    isAuthenticated &&
+    !isWalletBalanceLoading &&
+    !walletBalanceError &&
+    typeof walletBalance === "number" &&
+    typeof payableAmount === "number" &&
+    payableAmount > 0 &&
+    walletBalance >= payableAmount
+
   const canPay = Boolean(activeCart.payment_collection)
 
   useEffect(() => {
@@ -65,6 +85,16 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       setSelectedAddressId(addresses[0].id)
     }
   }, [addresses, selectedAddressId])
+
+  useEffect(() => {
+    if (!canUseWallet && selectedPaymentMethod === "wallet") {
+      setSelectedPaymentMethod("online")
+    }
+
+    if (canUseWallet && selectedPaymentMethod === "online") {
+      setSelectedPaymentMethod("wallet")
+    }
+  }, [canUseWallet, selectedPaymentMethod])
 
   useEffect(() => {
     const timers = Object.entries(draftQuantities).map(([lineId, quantity]) =>
@@ -119,6 +149,11 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
   const handlePayment = async () => {
     if (!canPay) return
+
+    if (selectedPaymentMethod === "wallet") {
+      setPaymentError(t("checkout.paymentMethod.walletUnsupported"))
+      return
+    }
     setIsPlacingOrder(true)
     setPaymentError(null)
     try {
@@ -176,6 +211,18 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             isPlacingOrder={isPlacingOrder}
             isUpdatingLine={updateLine.isPending}
             isDeletingLine={deleteLine.isPending}
+            paymentMethodSelector={
+              <PaymentMethodSelector
+                selectedMethod={selectedPaymentMethod}
+                onMethodChange={setSelectedPaymentMethod}
+                isAuthenticated={isAuthenticated}
+                walletBalance={walletBalance}
+                isWalletBalanceLoading={isWalletBalanceLoading}
+                walletBalanceError={walletBalanceError}
+                payableAmount={payableAmount}
+                currencyCode={currencyCode}
+              />
+            }
             onBack={() => setStep("address")}
             onQuantityChange={handleQuantityChange}
             onDeleteLine={(lineId) => deleteLine.mutate(lineId)}

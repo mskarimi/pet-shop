@@ -44,7 +44,6 @@ const CartDropdown = () => {
         <PopoverTrigger
           className="inline-flex min-h-10 items-center gap-2 rounded-2xl px-4 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
           data-testid="nav-cart-link"
-          aria-label={t("navigation.cartWithCount", { count: totalItems })}
         >
           <span>{t("navigation.cart")}</span>
           {totalItems > 0 ? (
