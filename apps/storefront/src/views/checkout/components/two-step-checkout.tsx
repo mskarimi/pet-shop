@@ -5,7 +5,7 @@ import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
 import { useTranslate } from "@lib/i18n/client"
-import { placeOrder } from "@lib/data/cart"
+import { initiatePaymentSession, placeOrder } from "@lib/data/cart"
 import CartTotals from "@modules/common/components/cart-totals"
 import { useCustomerQuery } from "@queries/customers"
 import {
@@ -157,6 +157,19 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     setIsPlacingOrder(true)
     setPaymentError(null)
     try {
+      const paymentResponse = await initiatePaymentSession(activeCart, {
+        provider_id: "pp_jibimo_jibimo",
+        data: { cart_id: activeCart.id },
+      })
+      const paymentUrl = paymentResponse?.payment_collection?.payment_sessions?.find(
+        (session) => session.provider_id === "pp_jibimo_jibimo",
+      )?.data?.payment_url
+
+      if (typeof paymentUrl === "string") {
+        window.location.href = paymentUrl
+        return
+      }
+
       await placeOrder(activeCart.id)
     } catch (error) {
       setPaymentError(error instanceof Error ? error.message : String(error))
