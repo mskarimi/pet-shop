@@ -15,6 +15,26 @@ module.exports = defineConfig({
       resolve: "./src/modules/otp-auth",
       dependencies: [Modules.AUTH, Modules.CUSTOMER],
     },
+    {
+      resolve: "./src/modules/payment-result",
+    },
+    {
+      resolve: "@medusajs/medusa/payment",
+      options: {
+        providers: [
+          {
+            resolve: "./src/modules/payment-jibimo",
+            id: "jibimo",
+            options: {
+              mode: process.env.JIBIMO_PROVIDER_MODE || "mock",
+              mockEnabled: process.env.JIBIMO_MOCK_ENABLED !== "false",
+              backendPublicUrl: process.env.BACKEND_PUBLIC_URL || "http://localhost:9000",
+              redirectMethod: process.env.JIBIMO_REDIRECT_METHOD || "GET",
+            },
+          },
+        ],
+      },
+    },
   ],
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,

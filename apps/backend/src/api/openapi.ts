@@ -110,6 +110,16 @@ const verifyOtpResponseSchema = z.object({
   customer: otpCustomerSchema,
 })
 
+const paymentResultStatusSchema = {
+  type: "string",
+  enum: ["success", "failed", "canceled", "expired", "pending", "unknown"],
+}
+
+const mockJibimoStatusSchema = {
+  type: "string",
+  enum: ["success", "failed", "canceled", "expired"],
+}
+
 export const isApiDocsEnabled = () => {
   const nodeEnv = process.env.NODE_ENV || "development"
 
@@ -284,6 +294,10 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "Cart"
   }
 
+  if (apiPath.startsWith("/store/payment")) {
+    return "Payment"
+  }
+
   if (apiPath.startsWith("/store/products")) {
     return "Product"
   }
@@ -397,6 +411,90 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
         "400": createSchemaResponse("Invalid, expired, consumed, or malformed OTP request.", "#/components/schemas/OtpAuthErrorResponse"),
         "429": createSchemaResponse("OTP verification rate limit exceeded.", "#/components/schemas/OtpAuthErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/OtpAuthErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/payment/gateways/jibimo/mock" && method === "get") {
+    return {
+      tags: ["Payment", "Store API (custom)"],
+      summary: "Open the mock Jibimo gateway page",
+      description:
+        "Development-only mock gateway page used by the local Jibimo payment provider. It is disabled in production and when JIBIMO_MOCK_ENABLED=false. The page renders success, failed, and canceled callback actions for the provided mock transaction.",
+      parameters: [
+        {
+          name: "trx",
+          in: "query",
+          required: true,
+          schema: { type: "string", pattern: "^mock_jibimo_trx_" },
+          description: "Mock Jibimo transaction id stored on the Medusa payment session.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "HTML mock gateway page with success, failed, and canceled actions.",
+          content: {
+            "text/html": {
+              schema: { type: "string" },
+            },
+          },
+        },
+        "400": { description: "Invalid or missing mock transaction id." },
+        "404": createSchemaResponse("Mock gateway is disabled or not available in this environment.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/payment/gateways/jibimo/callback" && method === "get") {
+    return {
+      tags: ["Payment", "Store API (custom)"],
+      summary: "Handle mock Jibimo payment callback",
+      description:
+        "Validates the mock Jibimo callback, finds the Medusa payment session by trx, verifies the payment with the mock client, authorizes the Medusa payment lifecycle on success, stores an idempotent payment result, and redirects to the storefront with only result_id.",
+      parameters: [
+        {
+          name: "trx",
+          in: "query",
+          required: true,
+          schema: { type: "string", pattern: "^mock_jibimo_trx_" },
+          description: "Mock Jibimo transaction id returned from requestPayment.",
+        },
+        {
+          name: "mock_status",
+          in: "query",
+          required: true,
+          schema: mockJibimoStatusSchema,
+          description: "Mock verification outcome to simulate the gateway callback.",
+        },
+      ],
+      responses: {
+        "302": {
+          description: "Redirects to STOREFRONT_PAYMENT_RESULT_URL with result_id only.",
+          headers: {
+            Location: {
+              schema: { type: "string", format: "uri" },
+              description: "Storefront payment result URL containing only result_id.",
+            },
+          },
+        },
+        "400": createSchemaResponse("Invalid callback query parameters.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Payment session for trx was not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/payment/results/{result_id}" && method === "get") {
+    return {
+      tags: ["Payment", "Store API (custom)"],
+      summary: "Retrieve a safe payment result",
+      description:
+        "Returns the safe, user-facing payment result created by the mock Jibimo callback. Internal payment session data, raw gateway responses, stack traces, and secrets are never returned.",
+      responses: {
+        "200": createSchemaResponse("Safe payment result response.", "#/components/schemas/PaymentResultResponse"),
+        "404": createSchemaResponse("Payment result was not found.", "#/components/schemas/PaymentResultResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -675,6 +773,31 @@ const createComponents = (): OpenApiDocument["components"] => ({
     SuccessResponse: zodToJsonSchema(successResponseSchema),
     OtpCustomer: zodToJsonSchema(otpCustomerSchema),
     VerifyOtpResponse: zodToJsonSchema(verifyOtpResponseSchema),
+    PaymentResultStatus: paymentResultStatusSchema,
+    PaymentResultPayment: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        provider: { type: "string", example: "jibimo" },
+        amount: { type: "number", nullable: true },
+        currency_code: { type: "string", nullable: true, example: "irr" },
+        reference_id: { type: "string", nullable: true, example: "mock_ref_123" },
+        tracking_id: { type: "string", nullable: true, example: "mock_jibimo_trx_123" },
+        order_id: { type: "string", nullable: true, example: "order_123" },
+      },
+      required: ["provider", "amount", "currency_code", "reference_id", "tracking_id", "order_id"],
+    },
+    PaymentResultResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean" },
+        status: { $ref: "#/components/schemas/PaymentResultStatus" },
+        message: { type: "string", example: "پرداخت با موفقیت انجام شد." },
+        payment: { $ref: "#/components/schemas/PaymentResultPayment" },
+      },
+      required: ["success", "status", "message"],
+    },
   },
   securitySchemes: {
     adminBearerAuth: {
@@ -781,6 +904,7 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       { name: "Auth", description: "Authentication routes and flows." },
       { name: "Customer", description: "Customer routes." },
       { name: "Cart", description: "Cart routes." },
+      { name: "Payment", description: "Payment provider, gateway callback, and payment result routes." },
       { name: "Product", description: "Product routes." },
       { name: "Order", description: "Order routes." },
       { name: "OTP", description: "Project-specific phone OTP authentication routes." },
@@ -795,6 +919,7 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       "Core Medusa route paths and HTTP methods are discovered from @medusajs/medusa/dist/api.",
       "Core Medusa request body and query schemas are best-effort conversions from registered zod validators; schemas that cannot be safely converted are omitted with x-schemaNotes.",
       "Project-specific OTP schemas are manual OpenAPI components derived from the route zod validators and OTP service return type.",
+      "Project-specific payment schemas document the mock Jibimo gateway, callback redirect, and safe payment-result API.",
       "Core Medusa response schemas are not inferred because this project does not ship a local official Medusa OpenAPI response schema bundle.",
     ],
   }
