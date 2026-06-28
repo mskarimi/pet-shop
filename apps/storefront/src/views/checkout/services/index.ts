@@ -8,7 +8,7 @@ export type ApplyCheckoutAddressResult = {
 }
 
 export const CHECKOUT_CART_FIELDS =
-  "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, *payment_collection, *payment_collection.payment_sessions"
+  "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, *shipping_address, *payment_collection, *payment_collection.payment_sessions"
 
 const addressToCartAddress = (
   address: HttpTypes.StoreCustomerAddress,
@@ -64,3 +64,72 @@ export const initiateCheckoutPaymentSession = (
   paymentCollectionId: string,
   data: HttpTypes.StoreInitializePaymentSession,
 ) => paymentService.initiatePaymentSession(paymentCollectionId, data)
+
+export type EnsureFreeShippingMessages = {
+  shippingAddressRequired: string
+  shippingOptionsUnavailable: string
+  freeShippingMethodNotFound: string
+  shippingPreparationFailed: string
+}
+
+const getShippingOptionAmount = (
+  option: HttpTypes.StoreCartShippingOption,
+): number | null => {
+  const calculatedAmount = option.calculated_price?.calculated_amount
+
+  if (typeof calculatedAmount === "number") {
+    return calculatedAmount
+  }
+
+  const amount = option.amount
+
+  return typeof amount === "number" ? amount : null
+}
+
+export async function ensureFreeShippingMethod(
+  cartId: string,
+  messages: EnsureFreeShippingMessages,
+  currentCart?: HttpTypes.StoreCart | null,
+): Promise<HttpTypes.StoreCart> {
+  const cart = currentCart ?? (await retrieveCheckoutCart(cartId))
+
+  if (!cart) {
+    throw new Error(messages.shippingPreparationFailed)
+  }
+
+  if (cart.shipping_methods?.length) {
+    return cart
+  }
+
+  if (
+    !cart.shipping_address?.address_1 ||
+    !cart.shipping_address.country_code
+  ) {
+    throw new Error(messages.shippingAddressRequired)
+  }
+
+  const shippingOptionsResponse = await listCheckoutShippingOptions(cart.id)
+  const shippingOptions = shippingOptionsResponse.shipping_options ?? []
+
+  if (!shippingOptions.length) {
+    throw new Error(messages.shippingOptionsUnavailable)
+  }
+
+  const freeShippingOption = shippingOptions.find(
+    (option) => option.id && getShippingOptionAmount(option) === 0,
+  )
+
+  if (!freeShippingOption?.id) {
+    throw new Error(messages.freeShippingMethodNotFound)
+  }
+
+  await setCheckoutShippingMethod(cart.id, freeShippingOption.id)
+
+  const updatedCart = await retrieveCheckoutCart(cart.id)
+
+  if (!updatedCart?.shipping_methods?.length) {
+    throw new Error(messages.shippingPreparationFailed)
+  }
+
+  return updatedCart
+}

@@ -19,10 +19,9 @@ import { queryKeys } from "@queries/keys"
 
 import {
   applyCheckoutAddress,
+  ensureFreeShippingMethod,
   initiateCheckoutPaymentSession,
-  listCheckoutShippingOptions,
   retrieveCheckoutCart,
-  setCheckoutShippingMethod,
 } from "../services"
 import { CheckoutAddressStep } from "./checkout-address-step"
 import { CheckoutReviewStep } from "./checkout-review-step"
@@ -170,9 +169,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.missingAddress"))
       }
 
-      if (selectedPaymentMethod === "wallet") {
-        throw new Error(t("checkout.paymentMethod.walletUnsupported"))
+      if (typeof payableAmount !== "number" || payableAmount <= 0) {
+        throw new Error(t("checkout.paymentMethod.payableUnavailable"))
       }
+
       const addressResult = await applyCheckoutAddress(
         activeCart.id,
         selectedAddress,
@@ -183,23 +183,25 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.addressUpdateFailed"))
       }
 
-      const shippingOptionsResponse = await listCheckoutShippingOptions(
-        activeCart.id,
-      )
-      const freeShippingOption = shippingOptionsResponse.shipping_options?.find(
-        (option) => (option.calculated_price?.calculated_amount ?? 0) === 0,
-      )
+      const addressCart = await retrieveCheckoutCart(activeCart.id)
 
-      if (freeShippingOption?.id) {
-        await setCheckoutShippingMethod(activeCart.id, freeShippingOption.id)
-      } else if (!activeCart.shipping_methods?.length) {
-        throw new Error(t("checkout.shippingSetupFailed"))
+      if (!addressCart) {
+        throw new Error(t("checkout.missingCart"))
       }
 
-      const preparedCart = await retrieveCheckoutCart(activeCart.id)
+      const preparedCart = await ensureFreeShippingMethod(
+        activeCart.id,
+        {
+          shippingAddressRequired: t("checkout.shippingAddressRequired"),
+          shippingOptionsUnavailable: t("checkout.shippingOptionsUnavailable"),
+          freeShippingMethodNotFound: t("checkout.freeShippingMethodNotFound"),
+          shippingPreparationFailed: t("checkout.shippingPreparationFailed"),
+        },
+        addressCart,
+      )
 
-      if (!preparedCart) {
-        throw new Error(t("checkout.missingCart"))
+      if (selectedPaymentMethod === "wallet") {
+        throw new Error(t("checkout.paymentMethod.walletUnsupported"))
       }
 
       const paymentCollectionId = preparedCart.payment_collection?.id
@@ -290,6 +292,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             canPay={canPay}
             paymentError={paymentError}
             isPlacingOrder={paymentMutation.isPending}
+            placingOrderText={t("checkout.preparingOrder")}
             isUpdatingLine={updateLine.isPending}
             isDeletingLine={deleteLine.isPending}
             paymentMethodSelector={

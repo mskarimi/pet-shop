@@ -18,6 +18,7 @@ type CheckoutReviewStepProps = {
   paymentError: string | null
   paymentMethodSelector: ReactNode
   isPlacingOrder: boolean
+  placingOrderText: string
   isUpdatingLine: boolean
   isDeletingLine: boolean
   onBack: () => void
@@ -34,6 +35,7 @@ export function CheckoutReviewStep({
   paymentError,
   paymentMethodSelector,
   isPlacingOrder,
+  placingOrderText,
   isUpdatingLine,
   isDeletingLine,
   onBack,
@@ -146,7 +148,7 @@ export function CheckoutReviewStep({
           disabled={!canPay || isPlacingOrder || isUpdatingLine}
           isLoading={isPlacingOrder}
           onClick={onPayment}
-          loadingContent={t("common.loading")}
+          loadingContent={placingOrderText}
         >
           {t("checkout.reviewStep.paymentButton")}
         </Button>
