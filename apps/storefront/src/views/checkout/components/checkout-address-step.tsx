@@ -31,7 +31,7 @@ export function CheckoutAddressStep({
   const { t } = useTranslate("common")
 
   return (
-    <div className="space-y-4 pb-28 small:pb-0">
+    <div className="space-y-4 pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-0">
       <div>
         <h2 className="text-2xl font-black text-slate-950">
           {t("checkout.addressStep.title")}
@@ -78,7 +78,7 @@ export function CheckoutAddressStep({
         </p>
       ) : null}
 
-      <div className="fixed inset-x-0 bottom-0 z-40 bg-transparent p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] small:static small:p-0">
+      <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 bg-white/95 p-4 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur md:static md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
         <Button
           size="lg"
           className="w-full rounded-2xl bg-emerald-700 hover:bg-emerald-800"

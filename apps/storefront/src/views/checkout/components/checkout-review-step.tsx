@@ -46,8 +46,8 @@ export function CheckoutReviewStep({
   const { t } = useTranslate("common")
 
   return (
-    <div className="space-y-5 pb-28 small:pb-0">
-      <div className="flex flex-col gap-3 small:flex-row small:items-start small:justify-between">
+    <div className="space-y-5 pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-2xl font-black text-slate-950">
             {t("checkout.reviewStep.title")}
@@ -65,7 +65,7 @@ export function CheckoutReviewStep({
         {items.map((item) => (
           <article
             key={item.id}
-            className="grid gap-4 rounded-3xl border border-slate-100 bg-slate-50 p-3 small:grid-cols-[96px_1fr]"
+            className="grid gap-4 rounded-3xl border border-slate-100 bg-slate-50 p-3 md:grid-cols-[96px_1fr]"
           >
             <LocalizedClientLink
               href={`/products/${item.product_handle}`}
@@ -141,7 +141,7 @@ export function CheckoutReviewStep({
           {paymentError}
         </p>
       ) : null}
-      <div className="fixed inset-x-0 bottom-0 z-40 bg-transparent p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] small:static small:p-0">
+      <div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 bg-white/95 p-4 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur md:static md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
         <Button
           size="lg"
           className="w-full rounded-2xl bg-emerald-700 hover:bg-emerald-800"

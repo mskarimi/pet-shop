@@ -116171,6 +116171,158 @@
         }
       }
     },
+    "/payment/gateways/jibimo/callback": {
+      "get": {
+        "tags": [
+          "Payment",
+          "Public gateway"
+        ],
+        "summary": "Handle mock Jibimo payment callback",
+        "description": "Validates the mock Jibimo callback, finds the Medusa payment session by trx, verifies the payment with the mock client, authorizes the Medusa payment lifecycle on success, stores an idempotent payment result, and redirects to the storefront with only result_id.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            },
+            "description": "Mock Jibimo transaction id returned from requestPayment."
+          },
+          {
+            "name": "mock_status",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failed",
+                "canceled",
+                "expired"
+              ]
+            },
+            "description": "Mock verification outcome to simulate the gateway callback."
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirects to STOREFRONT_PAYMENT_RESULT_URL with result_id only.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "description": "Storefront payment result URL containing only result_id."
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid trx/mock_status callback query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment session for trx was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment/gateways/jibimo/mock": {
+      "get": {
+        "tags": [
+          "Payment",
+          "Public gateway"
+        ],
+        "summary": "Open the mock Jibimo gateway page",
+        "description": "Development-only mock gateway page used by the local Jibimo payment provider. It is disabled in production and when JIBIMO_MOCK_ENABLED=false. The page renders success, failed, and canceled callback actions for the provided mock transaction.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            },
+            "description": "Mock Jibimo transaction id stored on the Medusa payment session."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML mock gateway page with success, failed, and canceled actions.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or missing mock transaction id.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "Invalid mock Jibimo transaction"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Mock gateway is disabled, unavailable, or no payment session exists for trx.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "Mock Jibimo transaction was not found"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/store/auth/otp/request": {
       "post": {
         "tags": [
@@ -120664,158 +120816,6 @@
             }
           }
         }
-      }
-    },
-    "/payment/gateways/jibimo/callback": {
-      "get": {
-        "tags": [
-          "Payment",
-          "Public gateway"
-        ],
-        "summary": "Handle mock Jibimo payment callback",
-        "description": "Validates the mock Jibimo callback, finds the Medusa payment session by trx, verifies the payment with the mock client, authorizes the Medusa payment lifecycle on success, stores an idempotent payment result, and redirects to the storefront with only result_id.",
-        "responses": {
-          "302": {
-            "description": "Redirects to STOREFRONT_PAYMENT_RESULT_URL with result_id only.",
-            "headers": {
-              "Location": {
-                "schema": {
-                  "type": "string",
-                  "format": "uri"
-                },
-                "description": "Storefront payment result URL containing only result_id."
-              }
-            }
-          },
-          "400": {
-            "description": "Missing or invalid trx/mock_status callback query parameters.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Payment session for trx was not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "trx",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^mock_jibimo_trx_"
-            },
-            "description": "Mock Jibimo transaction id returned from requestPayment."
-          },
-          {
-            "name": "mock_status",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "success",
-                "failed",
-                "canceled",
-                "expired"
-              ]
-            },
-            "description": "Mock verification outcome to simulate the gateway callback."
-          }
-        ]
-      }
-    },
-    "/payment/gateways/jibimo/mock": {
-      "get": {
-        "tags": [
-          "Payment",
-          "Public gateway"
-        ],
-        "summary": "Open the mock Jibimo gateway page",
-        "description": "Development-only mock gateway page used by the local Jibimo payment provider. It is disabled in production and when JIBIMO_MOCK_ENABLED=false. The page renders success, failed, and canceled callback actions for the provided mock transaction.",
-        "responses": {
-          "200": {
-            "description": "HTML mock gateway page with success, failed, and canceled actions.",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid or missing mock transaction id.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string",
-                  "example": "Invalid mock Jibimo transaction"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Mock gateway is disabled, unavailable, or no payment session exists for trx.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              },
-              "text/plain": {
-                "schema": {
-                  "type": "string",
-                  "example": "Mock Jibimo transaction was not found"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "trx",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^mock_jibimo_trx_"
-            },
-            "description": "Mock Jibimo transaction id stored on the Medusa payment session."
-          }
-        ]
       }
     },
     "/store/payment/results/{result_id}": {

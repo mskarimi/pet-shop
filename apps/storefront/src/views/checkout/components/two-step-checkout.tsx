@@ -265,15 +265,15 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
-      <section className="space-y-5 rounded-[2rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-950/5 small:p-6">
+      <section className="min-w-0 space-y-5 rounded-[2rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-950/5 md:p-6">
         <ol
-          className="grid grid-cols-2 gap-3"
+          className="grid grid-cols-2 gap-2 md:gap-3"
           aria-label={t("checkout.steps.label")}
         >
           {(["address", "review"] as const).map((stepName, index) => (
             <li
               key={stepName}
-              className={`rounded-2xl border p-4 ${
+              className={`min-w-0 rounded-2xl border p-3 md:p-4 ${
                 step === stepName
                   ? "border-emerald-500 bg-emerald-50 text-emerald-800"
                   : "border-slate-200 bg-slate-50 text-slate-500"
@@ -282,7 +282,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
               <span className="text-xs font-bold">
                 {t("checkout.steps.step", { count: index + 1 })}
               </span>
-              <p className="mt-1 text-base font-black">
+              <p className="mt-1 break-words text-sm font-black md:text-base">
                 {t(`checkout.steps.${stepName}`)}
               </p>
             </li>
