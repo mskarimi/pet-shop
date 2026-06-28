@@ -22,6 +22,8 @@ import {
   linkSalesChannelsToStockLocationWorkflow,
 } from "@medusajs/medusa/core-flows";
 
+import { seedIranLocations } from "../modules/location/seed";
+
 export default async function initial_data_seed({
   container,
 }: {
@@ -35,6 +37,8 @@ export default async function initial_data_seed({
   );
 
   const countries = ["gb", "de", "dk", "se", "fr", "es", "it"];
+
+  await seedIranLocations(container);
 
   logger.info("Seeding store data...");
   const {
