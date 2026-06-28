@@ -11,6 +11,14 @@ export const paymentService = {
         params: { region_id: regionId },
       },
     ),
+  createPaymentCollection: (
+    body: HttpTypes.StoreCreatePaymentCollection,
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<
+      HttpTypes.StorePaymentCollectionResponse,
+      HttpTypes.StoreCreatePaymentCollection
+    >("/store/payment-collections", body, config),
   initiatePaymentSession: (
     paymentCollectionId: string,
     body: HttpTypes.StoreInitializePaymentSession,

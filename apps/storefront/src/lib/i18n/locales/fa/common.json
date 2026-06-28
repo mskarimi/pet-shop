@@ -234,7 +234,12 @@
     "paymentInitFailed": "شروع فرایند پرداخت با خطا مواجه شد.",
     "paymentUrlMissing": "لینک پرداخت دریافت نشد.",
     "orderCreateFailed": "ثبت سفارش با خطا مواجه شد.",
-    "unknownCheckoutError": "خطایی در فرایند ثبت سفارش رخ داد."
+    "unknownCheckoutError": "خطایی در فرایند ثبت سفارش رخ داد.",
+    "paymentCollectionCreateFailed": "آماده‌سازی اطلاعات پرداخت با خطا مواجه شد. لطفاً دوباره تلاش کنید.",
+    "paymentPreparationFailed": "آماده‌سازی پرداخت با خطا مواجه شد. لطفاً دوباره تلاش کنید.",
+    "paymentSessionCreateFailed": "ایجاد نشست پرداخت با خطا مواجه شد. لطفاً دوباره تلاش کنید.",
+    "preparingPayment": "در حال آماده‌سازی پرداخت...",
+    "cartNotReadyForPayment": "سبد خرید برای پرداخت آماده نیست. لطفاً آدرس و روش ارسال را بررسی کنید."
   },
   "product": {
     "description": "توضیحات",

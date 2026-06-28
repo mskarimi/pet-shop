@@ -20,6 +20,7 @@ import { queryKeys } from "@queries/keys"
 import {
   applyCheckoutAddress,
   ensureFreeShippingMethod,
+  ensurePaymentCollection,
   initiateCheckoutPaymentSession,
   retrieveCheckoutCart,
 } from "../services"
@@ -189,7 +190,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.missingCart"))
       }
 
-      const preparedCart = await ensureFreeShippingMethod(
+      const shippingReadyCart = await ensureFreeShippingMethod(
         activeCart.id,
         {
           shippingAddressRequired: t("checkout.shippingAddressRequired"),
@@ -200,33 +201,48 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         addressCart,
       )
 
+      const preparedCart =
+        (await retrieveCheckoutCart(shippingReadyCart.id)) ?? shippingReadyCart
+
+      if (!preparedCart.shipping_methods?.length) {
+        throw new Error(t("checkout.cartNotReadyForPayment"))
+      }
+
       if (selectedPaymentMethod === "wallet") {
         throw new Error(t("checkout.paymentMethod.walletUnsupported"))
       }
 
-      const paymentCollectionId = preparedCart.payment_collection?.id
-
-      if (!paymentCollectionId) {
-        throw new Error(t("checkout.paymentInitFailed"))
-      }
-
-      const paymentResponse = await initiateCheckoutPaymentSession(
-        paymentCollectionId,
+      const paymentCollection = await ensurePaymentCollection(
+        preparedCart.id,
         {
-          provider_id: "pp_jibimo_jibimo",
-          data: { cart_id: preparedCart.id },
+          paymentCollectionCreateFailed: t(
+            "checkout.paymentCollectionCreateFailed",
+          ),
         },
+        preparedCart,
       )
-      const paymentUrl =
-        paymentResponse.payment_collection?.payment_sessions?.find(
-          (session) => session.provider_id === "pp_jibimo_jibimo",
-        )?.data?.payment_url
 
-      if (typeof paymentUrl !== "string" || !paymentUrl) {
-        throw new Error(t("checkout.paymentUrlMissing"))
+      try {
+        const paymentResponse = await initiateCheckoutPaymentSession(
+          paymentCollection.id,
+          {
+            provider_id: "pp_jibimo_jibimo",
+            data: { cart_id: preparedCart.id },
+          },
+        )
+        const paymentUrl =
+          paymentResponse.payment_collection?.payment_sessions?.find(
+            (session) => session.provider_id === "pp_jibimo_jibimo",
+          )?.data?.payment_url
+
+        if (typeof paymentUrl !== "string" || !paymentUrl) {
+          throw new Error(t("checkout.paymentSessionCreateFailed"))
+        }
+
+        return paymentUrl
+      } catch {
+        throw new Error(t("checkout.paymentSessionCreateFailed"))
       }
-
-      return paymentUrl
     },
     onMutate: () => setPaymentError(null),
     onSuccess: async (paymentUrl) => {
@@ -292,7 +308,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             canPay={canPay}
             paymentError={paymentError}
             isPlacingOrder={paymentMutation.isPending}
-            placingOrderText={t("checkout.preparingOrder")}
+            placingOrderText={t("checkout.preparingPayment")}
             isUpdatingLine={updateLine.isPending}
             isDeletingLine={deleteLine.isPending}
             paymentMethodSelector={
