@@ -119723,6 +119723,150 @@
         }
       }
     },
+    "/store/locations/provinces": {
+      "get": {
+        "tags": [
+          "Location",
+          "Store API (custom)"
+        ],
+        "summary": "List active provinces",
+        "description": "Returns active Iran provinces for Store API province dropdowns. Medusa address records are not modified or related to these location records.",
+        "responses": {
+          "200": {
+            "description": "Active provinces response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationProvincesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/locations/provinces/{province_code}/cities": {
+      "get": {
+        "tags": [
+          "Location",
+          "Store API (custom)"
+        ],
+        "summary": "List active cities for a province",
+        "description": "Returns active cities for an active province code. Invalid or inactive province codes return a project-standard location validation error.",
+        "parameters": [
+          {
+            "name": "province_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active cities response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationCitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or inactive province.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/locations/validate": {
+      "get": {
+        "tags": [
+          "Location",
+          "Store API (custom)"
+        ],
+        "summary": "Validate a province and city pair",
+        "description": "Validates that province_code and city_code are active and that the city belongs to the province. Frontends can use the returned Persian names as normal Medusa address province/city field values.",
+        "parameters": [
+          {
+            "name": "province_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "city_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Valid location pair.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationValidationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, inactive, or mismatched province/city pair.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/store/orders": {
       "get": {
         "tags": [
@@ -133320,6 +133464,123 @@
         },
         "required": [
           "message"
+        ]
+      },
+      "LocationErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "code",
+          "message"
+        ]
+      },
+      "LocationProvince": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "tehran"
+          },
+          "name": {
+            "type": "string",
+            "example": "تهران"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "LocationCity": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "tehran"
+          },
+          "name": {
+            "type": "string",
+            "example": "تهران"
+          },
+          "province_code": {
+            "type": "string",
+            "example": "tehran"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "province_code"
+        ]
+      },
+      "LocationProvincesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provinces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationProvince"
+            }
+          }
+        },
+        "required": [
+          "provinces"
+        ]
+      },
+      "LocationCitiesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationCity"
+            }
+          }
+        },
+        "required": [
+          "cities"
+        ]
+      },
+      "LocationValidationResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "province": {
+            "$ref": "#/components/schemas/LocationProvince"
+          },
+          "city": {
+            "$ref": "#/components/schemas/LocationCity"
+          }
+        },
+        "required": [
+          "valid",
+          "province",
+          "city"
         ]
       },
       "OtpAuthErrorResponse": {
