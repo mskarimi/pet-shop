@@ -474,7 +474,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
       tags: ["Payment", "Public gateway"],
       summary: "Handle mock Jibimo payment callback",
       description:
-        "Validates the mock Jibimo callback, finds the Medusa payment session by trx, verifies the payment with the mock client, authorizes the Medusa payment lifecycle on success, stores an idempotent payment result, and redirects to the storefront with only result_id.",
+        "Validates the mock Jibimo callback, normalizes the mock verification result, completes the Medusa cart through the shared Jibimo completion pipeline on success, stores an idempotent payment result, and redirects to the storefront with only result_id. Public gateway routes do not require a publishable API key.",
       parameters: [
         {
           name: "trx",
@@ -502,7 +502,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
           },
         },
         "400": createSchemaResponse("Missing or invalid trx/mock_status callback query parameters.", "#/components/schemas/ErrorResponse"),
-        "404": createSchemaResponse("Payment session for trx was not found.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Payment session for trx was not found or the callback could not be verified.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>

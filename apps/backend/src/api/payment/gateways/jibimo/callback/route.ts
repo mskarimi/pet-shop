@@ -1,72 +1,67 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import type { IPaymentModuleService, PaymentSessionDTO } from "@medusajs/framework/types"
+import type { IPaymentModuleService } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
-import { processPaymentWorkflow } from "@medusajs/medusa/core-flows"
 
 import { PAYMENT_RESULT_MODULE } from "../../../../../modules/payment-result"
 import PaymentResultService from "../../../../../modules/payment-result/service"
-import { MockJibimoClient } from "../../../../../modules/payment-jibimo/mock-client"
-import type { JibimoPaymentStatus } from "../../../../../modules/payment-jibimo/types"
-import { JIBIMO_PAYMENT_PROVIDER_ID, toNumberAmount } from "../../../../../modules/payment-jibimo/utils"
+import { completeVerifiedJibimoPayment } from "../../../../../modules/payment-jibimo/completion/payment-completion"
+import { buildPaymentResultRedirectUrl } from "../../../../../modules/payment-jibimo/completion/redirects"
+import { verifyMockJibimoPayment } from "../../../../../modules/payment-jibimo/completion/mock-verifier"
 
-const allowedStatuses = new Set(["success", "failed", "canceled", "expired"])
+const terminalFailureStatuses = new Set(["failed", "canceled", "expired"])
 
-const resultRedirectUrl = (resultId: string) => {
-  const base = process.env.STOREFRONT_PAYMENT_RESULT_URL ?? "http://localhost:3000/checkout/payment-result"
-  const url = new URL(base)
-  url.searchParams.set("result_id", resultId)
-  return url.toString()
-}
-
-const getOrderId = (workflowResult: unknown): string | null => {
-  if (workflowResult && typeof workflowResult === "object" && "id" in workflowResult && typeof (workflowResult as { id?: unknown }).id === "string") {
-    return (workflowResult as { id: string }).id
-  }
-  return null
-}
-
-const findSessionByTrx = async (payment: IPaymentModuleService, trx: string): Promise<PaymentSessionDTO | null> => {
-  const sessions = await payment.listPaymentSessions(
-    { provider_id: JIBIMO_PAYMENT_PROVIDER_ID },
-    { take: 100, order: { created_at: "DESC" }, relations: ["payment_collection", "payment"] } as never
-  )
-
-  return sessions.find((session) => session.data?.trx === trx) ?? null
-}
+const resultEntity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const trx = typeof req.query.trx === "string" ? req.query.trx : ""
   const mockStatus = typeof req.query.mock_status === "string" ? req.query.mock_status : ""
 
-  if (!trx || !trx.startsWith("mock_jibimo_trx_") || !allowedStatuses.has(mockStatus)) {
+  if (!trx || !trx.startsWith("mock_jibimo_trx_")) {
     res.status(400).json({ message: "اطلاعات بازگشت از درگاه پرداخت معتبر نیست." })
     return
   }
 
   const resultService = req.scope.resolve<PaymentResultService>(PAYMENT_RESULT_MODULE)
   const [existingResult] = await resultService.listPaymentResults({ trx }, { take: 1 })
-  if (existingResult?.status === "success") {
-    res.redirect(resultRedirectUrl(existingResult.id))
+  if (existingResult?.order_id) {
+    res.redirect(buildPaymentResultRedirectUrl(existingResult.id))
+    return
+  }
+
+  if (existingResult && terminalFailureStatuses.has(existingResult.status) && mockStatus === "success") {
+    res.redirect(buildPaymentResultRedirectUrl(existingResult.id))
     return
   }
 
   const payment = req.scope.resolve<IPaymentModuleService>(Modules.PAYMENT)
-  const session = await findSessionByTrx(payment, trx)
-  if (!session) {
-    res.status(404).json({ message: "اطلاعات پرداخت پیدا نشد." })
+
+  let verified
+  try {
+    verified = await verifyMockJibimoPayment({
+      payment,
+      trx,
+      mockStatus,
+      alreadyCompleted: Boolean(existingResult?.order_id),
+    })
+  } catch (error) {
+    res.status(400).json({ message: error instanceof Error ? error.message : "Invalid Jibimo callback" })
     return
   }
 
-  const amount = toNumberAmount(session.amount)
-  const client = new MockJibimoClient({ backendPublicUrl: process.env.BACKEND_PUBLIC_URL ?? "http://localhost:9000" })
-  const verify = await client.verifyPayment({ trx, amount, mockStatus: mockStatus as JibimoPaymentStatus, alreadyVerified: existingResult?.status === "success" })
-
+  const { verification, session } = verified
+  const now = new Date()
   let orderId = existingResult?.order_id ?? null
-  if (verify.success && !orderId) {
-    const { result } = await processPaymentWorkflow(req.scope).run({
-      input: { action: "authorized", data: { session_id: session.id, amount } },
-    })
-    orderId = getOrderId(result)
+  let status = verification.success ? "succeeded" : (verification.failureReason ?? "failed")
+
+  if (verification.success) {
+    try {
+      const completion = await completeVerifiedJibimoPayment(req.scope, verification)
+      orderId = completion.orderId ?? orderId
+      status = "success"
+    } catch (error) {
+      status = "failed"
+      verification.failureReason = error instanceof Error ? error.message : "Payment completion failed"
+    }
   }
 
   await payment.updatePaymentSession({
@@ -75,32 +70,35 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     amount: session.amount,
     data: {
       ...session.data,
-      verified_at: verify.success ? new Date().toISOString() : undefined,
-      verify_status: verify.status,
-      stateCode: verify.stateCode,
-      reference_id: verify.referenceId,
-      tracking_id: verify.trackingId,
+      verified_at: verification.success ? now.toISOString() : undefined,
+      verify_status: verification.success ? "success" : verification.failureReason,
+      reference_id: verification.providerReference,
+      tracking_id: verification.transactionId,
+      provider_reference: verification.providerReference,
+      transaction_status: status,
+      completed_order_id: orderId,
+      updated_at: now.toISOString(),
     },
   })
 
   const payload = {
     provider: "jibimo",
     trx,
-    status: verify.status,
-    amount,
-    currency_code: session.currency_code,
-    reference_id: verify.referenceId ?? null,
-    tracking_id: verify.trackingId ?? trx,
+    status,
+    amount: verification.amount,
+    currency_code: verification.currencyCode,
+    reference_id: verification.providerReference ?? null,
+    tracking_id: verification.transactionId,
     order_id: orderId,
-    payment_session_id: session.id,
-    cart_id: typeof session.data?.cart_id === "string" ? session.data.cart_id : null,
-    state_code: verify.stateCode,
-    verified_at: verify.success ? new Date() : null,
+    payment_session_id: verification.paymentSessionId ?? session.id,
+    cart_id: verification.cartId,
+    state_code: verification.success ? 100 : -1,
+    verified_at: verification.success ? now : null,
   }
 
   const result = existingResult
     ? await resultService.updatePaymentResults({ id: existingResult.id, ...payload })
     : await resultService.createPaymentResults(payload)
 
-  res.redirect(resultRedirectUrl(Array.isArray(result) ? result[0].id : result.id))
+  res.redirect(buildPaymentResultRedirectUrl(resultEntity(result).id))
 }

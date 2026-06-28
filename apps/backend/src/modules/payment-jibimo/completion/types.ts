@@ -1,0 +1,22 @@
+export type JibimoGatewayMode = "mock" | "real"
+
+export type GatewayVerificationResult = {
+  success: boolean
+  gateway: "jibimo"
+  mode: JibimoGatewayMode
+  transactionId: string
+  providerReference?: string
+  amount: number
+  currencyCode: string
+  cartId: string
+  paymentCollectionId?: string
+  paymentSessionId?: string
+  raw?: unknown
+  failureReason?: string
+}
+
+export type JibimoCompletionResult = {
+  orderId: string | null
+  order: unknown | null
+  alreadyCompleted: boolean
+}

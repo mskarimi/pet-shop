@@ -2,18 +2,9 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import type { IPaymentModuleService } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
 
-import { JIBIMO_PAYMENT_PROVIDER_ID } from "../../../../../modules/payment-jibimo/utils"
+import { findJibimoSessionByTrx } from "../../../../../modules/payment-jibimo/completion/mock-verifier"
 
 const escapeHtml = (value: string) => value.replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char]!))
-
-const hasPaymentSessionForTrx = async (payment: IPaymentModuleService, trx: string): Promise<boolean> => {
-  const sessions = await payment.listPaymentSessions(
-    { provider_id: JIBIMO_PAYMENT_PROVIDER_ID },
-    { take: 100, order: { created_at: "DESC" } } as never
-  )
-
-  return sessions.some((session) => session.data?.trx === trx)
-}
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (process.env.NODE_ENV === "production" || process.env.JIBIMO_MOCK_ENABLED === "false") {
@@ -28,8 +19,8 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
 
   const payment = req.scope.resolve<IPaymentModuleService>(Modules.PAYMENT)
-  const validTrx = await hasPaymentSessionForTrx(payment, trx)
-  if (!validTrx) {
+  const session = await findJibimoSessionByTrx(payment, trx)
+  if (!session) {
     res.status(404).send("Mock Jibimo transaction was not found")
     return
   }
