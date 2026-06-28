@@ -3,11 +3,11 @@ import type { IPaymentModuleService, PaymentSessionDTO } from "@medusajs/framewo
 import { Modules } from "@medusajs/framework/utils"
 import { processPaymentWorkflow } from "@medusajs/medusa/core-flows"
 
-import { PAYMENT_RESULT_MODULE } from "../../../../../../modules/payment-result"
-import PaymentResultService from "../../../../../../modules/payment-result/service"
-import { MockJibimoClient } from "../../../../../../modules/payment-jibimo/mock-client"
-import type { JibimoPaymentStatus } from "../../../../../../modules/payment-jibimo/types"
-import { JIBIMO_PAYMENT_PROVIDER_ID, toNumberAmount } from "../../../../../../modules/payment-jibimo/utils"
+import { PAYMENT_RESULT_MODULE } from "../../../../../modules/payment-result"
+import PaymentResultService from "../../../../../modules/payment-result/service"
+import { MockJibimoClient } from "../../../../../modules/payment-jibimo/mock-client"
+import type { JibimoPaymentStatus } from "../../../../../modules/payment-jibimo/types"
+import { JIBIMO_PAYMENT_PROVIDER_ID, toNumberAmount } from "../../../../../modules/payment-jibimo/utils"
 
 const allowedStatuses = new Set(["success", "failed", "canceled", "expired"])
 

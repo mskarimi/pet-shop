@@ -415,9 +415,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/store/payment/gateways/jibimo/mock" && method === "get") {
+  if (apiPath === "/payment/gateways/jibimo/mock" && method === "get") {
     return {
-      tags: ["Payment", "Store API (custom)"],
+      tags: ["Payment", "Public gateway"],
       summary: "Open the mock Jibimo gateway page",
       description:
         "Development-only mock gateway page used by the local Jibimo payment provider. It is disabled in production and when JIBIMO_MOCK_ENABLED=false. The page renders success, failed, and canceled callback actions for the provided mock transaction.",
@@ -446,9 +446,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/store/payment/gateways/jibimo/callback" && method === "get") {
+  if (apiPath === "/payment/gateways/jibimo/callback" && method === "get") {
     return {
-      tags: ["Payment", "Store API (custom)"],
+      tags: ["Payment", "Public gateway"],
       summary: "Handle mock Jibimo payment callback",
       description:
         "Validates the mock Jibimo callback, finds the Medusa payment session by trx, verifies the payment with the mock client, authorizes the Medusa payment lifecycle on success, stores an idempotent payment result, and redirects to the storefront with only result_id.",

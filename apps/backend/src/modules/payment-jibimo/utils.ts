@@ -22,7 +22,7 @@ export const appendQueryParam = (url: string, key: string, value: string): strin
 }
 
 export const buildMockGatewayUrl = (backendPublicUrl: string, trx: string): string =>
-  appendQueryParam(`${backendPublicUrl.replace(/\/$/, "")}/store/payment/gateways/jibimo/mock`, "trx", trx)
+  appendQueryParam(`${backendPublicUrl.replace(/\/$/, "")}/payment/gateways/jibimo/mock`, "trx", trx)
 
 export const buildCallbackUrl = (backendPublicUrl: string): string =>
-  `${backendPublicUrl.replace(/\/$/, "")}/store/payment/gateways/jibimo/callback`
+  `${backendPublicUrl.replace(/\/$/, "")}/payment/gateways/jibimo/callback`
