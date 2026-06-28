@@ -17,6 +17,28 @@ export const useCartShippingOptionsQuery = (cartId?: string) =>
     enabled: Boolean(cartId),
   })
 
+type AddCartShippingMethodMutationVariables = {
+  cartId: string
+  optionId: string
+  data?: Record<string, unknown>
+}
+
+export const useAddCartShippingMethodMutation = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      cartId,
+      optionId,
+      data,
+    }: AddCartShippingMethodMutationVariables) =>
+      cartService.addShippingMethod(cartId, { option_id: optionId, data }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
+    },
+  })
+}
+
 export const useAddToCartMutation = () => {
   const queryClient = useQueryClient()
 
