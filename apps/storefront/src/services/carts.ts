@@ -11,6 +11,29 @@ export const cartService = {
       ...config,
       params,
     }),
+  update: (
+    cartId: string,
+    body: HttpTypes.StoreUpdateCart,
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<HttpTypes.StoreCartResponse, HttpTypes.StoreUpdateCart>(
+      `/store/carts/${cartId}`,
+      body,
+      config,
+    ),
+  addShippingMethod: (
+    cartId: string,
+    body: { option_id: string; data?: Record<string, unknown> },
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<
+      HttpTypes.StoreCartResponse,
+      { option_id: string; data?: Record<string, unknown> }
+    >(
+      `/store/carts/${cartId}/shipping-methods`,
+      body,
+      config,
+    ),
   updateLineItem: (
     cartId: string,
     lineId: string,

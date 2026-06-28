@@ -1,4 +1,4 @@
-import { apiGet, ApiRequestOptions } from "@lib/api"
+import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 import type { PaymentResultResponse } from "@views/payment-result/types"
 
@@ -10,6 +10,19 @@ export const paymentService = {
         ...config,
         params: { region_id: regionId },
       },
+    ),
+  initiatePaymentSession: (
+    paymentCollectionId: string,
+    body: HttpTypes.StoreInitializePaymentSession,
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<
+      HttpTypes.StorePaymentCollectionResponse,
+      HttpTypes.StoreInitializePaymentSession
+    >(
+      `/store/payment-collections/${paymentCollectionId}/payment-sessions`,
+      body,
+      config,
     ),
   retrievePaymentResult: (resultId: string, config?: ApiRequestOptions) =>
     apiGet<PaymentResultResponse>(

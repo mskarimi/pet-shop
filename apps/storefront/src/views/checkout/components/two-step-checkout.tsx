@@ -5,12 +5,7 @@ import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
 import { useTranslate } from "@lib/i18n/client"
-import {
-  initiatePaymentSession,
-  listCartOptions,
-  retrieveCart,
-  setShippingMethod,
-} from "@lib/data/cart"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import CartTotals from "@modules/common/components/cart-totals"
 import { useCustomerQuery } from "@queries/customers"
 import {
@@ -20,7 +15,15 @@ import {
 } from "@queries/cart"
 import { useIranRegionQuery } from "@queries/regions"
 
-import { applyCheckoutAddress } from "../services"
+import { queryKeys } from "@queries/keys"
+
+import {
+  applyCheckoutAddress,
+  initiateCheckoutPaymentSession,
+  listCheckoutShippingOptions,
+  retrieveCheckoutCart,
+  setCheckoutShippingMethod,
+} from "../services"
 import { CheckoutAddressStep } from "./checkout-address-step"
 import { CheckoutReviewStep } from "./checkout-review-step"
 import {
@@ -42,6 +45,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const { data: hydratedCart } = useCurrentCartQuery()
   const { data: hydratedCustomer } = useCustomerQuery()
   const { data: region } = useIranRegionQuery()
+  const queryClient = useQueryClient()
   const updateLine = useUpdateCartLineItemMutation()
   const deleteLine = useDeleteCartLineItemMutation()
   const [step, setStep] = useState<CheckoutStep>("address")
@@ -53,7 +57,6 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
     useState<CheckoutPaymentMethod>("online")
-  const [isPlacingOrder, setIsPlacingOrder] = useState(false)
   const [draftQuantities, setDraftQuantities] = useState<
     Record<string, number>
   >({})
@@ -134,6 +137,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     setAddressError(null)
 
     const result = await applyCheckoutAddress(
+      activeCart.id,
       selectedAddress,
       activeCustomer.email,
     )
@@ -152,90 +156,93 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     setDraftQuantities((current) => ({ ...current, [lineId]: quantity }))
   }
 
-  const handlePayment = async () => {
-    if (isPlacingOrder) return
+  const paymentMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeCart?.id) {
+        throw new Error(t("checkout.missingCart"))
+      }
 
-    if (!activeCart?.id) {
-      setPaymentError(t("checkout.missingCart"))
-      return
-    }
+      if (!items.length) {
+        throw new Error(t("checkout.emptyCart"))
+      }
 
-    if (!items.length) {
-      setPaymentError(t("checkout.emptyCart"))
-      return
-    }
+      if (!selectedAddress) {
+        throw new Error(t("checkout.missingAddress"))
+      }
 
-    if (!selectedAddress) {
-      setPaymentError(t("checkout.missingAddress"))
-      return
-    }
-
-    if (selectedPaymentMethod === "wallet") {
-      setPaymentError(t("checkout.paymentMethod.walletUnsupported"))
-      return
-    }
-    setIsPlacingOrder(true)
-    setPaymentError(null)
-    try {
+      if (selectedPaymentMethod === "wallet") {
+        throw new Error(t("checkout.paymentMethod.walletUnsupported"))
+      }
       const addressResult = await applyCheckoutAddress(
+        activeCart.id,
         selectedAddress,
         activeCustomer.email,
       )
 
       if (addressResult.error) {
-        setPaymentError(t("checkout.addressUpdateFailed"))
-        setIsPlacingOrder(false)
-        return
+        throw new Error(t("checkout.addressUpdateFailed"))
       }
 
-      const shippingOptionsResponse = await listCartOptions()
+      const shippingOptionsResponse = await listCheckoutShippingOptions(
+        activeCart.id,
+      )
       const freeShippingOption = shippingOptionsResponse.shipping_options?.find(
         (option) => (option.calculated_price?.calculated_amount ?? 0) === 0,
       )
 
       if (freeShippingOption?.id) {
-        await setShippingMethod({
-          cartId: activeCart.id,
-          shippingMethodId: freeShippingOption.id,
-        })
+        await setCheckoutShippingMethod(activeCart.id, freeShippingOption.id)
       } else if (!activeCart.shipping_methods?.length) {
-        setPaymentError(t("checkout.shippingSetupFailed"))
-        setIsPlacingOrder(false)
-        return
+        throw new Error(t("checkout.shippingSetupFailed"))
       }
 
-      const preparedCart = await retrieveCart(activeCart.id)
+      const preparedCart = await retrieveCheckoutCart(activeCart.id)
 
       if (!preparedCart) {
-        setPaymentError(t("checkout.missingCart"))
-        setIsPlacingOrder(false)
-        return
+        throw new Error(t("checkout.missingCart"))
       }
 
-      const paymentResponse = await initiatePaymentSession(preparedCart, {
-        provider_id: "pp_jibimo_jibimo",
-        data: { cart_id: preparedCart.id },
-      })
+      const paymentCollectionId = preparedCart.payment_collection?.id
+
+      if (!paymentCollectionId) {
+        throw new Error(t("checkout.paymentInitFailed"))
+      }
+
+      const paymentResponse = await initiateCheckoutPaymentSession(
+        paymentCollectionId,
+        {
+          provider_id: "pp_jibimo_jibimo",
+          data: { cart_id: preparedCart.id },
+        },
+      )
       const paymentUrl =
         paymentResponse.payment_collection?.payment_sessions?.find(
           (session) => session.provider_id === "pp_jibimo_jibimo",
         )?.data?.payment_url
 
       if (typeof paymentUrl !== "string" || !paymentUrl) {
-        setPaymentError(t("checkout.paymentUrlMissing"))
-        setIsPlacingOrder(false)
-        return
+        throw new Error(t("checkout.paymentUrlMissing"))
       }
 
+      return paymentUrl
+    },
+    onMutate: () => setPaymentError(null),
+    onSuccess: async (paymentUrl) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
       window.location.href = paymentUrl
-    } catch (error) {
+    },
+    onError: (error) => {
       setPaymentError(
         error instanceof Error && error.message
           ? error.message
           : t("checkout.unknownCheckoutError"),
       )
-      setIsPlacingOrder(false)
-    }
+    },
+  })
+
+  const handlePayment = () => {
+    if (paymentMutation.isPending) return
+    paymentMutation.mutate()
   }
 
   return (
@@ -282,7 +289,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             itemQuantities={itemQuantities}
             canPay={canPay}
             paymentError={paymentError}
-            isPlacingOrder={isPlacingOrder}
+            isPlacingOrder={paymentMutation.isPending}
             isUpdatingLine={updateLine.isPending}
             isDeletingLine={deleteLine.isPending}
             paymentMethodSelector={

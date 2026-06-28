@@ -1,11 +1,14 @@
-"use server"
-
-import { updateCart } from "@lib/data/cart"
+import { cartService } from "@services/carts"
+import { fulfillmentService } from "@services/fulfillment"
+import { paymentService } from "@services/payment"
 import type { HttpTypes } from "@medusajs/types"
 
 export type ApplyCheckoutAddressResult = {
   error?: string
 }
+
+export const CHECKOUT_CART_FIELDS =
+  "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, *payment_collection, *payment_collection.payment_sessions"
 
 const addressToCartAddress = (
   address: HttpTypes.StoreCustomerAddress,
@@ -23,13 +26,14 @@ const addressToCartAddress = (
 })
 
 export async function applyCheckoutAddress(
+  cartId: string,
   address: HttpTypes.StoreCustomerAddress,
   email?: string | null,
 ): Promise<ApplyCheckoutAddressResult> {
   try {
     const cartAddress = addressToCartAddress(address)
 
-    await updateCart({
+    await cartService.update(cartId, {
       shipping_address: cartAddress,
       billing_address: cartAddress,
       email: email ?? undefined,
@@ -42,3 +46,21 @@ export async function applyCheckoutAddress(
     }
   }
 }
+
+export const listCheckoutShippingOptions = (cartId: string) =>
+  fulfillmentService.listShippingOptions({ cart_id: cartId })
+
+export const setCheckoutShippingMethod = (
+  cartId: string,
+  shippingMethodId: string,
+) => cartService.addShippingMethod(cartId, { option_id: shippingMethodId })
+
+export const retrieveCheckoutCart = (cartId: string) =>
+  cartService
+    .retrieve(cartId, { fields: CHECKOUT_CART_FIELDS })
+    .then(({ cart }) => cart)
+
+export const initiateCheckoutPaymentSession = (
+  paymentCollectionId: string,
+  data: HttpTypes.StoreInitializePaymentSession,
+) => paymentService.initiatePaymentSession(paymentCollectionId, data)
