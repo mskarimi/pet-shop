@@ -60,10 +60,53 @@ export const retrieveCheckoutCart = (cartId: string) =>
     .retrieve(cartId, { fields: CHECKOUT_CART_FIELDS })
     .then(({ cart }) => cart)
 
+export const createCheckoutPaymentCollection = (cartId: string) =>
+  paymentService.createPaymentCollection(
+    { cart_id: cartId },
+    { params: { fields: "*payment_sessions" } },
+  )
+
 export const initiateCheckoutPaymentSession = (
   paymentCollectionId: string,
   data: HttpTypes.StoreInitializePaymentSession,
-) => paymentService.initiatePaymentSession(paymentCollectionId, data)
+) =>
+  paymentService.initiatePaymentSession(paymentCollectionId, data, {
+    params: { fields: "*payment_sessions" },
+  })
+
+export type EnsurePaymentCollectionMessages = {
+  paymentCollectionCreateFailed: string
+}
+
+export async function ensurePaymentCollection(
+  cartId: string,
+  messages: EnsurePaymentCollectionMessages,
+  currentCart?: HttpTypes.StoreCart | null,
+): Promise<HttpTypes.StorePaymentCollection> {
+  const existingPaymentCollection = currentCart?.payment_collection
+
+  if (existingPaymentCollection?.id) {
+    return existingPaymentCollection
+  }
+
+  try {
+    const response = await createCheckoutPaymentCollection(cartId)
+
+    if (response.payment_collection?.id) {
+      return response.payment_collection
+    }
+
+    const updatedCart = await retrieveCheckoutCart(cartId)
+
+    if (updatedCart?.payment_collection?.id) {
+      return updatedCart.payment_collection
+    }
+  } catch {
+    // Throw the localized message below so checkout UI stays user-friendly.
+  }
+
+  throw new Error(messages.paymentCollectionCreateFailed)
+}
 
 export type EnsureFreeShippingMessages = {
   shippingAddressRequired: string

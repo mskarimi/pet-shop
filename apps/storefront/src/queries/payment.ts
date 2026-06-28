@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { paymentService } from "@services/payment"
 
 import { queryKeys } from "./keys"
@@ -11,3 +11,19 @@ export const usePaymentProvidersQuery = (regionId: string) =>
     queryFn: () => paymentService.listPaymentProviders(regionId),
     enabled: Boolean(regionId),
   })
+
+type CreatePaymentCollectionMutationVariables = {
+  cartId: string
+}
+
+export const useCreatePaymentCollectionMutation = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ cartId }: CreatePaymentCollectionMutationVariables) =>
+      paymentService.createPaymentCollection({ cart_id: cartId }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
+    },
+  })
+}
