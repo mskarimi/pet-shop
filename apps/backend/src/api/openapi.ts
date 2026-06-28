@@ -298,6 +298,10 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "Payment"
   }
 
+  if (apiPath.startsWith("/store/locations")) {
+    return "Location"
+  }
+
   if (apiPath.startsWith("/payment/gateways")) {
     return "Public gateway"
   }
@@ -518,6 +522,49 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
         "200": createSchemaResponse("Safe payment result response.", "#/components/schemas/PaymentResultResponse"),
         "404": createSchemaResponse("Payment result was not found.", "#/components/schemas/PaymentResultResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+
+  if (apiPath === "/store/locations/provinces" && method === "get") {
+    return {
+      tags: ["Location", "Store API (custom)"],
+      summary: "List active provinces",
+      description: "Returns active Iran provinces for Store API province dropdowns. Medusa address records are not modified or related to these location records.",
+      responses: {
+        "200": createSchemaResponse("Active provinces response.", "#/components/schemas/LocationProvincesResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/LocationErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/locations/provinces/{province_code}/cities" && method === "get") {
+    return {
+      tags: ["Location", "Store API (custom)"],
+      summary: "List active cities for a province",
+      description: "Returns active cities for an active province code. Invalid or inactive province codes return a project-standard location validation error.",
+      responses: {
+        "200": createSchemaResponse("Active cities response.", "#/components/schemas/LocationCitiesResponse"),
+        "400": createSchemaResponse("Invalid or inactive province.", "#/components/schemas/LocationErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/LocationErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/locations/validate" && method === "get") {
+    return {
+      tags: ["Location", "Store API (custom)"],
+      summary: "Validate a province and city pair",
+      description: "Validates that province_code and city_code are active and that the city belongs to the province. Frontends can use the returned Persian names as normal Medusa address province/city field values.",
+      parameters: [
+        { name: "province_code", in: "query", required: true, schema: { type: "string" } },
+        { name: "city_code", in: "query", required: true, schema: { type: "string" } },
+      ],
+      responses: {
+        "200": createSchemaResponse("Valid location pair.", "#/components/schemas/LocationValidationResponse"),
+        "400": createSchemaResponse("Invalid, inactive, or mismatched province/city pair.", "#/components/schemas/LocationErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/LocationErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -783,6 +830,62 @@ const createComponents = (): OpenApiDocument["components"] => ({
         code: { type: "string" },
       },
       required: ["message"],
+    },
+
+    LocationErrorResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [false] },
+        code: { type: "string" },
+        message: { type: "string" },
+      },
+      required: ["success", "code", "message"],
+    },
+    LocationProvince: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        code: { type: "string", example: "tehran" },
+        name: { type: "string", example: "تهران" },
+      },
+      required: ["code", "name"],
+    },
+    LocationCity: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        code: { type: "string", example: "tehran" },
+        name: { type: "string", example: "تهران" },
+        province_code: { type: "string", example: "tehran" },
+      },
+      required: ["code", "name", "province_code"],
+    },
+    LocationProvincesResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        provinces: { type: "array", items: { $ref: "#/components/schemas/LocationProvince" } },
+      },
+      required: ["provinces"],
+    },
+    LocationCitiesResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        cities: { type: "array", items: { $ref: "#/components/schemas/LocationCity" } },
+      },
+      required: ["cities"],
+    },
+    LocationValidationResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        valid: { type: "boolean", enum: [true] },
+        province: { $ref: "#/components/schemas/LocationProvince" },
+        city: { $ref: "#/components/schemas/LocationCity" },
+      },
+      required: ["valid", "province", "city"],
     },
     OtpAuthErrorResponse: {
       type: "object",

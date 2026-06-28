@@ -19,6 +19,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/payment-result",
     },
     {
+      resolve: "./src/modules/location",
+    },
+    {
       resolve: "@medusajs/medusa/payment",
       options: {
         providers: [
