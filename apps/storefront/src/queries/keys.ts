@@ -50,6 +50,9 @@ export const queryKeys = {
   paymentProviders: {
     list: (regionId: string) => ["payment-providers", regionId] as const,
   },
+  paymentResults: {
+    detail: (resultId?: string) => ["payment-results", resultId] as const,
+  },
   productVariants: {
     detail: (id: string, regionId?: string) =>
       ["product-variants", id, regionId] as const,
