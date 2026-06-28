@@ -15,11 +15,13 @@ type CartTotalsProps = {
     discount_subtotal?: number | null
   }
   variant?: "default" | "card"
+  hideShipping?: boolean
 }
 
 const CartTotals: React.FC<CartTotalsProps> = ({
   totals,
   variant = "default",
+  hideShipping = false,
 }) => {
   const {
     currency_code,
@@ -56,16 +58,21 @@ const CartTotals: React.FC<CartTotalsProps> = ({
             {convertToLocale({ amount: item_subtotal ?? 0, currency_code })}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <span>{t("cart.shipping")}</span>
-          <span
-            className={isCard ? "text-slate-950" : undefined}
-            data-testid="cart-shipping"
-            data-value={shipping_subtotal || 0}
-          >
-            {convertToLocale({ amount: shipping_subtotal ?? 0, currency_code })}
-          </span>
-        </div>
+        {!hideShipping ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>{t("cart.shipping")}</span>
+            <span
+              className={isCard ? "text-slate-950" : undefined}
+              data-testid="cart-shipping"
+              data-value={shipping_subtotal || 0}
+            >
+              {convertToLocale({
+                amount: shipping_subtotal ?? 0,
+                currency_code,
+              })}
+            </span>
+          </div>
+        ) : null}
         {!!discount_subtotal && (
           <div className="flex items-center justify-between gap-4">
             <span>{t("cart.discount")}</span>

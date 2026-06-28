@@ -5,7 +5,12 @@ import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
 import { useTranslate } from "@lib/i18n/client"
-import { initiatePaymentSession, placeOrder } from "@lib/data/cart"
+import {
+  initiatePaymentSession,
+  listCartOptions,
+  retrieveCart,
+  setShippingMethod,
+} from "@lib/data/cart"
 import CartTotals from "@modules/common/components/cart-totals"
 import { useCustomerQuery } from "@queries/customers"
 import {
@@ -74,7 +79,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     payableAmount > 0 &&
     walletBalance >= payableAmount
 
-  const canPay = Boolean(activeCart.payment_collection)
+  const canPay = items.length > 0
 
   useEffect(() => {
     const hasSelectedAddress = addresses.some(
@@ -148,7 +153,22 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   }
 
   const handlePayment = async () => {
-    if (!canPay) return
+    if (isPlacingOrder) return
+
+    if (!activeCart?.id) {
+      setPaymentError(t("checkout.missingCart"))
+      return
+    }
+
+    if (!items.length) {
+      setPaymentError(t("checkout.emptyCart"))
+      return
+    }
+
+    if (!selectedAddress) {
+      setPaymentError(t("checkout.missingAddress"))
+      return
+    }
 
     if (selectedPaymentMethod === "wallet") {
       setPaymentError(t("checkout.paymentMethod.walletUnsupported"))
@@ -157,22 +177,63 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     setIsPlacingOrder(true)
     setPaymentError(null)
     try {
-      const paymentResponse = await initiatePaymentSession(activeCart, {
-        provider_id: "pp_jibimo_jibimo",
-        data: { cart_id: activeCart.id },
-      })
-      const paymentUrl = paymentResponse?.payment_collection?.payment_sessions?.find(
-        (session) => session.provider_id === "pp_jibimo_jibimo",
-      )?.data?.payment_url
+      const addressResult = await applyCheckoutAddress(
+        selectedAddress,
+        activeCustomer.email,
+      )
 
-      if (typeof paymentUrl === "string") {
-        window.location.href = paymentUrl
+      if (addressResult.error) {
+        setPaymentError(t("checkout.addressUpdateFailed"))
+        setIsPlacingOrder(false)
         return
       }
 
-      await placeOrder(activeCart.id)
+      const shippingOptionsResponse = await listCartOptions()
+      const freeShippingOption = shippingOptionsResponse.shipping_options?.find(
+        (option) => (option.calculated_price?.calculated_amount ?? 0) === 0,
+      )
+
+      if (freeShippingOption?.id) {
+        await setShippingMethod({
+          cartId: activeCart.id,
+          shippingMethodId: freeShippingOption.id,
+        })
+      } else if (!activeCart.shipping_methods?.length) {
+        setPaymentError(t("checkout.shippingSetupFailed"))
+        setIsPlacingOrder(false)
+        return
+      }
+
+      const preparedCart = await retrieveCart(activeCart.id)
+
+      if (!preparedCart) {
+        setPaymentError(t("checkout.missingCart"))
+        setIsPlacingOrder(false)
+        return
+      }
+
+      const paymentResponse = await initiatePaymentSession(preparedCart, {
+        provider_id: "pp_jibimo_jibimo",
+        data: { cart_id: preparedCart.id },
+      })
+      const paymentUrl =
+        paymentResponse.payment_collection?.payment_sessions?.find(
+          (session) => session.provider_id === "pp_jibimo_jibimo",
+        )?.data?.payment_url
+
+      if (typeof paymentUrl !== "string" || !paymentUrl) {
+        setPaymentError(t("checkout.paymentUrlMissing"))
+        setIsPlacingOrder(false)
+        return
+      }
+
+      window.location.href = paymentUrl
     } catch (error) {
-      setPaymentError(error instanceof Error ? error.message : String(error))
+      setPaymentError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("checkout.unknownCheckoutError"),
+      )
       setIsPlacingOrder(false)
     }
   }
@@ -251,7 +312,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             {t("cart.summary")}
           </h2>
         </div>
-        <CartTotals totals={activeCart} />
+        <CartTotals totals={activeCart} hideShipping />
       </aside>
     </div>
   )
