@@ -298,6 +298,10 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "Payment"
   }
 
+  if (apiPath.startsWith("/payment/gateways")) {
+    return "Public gateway"
+  }
+
   if (apiPath.startsWith("/store/products")) {
     return "Product"
   }
@@ -342,6 +346,10 @@ const getSecurity = (
 
   if (apiPath.startsWith("/admin")) {
     return [{ adminBearerAuth: [] }, { adminApiKey: [] }, { adminSession: [] }]
+  }
+
+  if (apiPath === "/store/payment/gateways/jibimo/initiate") {
+    return [{ publishableApiKey: [] }]
   }
 
   return undefined
@@ -439,8 +447,23 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
             },
           },
         },
-        "400": { description: "Invalid or missing mock transaction id." },
-        "404": createSchemaResponse("Mock gateway is disabled or not available in this environment.", "#/components/schemas/ErrorResponse"),
+        "400": {
+          description: "Invalid or missing mock transaction id.",
+          content: {
+            "text/plain": {
+              schema: { type: "string", example: "Invalid mock Jibimo transaction" },
+            },
+          },
+        },
+        "404": {
+          description: "Mock gateway is disabled, unavailable, or no payment session exists for trx.",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            "text/plain": {
+              schema: { type: "string", example: "Mock Jibimo transaction was not found" },
+            },
+          },
+        },
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
@@ -478,7 +501,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
             },
           },
         },
-        "400": createSchemaResponse("Invalid callback query parameters.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("Missing or invalid trx/mock_status callback query parameters.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Payment session for trx was not found.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
@@ -529,7 +552,10 @@ const createOperation = ({
 }): OpenApiOperation => {
   const manualOperation = getManualOperation(apiPath, method)
   const pathParameters = getPathParameters(apiPath)
-  const parameters: unknown[] = [...pathParameters]
+  const parameters: unknown[] = [
+    ...pathParameters,
+    ...(manualOperation?.parameters ?? []),
+  ]
   const schemaNotes = [...(middleware?.schemaNotes ?? [])]
 
   if (middleware?.querySchema) {
@@ -852,7 +878,11 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       )
       const apiPath = toOpenApiPath(relativeDir)
 
-      if (!apiPath.startsWith("/store") && !apiPath.startsWith("/admin")) {
+      if (
+        !apiPath.startsWith("/store") &&
+        !apiPath.startsWith("/admin") &&
+        !apiPath.startsWith("/payment/gateways")
+      ) {
         continue
       }
 
@@ -905,6 +935,10 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       { name: "Customer", description: "Customer routes." },
       { name: "Cart", description: "Cart routes." },
       { name: "Payment", description: "Payment provider, gateway callback, and payment result routes." },
+      {
+        name: "Public gateway",
+        description: "Browser-facing payment gateway return, mock, success, and failure routes outside the protected Store API.",
+      },
       { name: "Product", description: "Product routes." },
       { name: "Order", description: "Order routes." },
       { name: "OTP", description: "Project-specific phone OTP authentication routes." },
