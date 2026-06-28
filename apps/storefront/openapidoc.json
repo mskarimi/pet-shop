@@ -49,6 +49,10 @@
       "description": "Payment provider, gateway callback, and payment result routes."
     },
     {
+      "name": "Public gateway",
+      "description": "Browser-facing payment gateway return, mock, success, and failure routes outside the protected Store API."
+    },
+    {
       "name": "Product",
       "description": "Product routes."
     },
@@ -120684,7 +120688,7 @@
             }
           },
           "400": {
-            "description": "Invalid callback query parameters.",
+            "description": "Missing or invalid trx/mock_status callback query parameters.",
             "content": {
               "application/json": {
                 "schema": {
@@ -120713,7 +120717,34 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            },
+            "description": "Mock Jibimo transaction id returned from requestPayment."
+          },
+          {
+            "name": "mock_status",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failed",
+                "canceled",
+                "expired"
+              ]
+            },
+            "description": "Mock verification outcome to simulate the gateway callback."
+          }
+        ]
       }
     },
     "/payment/gateways/jibimo/mock": {
@@ -120736,14 +120767,28 @@
             }
           },
           "400": {
-            "description": "Invalid or missing mock transaction id."
+            "description": "Invalid or missing mock transaction id.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "Invalid mock Jibimo transaction"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Mock gateway is disabled or not available in this environment.",
+            "description": "Mock gateway is disabled, unavailable, or no payment session exists for trx.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "Mock Jibimo transaction was not found"
                 }
               }
             }
@@ -120758,7 +120803,19 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            },
+            "description": "Mock Jibimo transaction id stored on the Medusa payment session."
+          }
+        ]
       }
     },
     "/store/payment/results/{result_id}": {
