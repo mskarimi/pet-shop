@@ -11,9 +11,10 @@
     "start": "turbo start",
     "lint": "turbo lint",
     "test": "turbo test",
-    "backend:seed": "turbo seed --filter=@dtc/backend",
+    "backend:seed": "turbo seed --filter=@petshop/backend",
     "backend:dev": "turbo dev --filter=@dtc/backend",
-    "storefront:dev": "turbo dev --filter=@dtc/storefront"
+    "storefront:dev": "turbo dev --filter=@dtc/storefront",
+    "backend:seed:locations": "turbo seed:locations --filter=@petshop/backend"
   },
   "pnpm": {
     "overrides": {
