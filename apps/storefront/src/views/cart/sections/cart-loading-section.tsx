@@ -7,9 +7,9 @@ import SkeletonOrderSummary from "@modules/skeletons/components/skeleton-order-s
 
 export function CartLoadingSection() {
   return (
-    <div className="py-12">
+    <div className="pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12">
       <div className="content-container">
-        <div className="grid grid-cols-1 small:grid-cols-[1fr_360px] gap-x-40">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_360px] md:gap-x-8 lg:gap-x-12">
           <div className="flex flex-col bg-white p-6 gap-y-6">
             <div className="bg-white flex items-start justify-between">
               <div className="flex flex-col gap-y-2">
@@ -61,4 +61,3 @@ export function CartLoadingSection() {
     </div>
   )
 }
-

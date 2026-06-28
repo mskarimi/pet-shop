@@ -99,7 +99,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
 
   return (
     <article
-      className="grid gap-4 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-shadow hover:shadow-md xsmall:grid-cols-[132px_minmax(0,1fr)] small:p-4"
+      className="grid gap-4 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-shadow hover:shadow-md md:grid-cols-[132px_minmax(0,1fr)] md:p-4"
       data-testid="product-row"
     >
       <LocalizedClientLink
@@ -116,11 +116,11 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
       </LocalizedClientLink>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-col gap-3 small:flex-row small:items-start small:justify-between">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0">
             <LocalizedClientLink href={`/products/${item.product_handle}`}>
               <h2
-                className="line-clamp-2 text-base font-black leading-7 text-slate-950 hover:text-emerald-700 small:text-lg"
+                className="line-clamp-2 text-base font-black leading-7 text-slate-950 hover:text-emerald-700 md:text-lg"
                 data-testid="product-title"
               >
                 {item.product_title}
@@ -132,7 +132,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
             />
           </div>
 
-          <div className="text-right small:min-w-32">
+          <div className="text-right md:min-w-32">
             <p className="mb-1 text-xs font-bold text-slate-400">
               {t("cart.lineTotal")}
             </p>
@@ -144,7 +144,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
           </div>
         </div>
 
-        <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 xsmall:grid-cols-2 small:grid-cols-[1fr_auto_auto] small:items-center">
+        <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 md:grid-cols-[1fr_auto_auto] md:items-center">
           <div>
             <p className="text-xs font-bold text-slate-400">
               {t("cart.unitPrice")}
@@ -156,7 +156,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
             />
           </div>
 
-          <div className="flex items-center gap-2 small:justify-center">
+          <div className="flex items-center gap-2 md:justify-center">
             <span className="text-xs font-bold text-slate-500">
               {t("cart.quantity")}
             </span>
@@ -185,7 +185,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
 
           <DeleteButton
             id={item.id}
-            className={clx("justify-start small:justify-end")}
+            className={clx("justify-start md:justify-end")}
             data-testid="product-delete-button"
           >
             {t("cart.remove")}

@@ -27,7 +27,7 @@ export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
         </p>
       </div>
 
-      <div className="flex flex-col gap-5 p-5 small:p-6">
+      <div className="flex flex-col gap-5 p-5 md:p-6">
         <DiscountCode cart={cart} />
         <CartTotals totals={cart} variant="card" />
 
