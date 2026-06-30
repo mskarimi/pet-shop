@@ -20,6 +20,7 @@ import { queryKeys } from "@queries/keys"
 import {
   applyCheckoutAddress,
   ensureFreeShippingMethod,
+  hasRequiredShippingAddress,
   ensurePaymentCollection,
   initiateCheckoutPaymentSession,
   retrieveCheckoutCart,
@@ -141,10 +142,19 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       selectedAddress,
       activeCustomer.email,
     )
+    if (result.error) {
+      setAddressLoading(false)
+      setAddressError(result.error)
+      return
+    }
+
+    await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
+    const updatedCart = await retrieveCheckoutCart(activeCart.id)
+    queryClient.setQueryData(queryKeys.carts.current, updatedCart)
     setAddressLoading(false)
 
-    if (result.error) {
-      setAddressError(result.error)
+    if (!hasRequiredShippingAddress(updatedCart)) {
+      setAddressError(t("checkout.shippingAddressRequired"))
       return
     }
 

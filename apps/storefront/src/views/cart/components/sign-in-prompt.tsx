@@ -12,7 +12,7 @@ export function SignInPrompt() {
         </p>
       </div>
       <Button asChild variant="outline" size="md" data-testid="sign-in-button">
-        <LocalizedClientLink href="/account">
+        <LocalizedClientLink href="/account?callbackUrl=/cart">
           {t("cart.signIn")}
         </LocalizedClientLink>
       </Button>
