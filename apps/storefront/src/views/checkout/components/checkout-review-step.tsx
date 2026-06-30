@@ -46,7 +46,7 @@ export function CheckoutReviewStep({
   const { t } = useTranslate("common")
 
   return (
-    <div className="space-y-5 pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <h2 className="text-2xl font-black text-slate-950">

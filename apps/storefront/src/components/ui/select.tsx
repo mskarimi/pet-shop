@@ -25,6 +25,7 @@ import { cn } from "@lib/utils"
 import { PathType } from "@components/ui/type"
 
 export type SelectOption = object
+export type SelectVariant = "default" | "success" | "error"
 
 type SelectTriggerProps = Omit<
   ComponentPropsWithoutRef<"button">,
@@ -49,9 +50,16 @@ export interface SelectProps<
   disabled?: boolean
   clearable?: boolean
   portalled?: boolean
+  variant?: SelectVariant
   className?: string
   triggerClassName?: string
   contentClassName?: string
+}
+
+const variantClasses: Record<Exclude<SelectVariant, "default">, string> = {
+  success:
+    "border-emerald-500 hover:border-emerald-500 focus-visible:ring-emerald-500",
+  error: "border-rose-500 hover:border-rose-500 focus-visible:ring-rose-500",
 }
 
 function getOptionProperty<T extends SelectOption>(
@@ -152,6 +160,7 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
     disabled = false,
     clearable = false,
     portalled = true,
+    variant = "default",
     className,
     triggerClassName,
     contentClassName,
@@ -219,10 +228,11 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
             aria-disabled={disabled}
             disabled={disabled}
             className={cn(
-              "h-10 w-full justify-between border-input bg-background px-3 py-2 text-start font-normal shadow-sm hover:bg-background",
-              !hasValue && "text-muted-foreground",
+              "h-10 w-full justify-between border-slate-200 bg-white px-3 py-2 text-start font-normal shadow-sm hover:bg-white",
+              !hasValue && "text-slate-400",
               canClear && "pl-8",
               triggerClassName,
+              variant !== "default" && variantClasses[variant],
             )}
           >
             <span className="min-w-0 flex-1 truncate">
@@ -240,7 +250,7 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
           <button
             type="button"
             onClick={handleClear}
-            className="absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-sm text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             aria-label={t("select.clear")}
           >
             <X className="size-4" aria-hidden="true" />
@@ -250,6 +260,9 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
       <PopoverContent
         align="start"
         portalled={portalled}
+        onWheel={(e) => {
+          e.stopPropagation()
+        }}
         className={cn(
           "w-[var(--radix-popover-trigger-width)] overflow-hidden p-0",
           contentClassName,

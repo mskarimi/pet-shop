@@ -34,7 +34,7 @@ export function AddressInput({
     <FormField
       control={control}
       name={name}
-      render={({ field }) => (
+      render={({ field,fieldState }) => (
         <FormItem>
           <FormLabel className="text-sm font-semibold text-slate-800">
             {label}
@@ -47,6 +47,7 @@ export function AddressInput({
               numerical={numerical}
               aria-required={required}
               className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-base focus-visible:ring-emerald-500"
+              variant={fieldState.error ? "error" : "default"}
               {...field}
             />
           </FormControl>

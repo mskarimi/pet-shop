@@ -247,13 +247,13 @@ export function AddressFormDialog({
               </p>
             ) : null}
 
-            <div className="flex flex-col gap-3 small:flex-row">
+            <div className="flex flex-col gap-3 md:flex-row md:justify-end">
               <DialogClose asChild>
                 <Button
                   type="button"
                   variant="outline"
                   size="lg"
-                  className="w-full small:w-auto"
+                  className="w-full md:w-auto"
                 >
                   {t("addresses.form.cancel")}
                 </Button>

@@ -18,7 +18,7 @@ export function AddressSubmitButton({
       type="submit"
       size="lg"
       disabled={pending}
-      className="w-full small:w-auto"
+      className="w-full md:w-auto"
     >
       {pending ? pendingLabel : idleLabel}
     </Button>

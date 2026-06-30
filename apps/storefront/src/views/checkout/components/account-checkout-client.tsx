@@ -4,7 +4,7 @@ import { useCurrentCartQuery } from "@queries/cart"
 import { useCustomerQuery } from "@queries/customers"
 import { useTranslate } from "@lib/i18n/client"
 
-import { CheckoutEmptyStateSection } from "../sections/checkout-empty-state-section"
+import { CheckoutEmptyStateSection } from "@views/checkout/sections"
 import { TwoStepCheckout } from "./two-step-checkout"
 
 export function AccountCheckoutClient() {
