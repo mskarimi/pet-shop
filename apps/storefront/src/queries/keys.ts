@@ -7,6 +7,11 @@ export const queryKeys = {
     detail: (id: string) => ["regions", id] as const,
     iran: ["regions", "iran"] as const,
   },
+  locations: {
+    provinces: ["locations", "provinces"] as const,
+    cities: (provinceCode?: string) =>
+      ["locations", "provinces", provinceCode, "cities"] as const,
+  },
   products: {
     all: ["products"] as const,
     list: (params?: HttpTypes.StoreProductListParams & HttpTypes.FindParams) =>

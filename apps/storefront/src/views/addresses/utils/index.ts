@@ -26,3 +26,12 @@ export const getAddressLines = (address: HttpTypes.StoreCustomerAddress) => {
 
   return [streetLine, cityLine, provinceLine].filter(Boolean)
 }
+
+export const mobilePhoneRegex = /^(\+989\d{9}|989\d{9}|09\d{9})$/
+export const postalCodeRegex = /^(\d{10})$/
+
+export const isValidMobilePhone = (value: string) =>
+  mobilePhoneRegex.test(value.trim())
+
+export const isValidPostalCode = (value: string) =>
+  postalCodeRegex.test(value.trim())

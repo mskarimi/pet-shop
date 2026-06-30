@@ -2,7 +2,13 @@
 
 import { Check, ChevronDown, X } from "@medusajs/icons"
 
-import { type ReactNode, useEffect, useMemo, useState } from "react"
+import {
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useState,
+} from "react"
 
 import { Button } from "@components/ui/button"
 import {
@@ -20,7 +26,15 @@ import { PathType } from "@components/ui/type"
 
 export type SelectOption = object
 
-export interface SelectProps<T extends SelectOption> {
+type SelectTriggerProps = Omit<
+  ComponentPropsWithoutRef<"button">,
+  "className" | "defaultValue" | "disabled" | "onChange" | "onSelect" | "value"
+>
+
+export interface SelectProps<
+  T extends SelectOption,
+> extends SelectTriggerProps {
+  id?: string
   options: T[]
   valueKey: PathType<T>
   labelKey: PathType<T>
@@ -34,6 +48,7 @@ export interface SelectProps<T extends SelectOption> {
   emptyText?: string
   disabled?: boolean
   clearable?: boolean
+  portalled?: boolean
   className?: string
   triggerClassName?: string
   contentClassName?: string
@@ -123,6 +138,7 @@ function isSameOption<T extends SelectOption>(
 export function Select<T extends SelectOption>(props: SelectProps<T>) {
   const {
     options,
+    id,
     valueKey,
     labelKey,
     searchKey,
@@ -135,9 +151,11 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
     emptyText,
     disabled = false,
     clearable = false,
+    portalled = true,
     className,
     triggerClassName,
     contentClassName,
+    ...triggerProps
   } = props
   const { t } = useTranslate()
   const [open, setOpen] = useState(false)
@@ -192,8 +210,10 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
       <div className={cn("relative w-full", className)}>
         <PopoverTrigger asChild>
           <Button
+            id={id}
             type="button"
             variant="outline"
+            {...triggerProps}
             role="combobox"
             aria-expanded={open}
             aria-disabled={disabled}
@@ -229,8 +249,9 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
       </div>
       <PopoverContent
         align="start"
+        portalled={portalled}
         className={cn(
-          "w-[var(--radix-popover-trigger-width)] p-0",
+          "w-[var(--radix-popover-trigger-width)] overflow-hidden p-0",
           contentClassName,
         )}
       >
@@ -238,7 +259,7 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
           <CommandInput
             placeholder={searchPlaceholder ?? t("select.searchPlaceholder")}
           />
-          <CommandList>
+          <CommandList className="max-h-[min(18rem,var(--radix-popover-content-available-height))] overscroll-contain">
             <CommandEmpty>{emptyText ?? t("select.empty")}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => {
@@ -247,6 +268,7 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
                 return (
                   <CommandItem
                     key={getOptionKey(option, valueKey)}
+                    className="cursor-pointer"
                     value={getOptionSearchValue(option, searchKey, valueKey)}
                     disabled={isOptionDisabled(option, disabledKey)}
                     aria-selected={selected}
