@@ -23,12 +23,12 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
   const resultService = req.scope.resolve<PaymentResultService>(PAYMENT_RESULT_MODULE)
   const [existingResult] = await resultService.listPaymentResults({ trx }, { take: 1 })
-  if (existingResult?.order_id) {
+  if (existingResult?.order_id && existingResult.status === "success" && mockStatus !== "success") {
     res.redirect(buildPaymentResultRedirectUrl(existingResult.id))
     return
   }
 
-  if (existingResult && terminalFailureStatuses.has(existingResult.status) && mockStatus === "success") {
+  if (existingResult && !existingResult.order_id && terminalFailureStatuses.has(existingResult.status) && mockStatus === "success") {
     res.redirect(buildPaymentResultRedirectUrl(existingResult.id))
     return
   }
@@ -59,17 +59,20 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       orderId = completion.orderId ?? orderId
       status = "success"
     } catch (error) {
+      req.scope.resolve("logger").error(error instanceof Error ? error.message : "Payment completion failed")
       status = "failed"
       verification.failureReason = error instanceof Error ? error.message : "Payment completion failed"
     }
   }
 
+  const latestSession = await payment.retrievePaymentSession(session.id).catch(() => session)
+
   await payment.updatePaymentSession({
-    id: session.id,
-    currency_code: session.currency_code,
-    amount: session.amount,
+    id: latestSession.id,
+    currency_code: latestSession.currency_code,
+    amount: latestSession.amount,
     data: {
-      ...session.data,
+      ...latestSession.data,
       verified_at: verification.success ? now.toISOString() : undefined,
       verify_status: verification.success ? "success" : verification.failureReason,
       reference_id: verification.providerReference,

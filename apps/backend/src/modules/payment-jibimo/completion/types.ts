@@ -9,6 +9,7 @@ export type GatewayVerificationResult = {
   amount: number
   currencyCode: string
   cartId: string
+  customerId?: string
   paymentCollectionId?: string
   paymentSessionId?: string
   raw?: unknown

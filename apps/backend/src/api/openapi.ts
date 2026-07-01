@@ -478,7 +478,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
       tags: ["Payment", "Public gateway"],
       summary: "Handle mock Jibimo payment callback",
       description:
-        "Validates the mock Jibimo callback, normalizes the mock verification result, completes the Medusa cart through the shared Jibimo completion pipeline on success, stores an idempotent payment result, and redirects to the storefront with only result_id. Public gateway routes do not require a publishable API key.",
+        "Validates the mock Jibimo callback, normalizes the mock verification result, completes the Medusa cart through the shared Jibimo completion pipeline on success, captures verified payments through Medusa's payment lifecycle without creating fulfillments, stores an idempotent payment result, and redirects to the storefront with only result_id. Public gateway routes do not require a publishable API key.",
       parameters: [
         {
           name: "trx",

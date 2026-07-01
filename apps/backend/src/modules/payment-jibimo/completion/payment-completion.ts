@@ -1,8 +1,9 @@
-import type { MedusaContainer } from "@medusajs/framework/types"
+import type { IPaymentModuleService, MedusaContainer } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
-import { completeCartWorkflow, processPaymentWorkflow } from "@medusajs/medusa/core-flows"
+import { capturePaymentWorkflow, completeCartWorkflow } from "@medusajs/medusa/core-flows"
 
 import type { GatewayVerificationResult, JibimoCompletionResult } from "./types"
+import { toNumberAmount } from "../utils"
 
 const getOrderId = (value: unknown): string | null => {
   if (value && typeof value === "object") {
@@ -15,7 +16,90 @@ const getOrderId = (value: unknown): string | null => {
   return null
 }
 
-const sameAmount = (left: unknown, right: number): boolean => Number(left) === Number(right)
+const sameAmount = (left: unknown, right: number): boolean => toNumberAmount(left) === toNumberAmount(right)
+
+type PaymentForCapture = {
+  id: string
+  amount?: unknown
+  captured_at?: unknown
+  payment_session?: { id?: string } | null
+  captures?: { id?: string; amount?: unknown; raw_amount?: unknown }[]
+}
+
+const findOrderIdForCart = async (query: { graph: (input: unknown) => Promise<{ data: unknown[] }> }, cartId: string): Promise<string | null> => {
+  const { data } = await query.graph({
+    entity: "order_cart",
+    fields: ["order_id"],
+    filters: { cart_id: cartId },
+  })
+
+  const orderCart = data[0] as Record<string, unknown> | undefined
+  return typeof orderCart?.order_id === "string" ? orderCart.order_id : null
+}
+
+const getWorkflowErrorMessage = (value: unknown): string => {
+  if (value instanceof Error && value.message) return value.message
+  if (value && typeof value === "object") {
+    const object = value as Record<string, any>
+    if (typeof object.message === "string" && object.message) return object.message
+    if (typeof object.error?.message === "string" && object.error.message) return object.error.message
+    if (typeof object.failure?.message === "string" && object.failure.message) return object.failure.message
+    if (typeof object.error === "string" && object.error) return object.error
+  }
+  return "Payment completion failed"
+}
+
+const isPaymentCaptured = (payment: PaymentForCapture): boolean => {
+  if (payment.captured_at) return true
+
+  const amount = toNumberAmount(payment.amount)
+  const capturedAmount = (payment.captures ?? []).reduce((sum, capture) => {
+    return sum + toNumberAmount(capture.raw_amount ?? capture.amount ?? 0)
+  }, 0)
+
+  return amount > 0 && capturedAmount >= amount
+}
+
+const findPaymentForSession = async (
+  payment: IPaymentModuleService,
+  paymentCollectionId: string,
+  paymentSessionId: string
+): Promise<PaymentForCapture | null> => {
+  const payments = await payment.listPayments(
+    { payment_collection_id: paymentCollectionId } as never,
+    { relations: ["payment_session", "captures"], take: 20 } as never
+  )
+
+  const matched = payments.find((candidate) => {
+    const session = (candidate as PaymentForCapture).payment_session
+    return session?.id === paymentSessionId
+  }) ?? payments[0]
+
+  return matched ? matched as PaymentForCapture : null
+}
+
+const captureOrderPaymentIfNeeded = async (input: {
+  container: MedusaContainer
+  payment: IPaymentModuleService
+  paymentCollectionId: string
+  paymentSessionId: string
+  amount: number
+}): Promise<PaymentForCapture> => {
+  const existingPayment = await findPaymentForSession(input.payment, input.paymentCollectionId, input.paymentSessionId)
+  if (!existingPayment) {
+    throw new Error("Payment was not found for the verified Jibimo transaction")
+  }
+  if (isPaymentCaptured(existingPayment)) return existingPayment
+
+  const { result } = await capturePaymentWorkflow(input.container).run({
+    input: {
+      payment_id: existingPayment.id,
+      amount: input.amount,
+    },
+  })
+
+  return result as PaymentForCapture
+}
 
 export const completeVerifiedJibimoPayment = async (container: MedusaContainer, verification: GatewayVerificationResult): Promise<JibimoCompletionResult> => {
   if (!verification.success) {
@@ -33,7 +117,9 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
       "completed_at",
       "total",
       "currency_code",
+      "email",
       "items.id",
+      "customer.id",
       "shipping_address.id",
       "shipping_methods.id",
       "payment_collection.id",
@@ -43,6 +129,8 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
       "payment_collection.payment_sessions.amount",
       "payment_collection.payment_sessions.currency_code",
       "payment_collection.payment_sessions.provider_id",
+      "payment_collection.payment_sessions.status",
+      "payment_collection.payment_sessions.data",
     ],
     filters: { id: verification.cartId },
   })
@@ -52,6 +140,7 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
   if (!Array.isArray(cart.items) || cart.items.length === 0) throw new Error("Cart has no items")
   if (!cart.shipping_address) throw new Error("Cart is missing a shipping address")
   if (!Array.isArray(cart.shipping_methods) || cart.shipping_methods.length === 0) throw new Error("Cart is missing a shipping method")
+  if (verification.customerId && cart.customer?.id && cart.customer.id !== verification.customerId) throw new Error("Payment customer mismatch")
 
   const collection = cart.payment_collection as Record<string, any> | undefined
   if (!collection?.id) throw new Error("Cart is missing a payment collection")
@@ -65,14 +154,52 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
   if (session.currency_code && session.currency_code !== verification.currencyCode) throw new Error("Payment session currency mismatch")
   if (!sameAmount(session.amount ?? verification.amount, verification.amount)) throw new Error("Payment session amount mismatch")
 
-  if (cart.completed_at) {
-    return { orderId: null, order: null, alreadyCompleted: true }
-  }
-
-  await processPaymentWorkflow(container).run({
-    input: { action: "authorized", data: { session_id: session.id, amount: verification.amount } },
+  const payment = container.resolve<IPaymentModuleService>(Modules.PAYMENT)
+  const now = new Date().toISOString()
+  await payment.updatePaymentSession({
+    id: session.id,
+    currency_code: session.currency_code,
+    amount: session.amount,
+    data: {
+      ...(session.data ?? {}),
+      verified_at: now,
+      verify_status: "success",
+      reference_id: verification.providerReference,
+      tracking_id: verification.transactionId,
+      provider_reference: verification.providerReference,
+      transaction_status: "verified",
+      capture_handled_by: "medusa_payment_lifecycle",
+      updated_at: now,
+    },
   })
 
-  const { result } = await completeCartWorkflow(container).run({ input: { id: verification.cartId } })
-  return { orderId: getOrderId(result), order: result, alreadyCompleted: false }
+  if (cart.completed_at) {
+    const orderId = await findOrderIdForCart(query, verification.cartId)
+    await captureOrderPaymentIfNeeded({
+      container,
+      payment,
+      paymentCollectionId: collection.id,
+      paymentSessionId: session.id,
+      amount: verification.amount,
+    })
+    return { orderId, order: null, alreadyCompleted: true }
+  }
+
+  const { errors, result } = await completeCartWorkflow(container).run({
+    input: { id: verification.cartId },
+    throwOnError: false,
+  })
+  if (errors?.[0]) {
+    throw new Error(getWorkflowErrorMessage(errors[0]))
+  }
+
+  const orderId = getOrderId(result) ?? await findOrderIdForCart(query, verification.cartId)
+  await captureOrderPaymentIfNeeded({
+    container,
+    payment,
+    paymentCollectionId: collection.id,
+    paymentSessionId: session.id,
+    amount: verification.amount,
+  })
+  return { orderId, order: result, alreadyCompleted: false }
 }

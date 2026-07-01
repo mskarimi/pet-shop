@@ -62,11 +62,18 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
-    return { status: PaymentSessionStatus.AUTHORIZED, data: { ...input.data, authorized_at: new Date().toISOString() } }
+    const now = new Date().toISOString()
+    const data = { ...input.data, authorized_at: now }
+
+    if (input.data?.verified_at && input.data?.verify_status === "success") {
+      return { status: PaymentSessionStatus.CAPTURED, data: { ...data, captured_at: input.data.captured_at ?? now } }
+    }
+
+    return { status: PaymentSessionStatus.AUTHORIZED, data }
   }
 
   async getPaymentStatus(input: GetPaymentStatusInput): Promise<GetPaymentStatusOutput> {
-    if (input.data?.verified_at) return { status: PaymentSessionStatus.AUTHORIZED, data: input.data }
+    if (input.data?.verified_at && input.data?.verify_status === "success") return { status: PaymentSessionStatus.CAPTURED, data: input.data }
     return { status: PaymentSessionStatus.REQUIRES_MORE, data: input.data }
   }
 

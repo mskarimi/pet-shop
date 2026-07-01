@@ -60,6 +60,7 @@ export const verifyMockJibimoPayment = async (input: {
       amount,
       currencyCode: session.currency_code,
       cartId,
+      customerId: typeof session.data?.customer_id === "string" ? session.data.customer_id : undefined,
       paymentCollectionId: typeof session.payment_collection_id === "string" ? session.payment_collection_id : undefined,
       paymentSessionId: session.id,
       raw: verify.rawResponse,
