@@ -19,7 +19,7 @@ type OrderCardProps = {
 }
 
 export function OrderCard({ order }: OrderCardProps) {
-  const status = getOrderStatusConfig(order.status, t)
+  const status = getOrderStatusConfig(order, t)
   const itemCount = getOrderItemCount(order)
   const productCount = getOrderProductCount(order)
   const previewItems = order.items?.slice(0, ORDER_PREVIEW_ITEM_LIMIT) ?? []
@@ -122,7 +122,9 @@ export function OrderCard({ order }: OrderCardProps) {
             {t("orders.card.supportHint")}
           </p>
           <Button asChild variant="outline" data-testid="order-details-link">
-            <LocalizedClientLink href={`/apps/storefront/src/app/(main)/account/@dashboard/(settings)/orders/details/${order.id}`}>
+            <LocalizedClientLink
+              href={`/apps/storefront/src/app/(main)/account/@dashboard/(settings)/orders/details/${order.id}`}
+            >
               {t("orders.card.details")}
             </LocalizedClientLink>
           </Button>

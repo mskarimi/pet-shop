@@ -1,8 +1,12 @@
 "use client"
 
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 
+import { clearActiveCart } from "@lib/data/cart"
 import { useTranslate } from "@lib/i18n/client"
+import { clearActiveCartQueryState } from "@queries/cart-cache"
+import { queryKeys } from "@queries/keys"
+import { useQueryClient } from "@tanstack/react-query"
 
 import { PaymentResultCard } from "./components/payment-result-card"
 import { usePaymentResultQuery } from "./services/use-payment-result"
@@ -28,7 +32,9 @@ const normalizeStatus = (status?: string): PaymentResultStatus =>
 
 export function PaymentResultView({ resultId }: PaymentResultViewProps) {
   const { t } = useTranslate()
+  const queryClient = useQueryClient()
   const query = usePaymentResultQuery(resultId)
+  const clearedResultIdRef = useRef<string | null>(null)
 
   const labels = useMemo(
     () => ({
@@ -54,6 +60,26 @@ export function PaymentResultView({ resultId }: PaymentResultViewProps) {
     }),
     [t],
   )
+
+  useEffect(() => {
+    const payment = query.data?.payment
+    const orderId = payment?.order_id?.trim()
+    const shouldClearCart =
+      query.data?.status === "success" && Boolean(orderId) && Boolean(resultId)
+
+    if (!shouldClearCart || clearedResultIdRef.current === resultId) {
+      return
+    }
+
+    clearedResultIdRef.current = resultId ?? null
+
+    void clearActiveCart()
+      .then(() => clearActiveCartQueryState(queryClient))
+      .catch(async () => {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
+        clearedResultIdRef.current = null
+      })
+  }, [query.data?.payment, query.data?.status, queryClient, resultId])
 
   if (!resultId) {
     return (

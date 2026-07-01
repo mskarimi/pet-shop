@@ -16,6 +16,83 @@ import {
 } from "./cookies"
 import { PERSIAN_LOCALE } from "@lib/constants"
 import { getIranRegion } from "./regions"
+import { ApiError } from "@lib/api"
+
+type CartCompletionState = HttpTypes.StoreCart & {
+  status?: string | null
+}
+
+type MedusaRequestError = {
+  response?: {
+    status?: number
+    data?: {
+      message?: string
+      error?: string
+      code?: string
+      type?: string
+    } | string
+  }
+  status?: number
+  message?: string
+  code?: string
+  type?: string
+}
+
+const CART_UNUSABLE_STATUSES = new Set([403, 404, 410])
+const CART_UNUSABLE_MESSAGE_PATTERN =
+  /\b(cart\b.*(completed|not found|does not exist|no longer|inactive|already completed)|completed\b.*cart)\b/i
+
+const isCompletedCart = (cart?: HttpTypes.StoreCart | null) => {
+  if (!cart) {
+    return false
+  }
+
+  const completionState = cart as CartCompletionState
+
+  return Boolean(
+    completionState.completed_at || completionState.status === "completed",
+  )
+}
+
+const isCartNoLongerUsableError = (error: unknown) => {
+  if (error instanceof ApiError) {
+    return Boolean(
+      (error.status && CART_UNUSABLE_STATUSES.has(error.status)) ||
+        CART_UNUSABLE_MESSAGE_PATTERN.test(error.message),
+    )
+  }
+
+  if (!error || typeof error !== "object") {
+    return false
+  }
+
+  const requestError = error as MedusaRequestError
+  const responseData = requestError.response?.data
+  const responseMessage =
+    typeof responseData === "string"
+      ? responseData
+      : responseData?.message || responseData?.error
+  const responseCode =
+    typeof responseData === "object"
+      ? responseData?.code || responseData?.type
+      : undefined
+  const status = requestError.response?.status ?? requestError.status
+  const message = responseMessage || requestError.message || ""
+  const code = responseCode || requestError.code || requestError.type || ""
+
+  return Boolean(
+    (status && CART_UNUSABLE_STATUSES.has(status)) ||
+      CART_UNUSABLE_MESSAGE_PATTERN.test(message) ||
+      CART_UNUSABLE_MESSAGE_PATTERN.test(code),
+  )
+}
+
+export async function clearActiveCart() {
+  await removeCartId()
+  await revalidateCacheTag(CACHE_TAGS.carts)
+  await revalidateCacheTag(CACHE_TAGS.fulfillment)
+  await revalidateCacheTag(CACHE_TAGS.orders)
+}
 
 /**
  * Retrieves a cart by its ID. If no ID is provided, it will use the cart ID from the cookies.
@@ -26,7 +103,7 @@ import { getIranRegion } from "./regions"
 export async function retrieveCart(cartId?: string, fields?: string) {
   const id = cartId || (await getCartId())
   fields ??=
-    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name"
+    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, completed_at"
 
   if (!id) {
     return null
@@ -44,8 +121,21 @@ export async function retrieveCart(cartId?: string, fields?: string) {
       },
       { headers },
     )
-    .then(({ cart }) => cart)
-    .catch(() => null)
+    .then(async ({ cart }) => {
+      if (isCompletedCart(cart)) {
+        await clearActiveCart()
+        return null
+      }
+
+      return cart
+    })
+    .catch(async (error: unknown) => {
+      if (isCartNoLongerUsableError(error)) {
+        await clearActiveCart()
+      }
+
+      return null
+    })
 }
 
 export async function getOrSetCart() {
@@ -55,7 +145,7 @@ export async function getOrSetCart() {
     throw new Error("Iran region is not configured in Medusa")
   }
 
-  let cart = await retrieveCart(undefined, "id,region_id")
+  let cart = await retrieveCart(undefined, "id,region_id,completed_at")
 
   const headers = {
     ...(await getAuthHeaders()),
@@ -115,7 +205,7 @@ export async function addToCart({
     throw new Error("Missing variant ID when adding to cart")
   }
 
-  const cart = await getOrSetCart()
+  let cart = await getOrSetCart()
 
   if (!cart) {
     throw new Error("Error retrieving or creating cart")
@@ -125,9 +215,9 @@ export async function addToCart({
     ...(await getAuthHeaders()),
   }
 
-  await sdk.store.cart
-    .createLineItem(
-      cart.id,
+  const createLineItem = async (cartId: string) => {
+    await sdk.store.cart.createLineItem(
+      cartId,
       {
         variant_id: variantId,
         quantity,
@@ -135,11 +225,27 @@ export async function addToCart({
       {},
       headers,
     )
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.fulfillment)
-    })
-    .catch(medusaError)
+  }
+
+  try {
+    await createLineItem(cart.id)
+  } catch (error) {
+    if (!isCartNoLongerUsableError(error)) {
+      medusaError(error)
+    }
+
+    await clearActiveCart()
+    cart = await getOrSetCart()
+
+    if (!cart) {
+      throw new Error("Error retrieving or creating cart")
+    }
+
+    await createLineItem(cart.id).catch(medusaError)
+  }
+
+  await revalidateCacheTag(CACHE_TAGS.carts)
+  await revalidateCacheTag(CACHE_TAGS.fulfillment)
 }
 
 export async function updateLineItem({
@@ -362,7 +468,7 @@ export async function placeOrder(cartId?: string) {
   if (cartRes?.type === "order") {
     await revalidateCacheTag(CACHE_TAGS.orders)
 
-    removeCartId()
+    await clearActiveCart()
     redirect(`/order/${cartRes?.order.id}/confirmed`)
   }
 

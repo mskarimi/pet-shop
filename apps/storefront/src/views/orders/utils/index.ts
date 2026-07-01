@@ -27,21 +27,122 @@ export const formatOrderTotal = (order: AccountOrder) =>
     currency_code: order.currency_code,
   })
 
-export const getOrderStatusConfig = (
-  status: AccountOrder["status"] | null | undefined,
-  t: TFunction,
-): OrderStatusConfig => {
-  const normalizedStatus = status || "pending"
-  const knownStatusLabels: Record<string, string> = {
-    pending: t("orders.status.pending"),
-    completed: t("orders.status.completed"),
-    canceled: t("orders.status.canceled"),
-    archived: t("orders.status.archived"),
-    requires_action: t("orders.status.requiresAction"),
+type OrderPaymentCollection = NonNullable<
+  AccountOrder["payment_collections"]
+>[number]
+
+type OrderPayment = NonNullable<OrderPaymentCollection["payments"]>[number]
+
+const isCapturedPayment = (payment: OrderPayment) =>
+  Boolean(payment.captured_at || payment.captured_amount)
+
+const getPaymentCollectionStatus = (order: AccountOrder) => {
+  const collections = order.payment_collections ?? []
+
+  if (collections.some((collection) => collection.status === "failed")) {
+    return "payment_failed"
   }
 
+  if (collections.some((collection) => collection.status === "canceled")) {
+    return "canceled"
+  }
+
+  if (
+    collections.some(
+      (collection) =>
+        collection.status === "completed" ||
+        collection.completed_at ||
+        collection.captured_amount ||
+        collection.payments?.some(isCapturedPayment),
+    )
+  ) {
+    return "paid"
+  }
+
+  if (collections.some((collection) => collection.status === "authorized")) {
+    return "authorized"
+  }
+
+  if (
+    collections.some(
+      (collection) =>
+        collection.status === "awaiting" || collection.status === "not_paid",
+    )
+  ) {
+    return "payment_pending"
+  }
+
+  return undefined
+}
+
+export const getDerivedOrderStatus = (order: AccountOrder) => {
+  const orderStatus = order.status
+  const fulfillmentStatus: string | undefined = order.fulfillment_status
+  const paymentStatus: string | undefined = order.payment_status
+
+  if (orderStatus === "canceled") {
+    return "canceled"
+  }
+
+  if (
+    fulfillmentStatus === "fulfilled" ||
+    fulfillmentStatus === "shipped" ||
+    fulfillmentStatus === "delivered"
+  ) {
+    return "fulfilled"
+  }
+
+  if (paymentStatus === "captured" || paymentStatus === "paid") {
+    return "captured"
+  }
+
+  if (paymentStatus === "authorized") {
+    return "authorized"
+  }
+
+  if (paymentStatus === "pending" || paymentStatus === "awaiting") {
+    return "payment_pending"
+  }
+
+  if (paymentStatus === "not_paid") {
+    return "payment_pending"
+  }
+
+  if (paymentStatus === "requires_action") {
+    return "requires_action"
+  }
+
+  if (paymentStatus === "canceled") {
+    return "canceled"
+  }
+
+  if (
+    paymentStatus === "payment_failed" ||
+    paymentStatus === "failed" ||
+    paymentStatus === "error"
+  ) {
+    return "payment_failed"
+  }
+
+  const collectionStatus = getPaymentCollectionStatus(order)
+
+  if (collectionStatus) {
+    return collectionStatus
+  }
+
+  return orderStatus || "pending"
+}
+
+export const getOrderStatusConfig = (
+  order: AccountOrder,
+  t: TFunction,
+): OrderStatusConfig => {
+  const status = getDerivedOrderStatus(order)
+  const translationKey = `orders.status.${status}`
+  const label = t(translationKey)
+
   return {
-    label: knownStatusLabels[normalizedStatus] ?? normalizedStatus,
-    tone: ORDER_STATUS_TONES[normalizedStatus] ?? "slate",
+    label: label === translationKey ? status : label,
+    tone: ORDER_STATUS_TONES[status] ?? "slate",
   }
 }

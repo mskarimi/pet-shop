@@ -39,7 +39,8 @@ export const listOrders = async (
         limit,
         offset,
         order: "-created_at",
-        fields: "*items,+items.metadata,*items.variant,*items.product",
+        fields:
+          "id,display_id,created_at,total,currency_code,status,payment_status,fulfillment_status,summary,*payment_collections,*payment_collections.payments,*fulfillments,*items,+items.metadata,*items.variant,*items.product",
         ...filters,
       },
       { headers },

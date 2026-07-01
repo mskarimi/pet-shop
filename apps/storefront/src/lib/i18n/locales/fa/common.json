@@ -507,10 +507,25 @@
     "heroBadge": "به‌روزرسانی بر اساس آخرین سفارش‌های حساب",
     "status": {
       "pending": "در انتظار پردازش",
+      "payment_pending": "در انتظار پرداخت",
+      "awaiting": "در انتظار پرداخت",
+      "not_paid": "پرداخت نشده",
+      "authorized": "پرداخت تأیید شده؛ در انتظار برداشت",
+      "captured": "پرداخت شده؛ در انتظار ارسال",
+      "paid": "پرداخت شده؛ در انتظار ارسال",
       "completed": "تکمیل‌شده",
+      "fulfilled": "ارسال تکمیل شده",
+      "not_fulfilled": "در انتظار آماده‌سازی ارسال",
+      "partially_fulfilled": "بخشی از سفارش آماده ارسال است",
+      "shipped": "ارسال شده",
+      "delivered": "تحویل شده",
       "canceled": "لغوشده",
       "archived": "بایگانی‌شده",
-      "requiresAction": "نیازمند اقدام"
+      "requiresAction": "نیازمند اقدام",
+      "requires_action": "نیازمند اقدام",
+      "payment_failed": "پرداخت ناموفق",
+      "partially_refunded": "بخشی از مبلغ بازپرداخت شده",
+      "refunded": "بازپرداخت شده"
     },
     "card": {
       "order": "سفارش",
