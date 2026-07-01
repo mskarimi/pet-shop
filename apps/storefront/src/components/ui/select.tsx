@@ -215,6 +215,7 @@ export function Select<T extends SelectOption>(props: SelectProps<T>) {
     <Popover
       open={open}
       onOpenChange={(nextOpen) => !disabled && setOpen(nextOpen)}
+      modal
     >
       <div className={cn("relative w-full", className)}>
         <PopoverTrigger asChild>
