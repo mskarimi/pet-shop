@@ -3,7 +3,6 @@
 import { addToCart, deleteLineItem, updateLineItem } from "@lib/data/cart"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cartService } from "@services/carts"
-import type { HttpTypes } from "@medusajs/types"
 import { fulfillmentService } from "@services/fulfillment"
 
 import { currentCartQueryOptions } from "./cart-options"
@@ -11,21 +10,11 @@ import { queryKeys } from "./keys"
 
 export const useCurrentCartQuery = () => useQuery(currentCartQueryOptions())
 
-const hasValidCartShippingAddress = (cart?: HttpTypes.StoreCart | null) =>
-  Boolean(
-    cart?.shipping_address?.city &&
-    cart.shipping_address.province &&
-    cart.shipping_address.country_code,
-  )
-
-export const useCartShippingOptionsQuery = (
-  cartId?: string,
-  cart?: HttpTypes.StoreCart | null,
-) =>
+export const useCartShippingOptionsQuery = (cartId?: string) =>
   useQuery({
     queryKey: queryKeys.carts.shippingOptions(cartId),
     queryFn: () => fulfillmentService.listShippingOptions({ cart_id: cartId }),
-    enabled: Boolean(cartId && hasValidCartShippingAddress(cart)),
+    enabled: Boolean(cartId),
   })
 
 type AddCartShippingMethodMutationVariables = {

@@ -121,17 +121,7 @@ export function AddressFormDialog({
     setShowSuccess(false)
 
     try {
-      const provinceName =
-        locationSelection.selectedProvince?.name ?? values.province
-      const cityName = locationSelection.selectedCity?.name ?? values.city
-
-      await activeMutation.mutateAsync(
-        createAddressFormData({
-          ...values,
-          province: provinceName,
-          city: cityName,
-        }),
-      )
+      await activeMutation.mutateAsync(createAddressFormData(values))
       setShowSuccess(true)
       setOpen(false)
     } catch (error) {

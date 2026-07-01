@@ -10,7 +10,7 @@ export type ApplyCheckoutAddressResult = {
 export const CHECKOUT_CART_FIELDS =
   "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, *shipping_address, *payment_collection, *payment_collection.payment_sessions"
 
-export const addressToCartAddress = (
+const addressToCartAddress = (
   address: HttpTypes.StoreCustomerAddress,
 ): NonNullable<HttpTypes.StoreUpdateCart["shipping_address"]> => ({
   first_name: address.first_name ?? "",
@@ -24,15 +24,6 @@ export const addressToCartAddress = (
   province: address.province ?? "",
   phone: address.phone ?? "",
 })
-
-export const hasRequiredShippingAddress = (
-  cart?: Pick<HttpTypes.StoreCart, "shipping_address"> | null,
-) =>
-  Boolean(
-    cart?.shipping_address?.city &&
-    cart.shipping_address.province &&
-    cart.shipping_address.country_code,
-  )
 
 export async function applyCheckoutAddress(
   cartId: string,
@@ -153,7 +144,10 @@ export async function ensureFreeShippingMethod(
     return cart
   }
 
-  if (!hasRequiredShippingAddress(cart)) {
+  if (
+    !cart.shipping_address?.address_1 ||
+    !cart.shipping_address.country_code
+  ) {
     throw new Error(messages.shippingAddressRequired)
   }
 
