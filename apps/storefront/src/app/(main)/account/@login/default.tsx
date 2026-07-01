@@ -9,8 +9,7 @@ function Default() {
   const pathname = usePathname()
 
   useLayoutEffect(() => {
-    console.log({ pathname })
-    router.replace("/account")
+    router.replace(`/account?callbackUrl=${pathname}`)
   }, [])
 
   return (
