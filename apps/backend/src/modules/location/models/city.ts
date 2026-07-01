@@ -2,7 +2,7 @@ import { model } from "@medusajs/framework/utils"
 
 import Province from "./province"
 
-const City = model.define("city", {
+const City = model.define("location_city", {
   id: model.id({ prefix: "city" }).primaryKey(),
   code: model.text(),
   name: model.text(),
