@@ -6,6 +6,7 @@ import { t } from "@lib/i18n"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import MapPin from "@modules/common/icons/map-pin"
+import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
 import { useState, useTransition } from "react"
 
@@ -13,16 +14,6 @@ type UserAccountPopoverProps = {
   customerName: string
   customerEmail?: string | null
   customerPhone?: string | null
-}
-
-const getInitials = (name: string) => {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.at(0))
-    .join("")
-    .toUpperCase()
 }
 
 const UserAccountPopover = ({
@@ -35,8 +26,6 @@ const UserAccountPopover = ({
 
   const close = () => setOpen(false)
   const secondaryText = customerPhone || customerEmail
-  const initials =
-    getInitials(customerName) || t("navigation.account").at(0) || "A"
 
   const handleLogout = () => {
     startTransition(async () => {
@@ -55,7 +44,7 @@ const UserAccountPopover = ({
           className="grid size-7 shrink-0 place-items-center rounded-xl bg-emerald-50 text-xs font-black text-emerald-700 ring-1 ring-emerald-100"
           aria-hidden="true"
         >
-          {initials}
+          <User size={16} />
         </span>
         <span className="hidden min-w-0 flex-col leading-5 md:flex">
           <span className="truncate px-1 font-bold text-slate-900">
@@ -76,7 +65,7 @@ const UserAccountPopover = ({
               className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-50 text-sm font-black text-emerald-700 ring-1 ring-emerald-100"
               aria-hidden="true"
             >
-              {initials}
+              <User size={22} />
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-black text-slate-950">
@@ -110,6 +99,16 @@ const UserAccountPopover = ({
           >
             <MapPin size={18} aria-hidden="true" />
             <span>{t("account.addresses")}</span>
+          </LocalizedClientLink>
+
+          <LocalizedClientLink
+            href="/account/orders"
+            onClick={close}
+            className="flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            data-testid="nav-account-orders-link"
+          >
+            <Package size={18} aria-hidden="true" />
+            <span>{t("account.orders")}</span>
           </LocalizedClientLink>
         </div>
 

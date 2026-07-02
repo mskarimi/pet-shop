@@ -5,6 +5,8 @@ import { convertToLocale } from "@lib/util/money"
 import { ORDER_STATUS_TONES } from "../constants"
 import type { AccountOrder, OrderStatusConfig } from "../types"
 
+export const EMPTY_ORDER_VALUE = "—"
+
 export const getOrderDisplayNumber = (order: AccountOrder) =>
   order.display_id ? `#${order.display_id}` : order.id
 
@@ -26,6 +28,20 @@ export const formatOrderTotal = (order: AccountOrder) =>
     amount: order.total,
     currency_code: order.currency_code,
   })
+
+export const formatOrderAmount = (
+  order: AccountOrder,
+  amount?: number | null,
+) => {
+  if (typeof amount !== "number") {
+    return EMPTY_ORDER_VALUE
+  }
+
+  return convertToLocale({
+    amount,
+    currency_code: order.currency_code,
+  })
+}
 
 type OrderPaymentCollection = NonNullable<
   AccountOrder["payment_collections"]
@@ -84,12 +100,12 @@ export const getDerivedOrderStatus = (order: AccountOrder) => {
     return "canceled"
   }
 
-  if (
-    fulfillmentStatus === "fulfilled" ||
-    fulfillmentStatus === "shipped" ||
-    fulfillmentStatus === "delivered"
-  ) {
+  if (fulfillmentStatus === "fulfilled" || fulfillmentStatus === "shipped") {
     return "fulfilled"
+  }
+
+  if (fulfillmentStatus === "delivered") {
+    return "delivered"
   }
 
   if (paymentStatus === "captured" || paymentStatus === "paid") {
@@ -138,6 +154,23 @@ export const getOrderStatusConfig = (
   t: TFunction,
 ): OrderStatusConfig => {
   const status = getDerivedOrderStatus(order)
+
+  return (
+    getOrderStatusBadgeConfig(status, t) ?? {
+      label: status,
+      tone: "slate",
+    }
+  )
+}
+
+export const getOrderStatusBadgeConfig = (
+  status: string | undefined | null,
+  t: TFunction,
+): OrderStatusConfig | null => {
+  if (!status) {
+    return null
+  }
+
   const translationKey = `orders.status.${status}`
   const label = t(translationKey)
 

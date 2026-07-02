@@ -9,9 +9,15 @@ import { ordersQueryOptions } from "./order-options"
 export const useOrdersQuery = (params?: OrderListParams) =>
   useQuery(ordersQueryOptions(params))
 
-export const useOrderQuery = (id: string) =>
+export const useOrderQuery = (id?: string | null) =>
   useQuery({
-    queryKey: queryKeys.orders.detail(id),
-    queryFn: () => orderService.retrieve(id),
+    queryKey: queryKeys.orders.detail(id ?? ""),
+    queryFn: () => {
+      if (!id) {
+        throw new Error("Order id is required")
+      }
+
+      return orderService.retrieve(id)
+    },
     enabled: Boolean(id),
   })

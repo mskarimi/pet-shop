@@ -1,16 +1,20 @@
 "use client"
 
+import { useState } from "react"
 import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { useOrdersQuery } from "@queries/orders"
 
 import { ORDERS_PAGE_SIZE } from "../constants"
+import type { AccountOrder } from "../types"
 import { OrderCard } from "./order-card"
+import { OrderDetailsDialog } from "./order-details-dialog"
 import { OrdersEmptyState } from "./orders-empty-state"
 import { OrdersSkeleton } from "./orders-skeleton"
 
 export function OrdersList() {
   const { t } = useTranslate("common")
+  const [selectedOrder, setSelectedOrder] = useState<AccountOrder | null>(null)
   const ordersQuery = useOrdersQuery({ limit: ORDERS_PAGE_SIZE, offset: 0 })
   const orders = ordersQuery.data ?? []
 
@@ -44,10 +48,25 @@ export function OrdersList() {
   }
 
   return (
-    <div className="space-y-4" data-testid="orders-list">
-      {orders.map((order) => (
-        <OrderCard key={order.id} order={order} />
-      ))}
-    </div>
+    <>
+      <div className="space-y-4" data-testid="orders-list">
+        {orders.map((order) => (
+          <OrderCard
+            key={order.id}
+            order={order}
+            onViewDetails={setSelectedOrder}
+          />
+        ))}
+      </div>
+      <OrderDetailsDialog
+        order={selectedOrder}
+        open={Boolean(selectedOrder)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedOrder(null)
+          }
+        }}
+      />
+    </>
   )
 }

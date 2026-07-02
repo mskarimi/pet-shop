@@ -1,4 +1,5 @@
 export * from "./order-card"
+export * from "./order-details-dialog"
 export * from "./orders-empty-state"
 export * from "./orders-list"
 export * from "./orders-skeleton"
