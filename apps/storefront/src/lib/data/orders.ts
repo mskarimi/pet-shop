@@ -45,7 +45,6 @@ export const listOrders = async (
       },
       { headers },
     )
-    .then(({ orders }) => orders)
     .catch((err) => medusaError(err))
 }
 

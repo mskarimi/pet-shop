@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { useOrdersQuery } from "@queries/orders"
@@ -9,14 +9,27 @@ import { ORDERS_PAGE_SIZE } from "../constants"
 import type { AccountOrder } from "../types"
 import { OrderCard } from "./order-card"
 import { OrderDetailsDialog } from "./order-details-dialog"
+import { OrderPagination } from "./order-pagination"
 import { OrdersEmptyState } from "./orders-empty-state"
 import { OrdersSkeleton } from "./orders-skeleton"
 
 export function OrdersList() {
   const { t } = useTranslate("common")
+  const [page, setPage] = useState(1)
   const [selectedOrder, setSelectedOrder] = useState<AccountOrder | null>(null)
-  const ordersQuery = useOrdersQuery({ limit: ORDERS_PAGE_SIZE, offset: 0 })
-  const orders = ordersQuery.data ?? []
+  const offset = (page - 1) * ORDERS_PAGE_SIZE
+  const ordersQuery = useOrdersQuery({ limit: ORDERS_PAGE_SIZE, offset })
+  const orders = ordersQuery.data?.orders ?? []
+  const totalCount = ordersQuery.data?.count
+
+  useEffect(() => {
+    if (
+      selectedOrder &&
+      !orders.some((order) => order.id === selectedOrder.id)
+    ) {
+      setSelectedOrder(null)
+    }
+  }, [orders, selectedOrder])
 
   if (ordersQuery.isLoading) {
     return <OrdersSkeleton />
@@ -58,6 +71,14 @@ export function OrdersList() {
           />
         ))}
       </div>
+      <OrderPagination
+        page={page}
+        offset={offset}
+        ordersLength={orders.length}
+        totalCount={totalCount}
+        isFetching={ordersQuery.isFetching}
+        onPageChange={setPage}
+      />
       <OrderDetailsDialog
         order={selectedOrder}
         open={Boolean(selectedOrder)}

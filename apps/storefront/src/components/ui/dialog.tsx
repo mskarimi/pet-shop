@@ -3,6 +3,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import type { ComponentPropsWithoutRef, ComponentRef, Ref } from "react"
 import { cn } from "@lib/utils"
+import { XMark } from "@medusajs/icons"
 
 export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
@@ -39,7 +40,7 @@ export function DialogContent({
           className="absolute flex items-center justify-center size-6 left-4 top-4 rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
           aria-label="Close"
         >
-          ×
+          <XMark className="size-4" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
