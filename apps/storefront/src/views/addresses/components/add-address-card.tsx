@@ -23,12 +23,12 @@ export function AddAddressCard({ region }: AddAddressCardProps) {
         <button
           type="button"
           className={cn(
-            "group flex h-full w-full flex-col justify-between rounded-[2rem] border border-dashed border-emerald-300 bg-emerald-50/60 p-5 text-right shadow-lg shadow-emerald-950/5 transition hover:-translate-y-0.5 hover:border-emerald-500 hover:bg-emerald-50",
+            "group flex h-full w-full flex-col justify-between rounded-[2rem] border border-dashed border-emerald-300 bg-emerald-50/60 p-5 text-right shadow-lg shadow-emerald-950/5 transition-colors hover:border-emerald-500 hover:bg-emerald-50",
             ADDRESS_CARD_MIN_HEIGHT_CLASS,
           )}
           data-testid="add-address-card"
         >
-          <span className="inline-grid h-14 w-14 place-items-center rounded-2xl bg-white text-emerald-600 shadow-sm transition group-hover:scale-105">
+          <span className="inline-grid h-14 w-14 place-items-center rounded-2xl bg-white text-emerald-600 shadow-sm">
             <Plus aria-hidden="true" />
           </span>
           <span>

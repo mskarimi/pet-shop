@@ -3,7 +3,6 @@
 import "@lib/i18n/react"
 
 import {
-  Badge,
   BottomSheet,
   BottomSheetClose,
   BottomSheetContent,
@@ -98,41 +97,41 @@ const CategoryNode = ({
         href={href}
         aria-current={isActive ? "page" : undefined}
         className={cn(
-          "group flex items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
+          "group flex min-h-9 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
           {
-            "border-emerald-500 bg-emerald-600 font-semibold text-white shadow-sm shadow-emerald-200 hover:bg-emerald-600":
+            "border-slate-950 bg-slate-950 font-semibold text-white hover:bg-slate-900":
               isActive,
-            "border-emerald-100 bg-emerald-50 text-emerald-800 hover:border-emerald-200 hover:bg-emerald-100":
+            "border-slate-200 bg-slate-50 font-medium text-slate-950 hover:border-slate-300":
               !isActive && hasActiveChild,
-            "border-transparent bg-white text-slate-700 hover:border-emerald-100 hover:bg-emerald-50 hover:text-emerald-800":
+            "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950":
               !isActive && !hasActiveChild,
           },
         )}
-        style={{ paddingRight: `${0.75 + depth * 0.85}rem` }}
+        style={{ paddingRight: `${0.625 + depth * 0.7}rem` }}
       >
         <span className="min-w-0 truncate">{category.name}</span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex shrink-0 items-center gap-1.5">
           {isActive ? (
-            <span className="h-2 w-2 rounded-full bg-white" aria-hidden />
+            <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden />
           ) : null}
           {childCount > 0 ? (
-            <Badge
-              variant={
-                isActive ? "white" : hasActiveChild ? "emerald" : "slate"
-              }
-              className="px-2 py-0.5 text-[11px]"
+            <span
+              className={cn(
+                "text-[11px] tabular-nums leading-none",
+                isActive ? "text-white/75" : "text-slate-400",
+              )}
               aria-label={t("category.sidebar.childCount", {
                 count: childCount,
               })}
             >
               {childCount}
-            </Badge>
+            </span>
           ) : null}
         </span>
       </LocalizedClientLink>
 
       {childCount > 0 ? (
-        <ul className="mt-1.5 space-y-1 border-r border-dashed border-emerald-100 pr-2">
+        <ul className="mr-2 mt-1 space-y-1 border-r border-slate-100 pr-2">
           {category.category_children?.map((child) => (
             <CategoryNode
               key={child.id}
@@ -172,26 +171,29 @@ const SidebarContent = ({
   const isAllActive = !currentCategoryHandle && !selectedCategoryHandle
 
   return (
-    <div className="space-y-5 text-right" dir="rtl">
+    <div className="space-y-4 text-right" dir="rtl">
       <nav aria-label={t("category.sidebar.ariaLabel")}>
-        <ul className="space-y-1.5">
+        <ul className="space-y-1">
           <li>
             <LocalizedClientLink
               href={allCategoriesHref}
               aria-current={isAllActive ? "page" : undefined}
               className={cn(
-                "flex items-center justify-between rounded-2xl border px-3 py-2.5 text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
+                "flex min-h-9 items-center justify-between rounded-lg border px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
                 {
-                  "border-emerald-500 bg-emerald-600 font-semibold text-white shadow-sm shadow-emerald-200":
+                  "border-slate-950 bg-slate-950 font-semibold text-white":
                     isAllActive,
-                  "border-transparent bg-white text-slate-700 hover:border-emerald-100 hover:bg-emerald-50 hover:text-emerald-800":
+                  "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950":
                     !isAllActive,
                 },
               )}
             >
               <span>{t("common.allCategories")}</span>
               {isAllActive ? (
-                <span className="h-2 w-2 rounded-full bg-white" />
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-white"
+                  aria-hidden
+                />
               ) : null}
             </LocalizedClientLink>
           </li>
@@ -207,7 +209,7 @@ const SidebarContent = ({
         </ul>
       </nav>
 
-      <div className="border-t border-slate-100 pt-5">
+      <div className="border-t border-slate-200 pt-4">
         <SidebarSortFilter sortBy={sortBy} data-testid="sort-by-container" />
       </div>
     </div>
@@ -219,8 +221,8 @@ export default function CategorySidebar(props: CategorySidebarProps) {
 
   return (
     <>
-      <aside className="border border-slate-200 rounded-[2rem] sticky top-24 hidden max-h-[calc(100vh-7rem)] self-start overflow-y-auto small:block small:w-[250px] small:shrink-0">
-        <div className="bg-white/95 p-4 ring-1 ring-slate-950/5 backdrop-blur">
+      <aside className="sticky top-24 hidden max-h-[calc(100vh-7rem)] self-start overflow-y-auto rounded-xl border border-slate-200 bg-white small:block small:w-56 small:shrink-0">
+        <div className="p-3">
           <SidebarContent {...props} />
         </div>
       </aside>
@@ -229,14 +231,19 @@ export default function CategorySidebar(props: CategorySidebarProps) {
         <BottomSheet>
           <BottomSheetTrigger asChild>
             <Button
-              variant="secondary"
-              className="w-full rounded-2xl border-emerald-100 bg-emerald-50 text-emerald-800"
+              variant="outline"
+              size="sm"
+              className="w-full justify-between rounded-xl border-slate-200 bg-white px-3 text-slate-800 shadow-sm"
             >
-              {t("category.sidebar.mobileTrigger")}
+              <span>{t("category.sidebar.mobileTrigger")}</span>
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                aria-hidden
+              />
             </Button>
           </BottomSheetTrigger>
           <BottomSheetContent
-            className="px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-4 text-right"
+            className="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-3 text-right"
             dir="rtl"
           >
             <BottomSheetTitle className="sr-only">
@@ -246,7 +253,7 @@ export default function CategorySidebar(props: CategorySidebarProps) {
             <BottomSheetClose asChild>
               <button
                 type="button"
-                className="mt-6 block w-full rounded-2xl border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="mt-4 block w-full rounded-xl border border-slate-200 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 {t("common.close")}
               </button>

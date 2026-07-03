@@ -82,11 +82,36 @@ export const useUpdateCartLineItemMutation = () => {
   })
 }
 
+type DeleteCartLineItemMutationVariables =
+  | string
+  | {
+      cartId?: string
+      lineId: string
+      signal?: AbortSignal
+    }
+
+const deleteCartLineItem = async (
+  variables: DeleteCartLineItemMutationVariables,
+): Promise<void> => {
+  if (typeof variables === "string") {
+    return deleteLineItem(variables)
+  }
+
+  const { cartId, lineId, signal } = variables
+
+  if (cartId) {
+    await cartService.deleteLineItem(cartId, lineId, { signal })
+    return undefined
+  }
+
+  return deleteLineItem(lineId)
+}
+
 export const useDeleteCartLineItemMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: deleteLineItem,
+    mutationFn: deleteCartLineItem,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },

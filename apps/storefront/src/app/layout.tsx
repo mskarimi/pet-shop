@@ -1,8 +1,9 @@
 import { getBaseURL } from "@lib/util/env"
 import { ReactQueryProvider } from "@lib/react-query"
-import { Metadata } from "next"
-import "styles/globals.css"
-import "styles/fonts.css"
+import type { Metadata } from "next"
+import type { ReactNode } from "react"
+import "@styles/globals.css"
+import "@styles/fonts.css"
 import TranslationsProvider from "@lib/i18n/TranslationsProvider"
 import AppToaster from "@modules/common/components/toaster"
 import { initTranslations } from "@lib/i18n/server"
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(getBaseURL()),
 }
 
-export default async function RootLayout(props: { children: React.ReactNode }) {
+export default async function RootLayout(props: { children: ReactNode }) {
   const { resources } = await initTranslations()
 
   return (

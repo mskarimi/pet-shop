@@ -1,19 +1,41 @@
+"use client"
+
 import { t } from "@lib/i18n"
+import { useCurrentCartQuery } from "@queries/cart"
+import { useCustomerQuery } from "@queries/customers"
 import { EmptyCartMessage } from "./components/empty-cart-message"
 import { SignInPrompt } from "./components/sign-in-prompt"
 import { CartItemsSection } from "./sections/cart-items-section"
 import { OrderSummarySection } from "./sections/order-summary-section"
-import { CartViewProps } from "./types"
+import { CartLoadingSection } from "./sections/cart-loading-section"
 
-export function CartView({ cart, customer }: CartViewProps) {
+export function CartView() {
+  const {
+    data: cart,
+    isLoading: isCartLoading,
+    isError: isCartError,
+  } = useCurrentCartQuery()
+  const { data: customer } = useCustomerQuery()
+
   const itemCount =
     cart?.items?.reduce((total, item) => total + item.quantity, 0) ?? 0
 
+  if (isCartLoading) {
+    return <CartLoadingSection />
+  }
+
+  if (isCartError) {
+    return (
+      <main className="bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12">
+        <div className="content-container" data-testid="cart-container">
+          <EmptyCartMessage />
+        </div>
+      </main>
+    )
+  }
+
   return (
-    <main
-      className="bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12"
-      dir="rtl"
-    >
+    <main className="bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12">
       <div className="content-container" data-testid="cart-container">
         {cart?.items?.length ? (
           <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_380px] md:items-start lg:gap-8">

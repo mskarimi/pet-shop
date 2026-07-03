@@ -1,6 +1,6 @@
 "use client"
 
-import { SubmitEventHandler, useEffect, useMemo, useState } from "react"
+import { UIEventHandler, useEffect, useMemo, useState } from "react"
 
 import { Button, Input } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
@@ -53,7 +53,7 @@ export function ProfileForm() {
     updateProfileMutation.reset()
   }
 
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = async (event) => {
+  const handleSubmit: UIEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault()
     setFormError(null)
     setShowSuccess(false)

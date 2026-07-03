@@ -9,11 +9,6 @@ import { useCustomerQuery } from "@queries/customers"
 import { usePathname } from "next/navigation"
 import { useTranslation } from "react-i18next"
 
-type BottomNavigationProps = {
-  cart: HttpTypes.StoreCart | null
-  customer: HttpTypes.StoreCustomer | null
-}
-
 type NavigationItem = {
   href: string
   icon: typeof House
@@ -26,17 +21,15 @@ type NavigationItem = {
 const getCartQuantity = (cart?: HttpTypes.StoreCart | null) =>
   cart?.items?.reduce((total, item) => total + (item.quantity ?? 0), 0) ?? 0
 
-export default function BottomNavigation({ cart, customer }: BottomNavigationProps) {
+export default function BottomNavigation() {
   const pathname = usePathname()
   const { t } = useTranslation()
-  const { data: hydratedCart } = useCurrentCartQuery()
-  const { data: hydratedCustomer } = useCustomerQuery()
+  const { data: cart } = useCurrentCartQuery()
+  const { data: customer } = useCustomerQuery()
 
   const activePathname = pathname || "/"
-  const activeCart = hydratedCart ?? cart
-  const activeCustomer = hydratedCustomer ?? customer
-  const cartQuantity = getCartQuantity(activeCart)
-  const accountHref = activeCustomer ? "/account/profile" : "/account"
+  const cartQuantity = getCartQuantity(cart)
+  const accountHref = customer ? "/account/profile" : "/account"
 
   const items: NavigationItem[] = [
     {
@@ -57,7 +50,7 @@ export default function BottomNavigation({ cart, customer }: BottomNavigationPro
       href: accountHref,
       icon: User,
       isActive: (path) => path === "/account" || path.startsWith("/account/"),
-      label: activeCustomer ? t("navigation.account") : t("navigation.loginRegister"),
+      label: customer ? t("navigation.account") : t("navigation.loginRegister"),
       testId: "bottom-nav-account-link",
     },
     {

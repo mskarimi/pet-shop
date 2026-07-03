@@ -5,7 +5,6 @@ import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
 import CartTotals from "@modules/common/components/cart-totals"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import DiscountCode from "../components/discount-code"
 import { getCartCheckoutStep } from "../services"
 
 type OrderSummarySectionProps = {
@@ -28,7 +27,7 @@ export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
       </div>
 
       <div className="flex flex-col gap-5 p-5 md:p-6">
-        <DiscountCode cart={cart} />
+        {/*<DiscountCode cart={cart} />*/}
         <CartTotals totals={cart} variant="card" />
 
         <div className="flex flex-col gap-3">

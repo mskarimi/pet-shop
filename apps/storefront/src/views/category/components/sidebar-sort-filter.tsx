@@ -41,11 +41,11 @@ export default function SidebarSortFilter({
   )
 
   return (
-    <fieldset className="space-y-3" data-testid={dataTestId}>
-      <legend className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+    <fieldset className="space-y-2" data-testid={dataTestId}>
+      <legend className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">
         {t("category.sidebar.sortLabel")}
       </legend>
-      <div className="grid gap-2">
+      <div className="grid gap-1">
         {sortOptionValues.map((value) => {
           const isActive = value === sortBy
 
@@ -53,11 +53,11 @@ export default function SidebarSortFilter({
             <label
               key={value}
               className={cn(
-                "flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-sm transition-all focus-within:ring-2 focus-within:ring-emerald-500 focus-within:ring-offset-2",
+                "flex min-h-9 cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors",
                 {
-                  "border-emerald-500 bg-emerald-600 font-semibold text-white shadow-sm shadow-emerald-200":
+                  "border-slate-950 bg-slate-950 font-semibold text-white":
                     isActive,
-                  "border-transparent bg-white text-slate-700 hover:border-emerald-100 hover:bg-emerald-50 hover:text-emerald-800":
+                  "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950":
                     !isActive,
                 },
               )}
@@ -65,7 +65,7 @@ export default function SidebarSortFilter({
               <span>{t(`category.sortOptions.${value}`)}</span>
               <span
                 className={cn(
-                  "flex size-4 items-center justify-center rounded-full border",
+                  "flex size-3.5 items-center justify-center rounded-full border",
                   {
                     "border-white": isActive,
                     "border-slate-300": !isActive,
@@ -74,7 +74,7 @@ export default function SidebarSortFilter({
                 aria-hidden
               >
                 {isActive ? (
-                  <span className="size-2 rounded-full bg-white" />
+                  <span className="size-1.5 rounded-full bg-white" />
                 ) : null}
               </span>
               <input

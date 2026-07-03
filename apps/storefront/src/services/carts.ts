@@ -1,4 +1,4 @@
-import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
+import { apiDelete, apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 
 export const cartService = {
@@ -43,6 +43,15 @@ export const cartService = {
     apiPost<HttpTypes.StoreCartResponse, { quantity: number }>(
       `/store/carts/${cartId}/line-items/${lineId}`,
       body,
+      config,
+    ),
+  deleteLineItem: (
+    cartId: string,
+    lineId: string,
+    config?: ApiRequestOptions,
+  ) =>
+    apiDelete<HttpTypes.StoreCartResponse>(
+      `/store/carts/${cartId}/line-items/${lineId}`,
       config,
     ),
 }

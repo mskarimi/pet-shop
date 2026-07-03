@@ -8,6 +8,7 @@ import {
   FormMessage,
 } from "@components/ui/form"
 import { Select } from "@components/ui/select"
+import { cn } from "@lib/utils"
 import type { PathType } from "@components/ui/type"
 import type { LocationCity, LocationProvince } from "@services/locations"
 
@@ -26,6 +27,7 @@ type AddressSelectFieldProps<TOption extends LocationProvince | LocationCity> =
     disabled?: boolean
     required?: boolean
     onValueChange: (value?: TOption) => void
+    className?: string
   }
 
 export function AddressSelectField<
@@ -42,13 +44,14 @@ export function AddressSelectField<
   disabled = false,
   required = false,
   onValueChange,
+  className,
 }: AddressSelectFieldProps<TOption>) {
   return (
     <FormField
       control={control}
       name={name}
       render={({ field, fieldState }) => (
-        <FormItem>
+        <FormItem className={cn("min-w-0", className)}>
           <FormLabel className="text-sm font-semibold text-slate-800">
             {label}
             {required ? <span className="text-rose-500"> *</span> : null}

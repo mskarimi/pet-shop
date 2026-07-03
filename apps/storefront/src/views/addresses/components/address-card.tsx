@@ -28,7 +28,6 @@ type AddressCardProps = {
   label?: ReactNode
   selected?: boolean
   selectable?: boolean
-  disableHoverElevation?: boolean
   showDelete?: boolean
   onSelect?: () => void
 }
@@ -54,7 +53,6 @@ export function AddressCard(props: AddressCardProps) {
     label,
     selected = false,
     selectable = false,
-    disableHoverElevation = false,
     showDelete = true,
     onSelect,
   } = props
@@ -129,9 +127,7 @@ export function AddressCard(props: AddressCardProps) {
   return (
     <article
       className={cn(
-        "flex h-full flex-col rounded-[2rem] border bg-white p-5 shadow-lg shadow-slate-950/5 transition hover:border-emerald-200",
-        !disableHoverElevation &&
-          "hover:-translate-y-0.5 hover:shadow-emerald-950/10",
+        "flex h-full flex-col rounded-[2rem] border bg-white p-5 shadow-lg shadow-slate-950/5 transition-colors hover:border-emerald-200",
         selected
           ? "border-emerald-500 ring-2 ring-emerald-100"
           : "border-slate-200",
@@ -209,7 +205,7 @@ export function AddressCard(props: AddressCardProps) {
                   <DialogDescription className="mt-2 text-sm leading-6 text-slate-600">
                     {t("addresses.delete.description")}
                   </DialogDescription>
-                  <div className="mt-6 flex flex-col-reverse gap-3 small:flex-row small:justify-end">
+                  <div className="mt-6 flex flex-col-reverse gap-3 md:flex-row md:justify-end">
                     <DialogClose asChild>
                       <Button type="button" variant="outline">
                         {t("addresses.delete.cancel")}
@@ -238,7 +234,7 @@ export function AddressCard(props: AddressCardProps) {
               key={row.map(({ label }) => label).join("-")}
               className={cn(
                 "grid gap-3",
-                row.length > 1 && "grid-cols-2",
+                row.length > 1 && "md:grid-cols-2",
               )}
             >
               {row.map((item) => (

@@ -22,19 +22,19 @@ export function AddressBookSection() {
 
   return (
     <section
-      className="space-y-6 small:px-6"
+      className="space-y-6 md:px-6"
       aria-labelledby="addresses-section-title"
     >
-      <div className="rounded-[2rem] border border-emerald-100 bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-400 p-6 text-white shadow-xl shadow-emerald-950/10 small:p-8">
-        <div className="mt-3 flex flex-col gap-4 small:flex-row small:items-end small:justify-between">
+      <div className="rounded-[2rem] border border-emerald-100 bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-400 p-6 text-white shadow-xl shadow-emerald-950/10 md:p-8">
+        <div className="mt-3 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1
               id="addresses-section-title"
-              className="text-3xl font-black tracking-tight small:text-4xl"
+              className="text-3xl font-black tracking-tight md:text-4xl"
             >
               {t("addresses.title")}
             </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-white/80 small:text-base">
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-white/80 md:text-base">
               {t("addresses.description")}
             </p>
           </div>
@@ -45,14 +45,14 @@ export function AddressBookSection() {
       </div>
 
       {addresses.length ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <AddAddressCard region={region} />
           {addresses.map((address) => (
             <AddressCard key={address.id} address={address} region={region} />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <AddAddressCard region={region} />
           <div className="flex min-h-[18rem] flex-col items-center justify-center rounded-[2rem] border border-slate-200 bg-white p-8 text-center shadow-lg shadow-slate-950/5">
             <div

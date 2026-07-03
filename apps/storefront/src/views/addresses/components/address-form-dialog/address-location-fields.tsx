@@ -46,10 +46,11 @@ export function AddressLocationFields({
   onCityChange,
 }: AddressLocationFieldsProps) {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 small:grid-cols-2">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-start gap-4 small:flex-row">
         <AddressSelectField
           control={control}
+          className="w-full small:flex-1"
           label={t("addresses.form.provinceLabel")}
           name="province"
           options={provinces}
@@ -63,6 +64,7 @@ export function AddressLocationFields({
         />
         <AddressSelectField
           control={control}
+          className="w-full small:flex-1"
           label={t("addresses.form.cityLabel")}
           name="city"
           options={cities}

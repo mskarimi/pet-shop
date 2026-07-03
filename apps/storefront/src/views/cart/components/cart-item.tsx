@@ -1,6 +1,5 @@
 "use client"
 
-import { updateLineItem } from "@lib/data/cart"
 import { t } from "@lib/i18n"
 import { HttpTypes } from "@medusajs/types"
 import ErrorMessage from "@modules/common/components/error-message"
@@ -12,6 +11,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import { Table, Text, clx } from "@modules/common/components/ui"
 import Spinner from "@modules/common/icons/spinner"
 import Thumbnail from "@views/product/components/thumbnail"
+import { useUpdateCartLineItemMutation } from "@queries/cart"
 import { useState } from "react"
 import { CART_MAX_QUANTITY_FALLBACK } from "../constants"
 import { CartItemSelect } from "./cart-item-select"
@@ -20,9 +20,16 @@ type CartItemProps = {
   item: HttpTypes.StoreCartLineItem
   type?: "full" | "preview"
   currencyCode: string
+  cartId?: string
 }
 
-export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
+export function CartItem({
+  item,
+  type = "full",
+  currencyCode,
+  cartId,
+}: CartItemProps) {
+  const updateLineItemMutation = useUpdateCartLineItemMutation()
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,7 +37,8 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
     setError(null)
     setUpdating(true)
 
-    await updateLineItem({
+    await updateLineItemMutation.mutateAsync({
+      cartId,
       lineId: item.id,
       quantity,
     })
@@ -99,7 +107,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
 
   return (
     <article
-      className="grid gap-4 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm transition-shadow hover:shadow-md md:grid-cols-[132px_minmax(0,1fr)] md:p-4"
+      className="grid gap-4 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm md:grid-cols-[132px_minmax(0,1fr)] md:p-4"
       data-testid="product-row"
     >
       <LocalizedClientLink
@@ -185,6 +193,7 @@ export function CartItem({ item, type = "full", currencyCode }: CartItemProps) {
 
           <DeleteButton
             id={item.id}
+            cartId={cartId}
             className={clx("justify-start md:justify-end")}
             data-testid="product-delete-button"
           >

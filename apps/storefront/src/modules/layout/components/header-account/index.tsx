@@ -1,10 +1,13 @@
+"use client"
+
 import type { HttpTypes } from "@medusajs/types"
 
 import { t } from "@lib/i18n"
+import { normalizePhoneNumber } from "@lib/utils"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import { useCustomerQuery } from "@queries/customers"
 
 import UserAccountPopover from "./user-account-popover"
-import { normalizePhoneNumber } from "@lib/utils"
 
 const getCustomerDisplayName = (customer: HttpTypes.StoreCustomer) => {
   const fullName = [customer.first_name, customer.last_name]
@@ -32,11 +35,9 @@ export const GuestAccountLink = () => {
   )
 }
 
-const HeaderAccount = ({
-  customer,
-}: {
-  customer: HttpTypes.StoreCustomer | null
-}) => {
+const HeaderAccount = () => {
+  const { data: customer } = useCustomerQuery()
+
   if (!customer) {
     return <GuestAccountLink />
   }

@@ -154,12 +154,13 @@ export function AddressFormDialog({
         <Form {...form}>
           <form
             onSubmit={submitForm(handleSubmit)}
-            className="space-y-5 p-6"
+            className="flex flex-col gap-5 p-6"
             noValidate
           >
-            <div className="grid gap-4 small:grid-cols-2">
+            <div className="flex flex-col items-start gap-4 small:flex-row">
               <AddressInput
                 control={control}
+                className="w-full small:flex-1"
                 label={t("addresses.form.firstNameLabel")}
                 name="first_name"
                 autoComplete="given-name"
@@ -167,6 +168,7 @@ export function AddressFormDialog({
               />
               <AddressInput
                 control={control}
+                className="w-full small:flex-1"
                 label={t("addresses.form.lastNameLabel")}
                 name="last_name"
                 autoComplete="family-name"
@@ -209,9 +211,10 @@ export function AddressFormDialog({
               autoComplete="address-line2"
             />
 
-            <div className="grid gap-4 small:grid-cols-[1fr_10rem]">
+            <div className="flex flex-col items-start gap-4 small:flex-row">
               <AddressInput
                 control={control}
+                className="w-full small:flex-1"
                 label={t("addresses.form.phoneLabel")}
                 name="phone"
                 type="tel"
@@ -221,6 +224,7 @@ export function AddressFormDialog({
               />
               <AddressInput
                 control={control}
+                className="w-full small:w-40 small:shrink-0"
                 label={t("addresses.form.postalCodeLabel")}
                 name="postal_code"
                 autoComplete="postal-code"

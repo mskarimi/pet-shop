@@ -8,6 +8,7 @@ import {
   FormMessage,
 } from "@components/ui/form"
 import { Input } from "@components/ui/input"
+import { cn } from "@lib/utils"
 
 import type { AddressFormValues } from "./schema"
 
@@ -19,6 +20,7 @@ type AddressInputProps = {
   required?: boolean
   type?: string
   numerical?: boolean
+  className?: string
 }
 
 export function AddressInput({
@@ -29,13 +31,14 @@ export function AddressInput({
   required = false,
   type = "text",
   numerical = false,
+  className,
 }: AddressInputProps) {
   return (
     <FormField
       control={control}
       name={name}
-      render={({ field,fieldState }) => (
-        <FormItem>
+      render={({ field, fieldState }) => (
+        <FormItem className={cn("min-w-0", className)}>
           <FormLabel className="text-sm font-semibold text-slate-800">
             {label}
             {required ? <span className="text-rose-500"> *</span> : null}

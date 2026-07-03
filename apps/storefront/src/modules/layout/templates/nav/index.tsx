@@ -1,7 +1,6 @@
 import type { StoreProductCategory } from "@lib/data/categories"
 import { listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
-import type { HttpTypes } from "@medusajs/types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import HeaderAccount from "@modules/layout/components/header-account"
 
@@ -49,11 +48,7 @@ const CategoryNavigation = ({
   )
 }
 
-export default async function Nav({
-  customer,
-}: {
-  customer: HttpTypes.StoreCustomer | null
-}) {
+export default async function Nav() {
   const categories = await getNavbarCategories()
 
   return (
@@ -89,7 +84,7 @@ export default async function Nav({
 
           <div className="flex h-full shrink-0 items-center gap-x-3 md:gap-x-4">
             <div className="hidden h-full items-center md:flex">
-              <HeaderAccount customer={customer} />
+              <HeaderAccount />
             </div>
             <div className="hidden md:flex">
               <CartDropdown />

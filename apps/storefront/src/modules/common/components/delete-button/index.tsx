@@ -7,8 +7,10 @@ const DeleteButton = ({
   children,
   className,
   "data-testid": dataTestId,
+  cartId,
 }: {
   id: string
+  cartId?: string
   children?: React.ReactNode
   className?: string
   "data-testid"?: string
@@ -16,7 +18,7 @@ const DeleteButton = ({
   const deleteLineItemMutation = useDeleteCartLineItemMutation()
 
   const handleDelete = (id: string) => {
-    deleteLineItemMutation.mutate(id)
+    deleteLineItemMutation.mutate({ cartId, lineId: id })
   }
 
   return (

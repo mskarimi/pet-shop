@@ -22,7 +22,8 @@
       "@components/*": ["components/*"],
       "@views/*": ["views/*"],
       "@services/*": ["services/*"],
-      "@queries/*": ["queries/*"]
+      "@queries/*": ["queries/*"],
+      "@styles/*": ["styles/*"]
     },
     "plugins": [
       {

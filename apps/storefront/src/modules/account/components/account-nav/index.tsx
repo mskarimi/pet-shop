@@ -51,7 +51,7 @@ const isAccountRouteActive = (route: string, href: AccountRoute["href"]) => {
   return route === href || route.startsWith(`${href}/`)
 }
 
-const getCustomerDisplayName = (customer: HttpTypes.StoreCustomer | null) => {
+const getCustomerDisplayName = (customer?: HttpTypes.StoreCustomer | null) => {
   const fullName = [customer?.first_name, customer?.last_name]
     .filter(Boolean)
     .join(" ")
@@ -68,7 +68,8 @@ const getCustomerDisplayName = (customer: HttpTypes.StoreCustomer | null) => {
 const AccountNav = () => {
   const route = usePathname()
   const [isPending, startTransition] = useTransition()
-  const { data: customer = null } = useCustomerQuery()
+  const { data: customer } = useCustomerQuery()
+
   const customerName = useMemo(
     () => getCustomerDisplayName(customer),
     [customer],
@@ -80,13 +81,16 @@ const AccountNav = () => {
     })
   }
 
-  if (route === '/account/checkout') {
+  if (route === "/account/checkout") {
     return null
   }
 
   return (
     <nav aria-label={t("account.nav.ariaLabel")} className="w-full">
-      <div className="small:hidden mt-7 small:mt-0" data-testid="mobile-account-nav">
+      <div
+        className="small:hidden mt-7 small:mt-0"
+        data-testid="mobile-account-nav"
+      >
         <div className="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-sm">
           <AccountNavHeader
             customerName={customerName}
@@ -101,10 +105,7 @@ const AccountNav = () => {
         </div>
       </div>
 
-      <div
-        className="hidden small:block"
-        data-testid="account-nav"
-      >
+      <div className="hidden small:block" data-testid="account-nav">
         <div className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm ring-1 ring-black/[0.02]">
           <AccountNavHeader
             customerName={customerName}
