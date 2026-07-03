@@ -28,6 +28,7 @@ type AddressCardProps = {
   label?: ReactNode
   selected?: boolean
   selectable?: boolean
+  disableHoverElevation?: boolean
   showDelete?: boolean
   onSelect?: () => void
 }
@@ -53,6 +54,7 @@ export function AddressCard(props: AddressCardProps) {
     label,
     selected = false,
     selectable = false,
+    disableHoverElevation = false,
     showDelete = true,
     onSelect,
   } = props
@@ -127,7 +129,9 @@ export function AddressCard(props: AddressCardProps) {
   return (
     <article
       className={cn(
-        "flex h-full flex-col rounded-[2rem] border bg-white p-5 shadow-lg shadow-slate-950/5 transition hover:-translate-y-0.5 hover:border-emerald-200 hover:shadow-emerald-950/10",
+        "flex h-full flex-col rounded-[2rem] border bg-white p-5 shadow-lg shadow-slate-950/5 transition hover:border-emerald-200",
+        !disableHoverElevation &&
+          "hover:-translate-y-0.5 hover:shadow-emerald-950/10",
         selected
           ? "border-emerald-500 ring-2 ring-emerald-100"
           : "border-slate-200",

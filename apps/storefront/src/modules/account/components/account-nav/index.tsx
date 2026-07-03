@@ -86,7 +86,7 @@ const AccountNav = () => {
 
   return (
     <nav aria-label={t("account.nav.ariaLabel")} className="w-full">
-      <div className="small:hidden" data-testid="mobile-account-nav">
+      <div className="small:hidden mt-7 small:mt-0" data-testid="mobile-account-nav">
         <div className="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-sm">
           <AccountNavHeader
             customerName={customerName}
@@ -102,7 +102,7 @@ const AccountNav = () => {
       </div>
 
       <div
-        className="hidden small:block small:sticky small:top-24"
+        className="hidden small:block"
         data-testid="account-nav"
       >
         <div className="overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm ring-1 ring-black/[0.02]">

@@ -57,6 +57,7 @@ export function CheckoutAddressStep({
                 }
                 selected={selectedAddressId === address.id}
                 selectable
+                disableHoverElevation
                 onSelect={() => onSelectAddress(address.id)}
               />
             ))

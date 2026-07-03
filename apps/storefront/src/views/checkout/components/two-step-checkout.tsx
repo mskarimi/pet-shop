@@ -264,7 +264,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
       <section className="min-w-0 space-y-5 rounded-[2rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-950/5 md:p-6">
         <ol
           className="grid grid-cols-2 gap-2 md:gap-3"
@@ -331,7 +331,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         )}
       </section>
 
-      <aside className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-950/5 xl:sticky xl:top-24">
+      <aside className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-950/5 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
         <div className="mb-4 flex items-center gap-2">
           <ShoppingBag className="size-5 text-emerald-700" />
           <h2 className="text-xl font-black text-slate-950">

@@ -1,14 +1,11 @@
 "use client"
 
-import { Minus, Plus } from "@medusajs/icons"
 import type { ReactNode } from "react"
 import type { HttpTypes } from "@medusajs/types"
 
 import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
-import { convertToLocale } from "@lib/util/money"
-import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import Thumbnail from "@views/product/components/thumbnail"
+import { CheckoutPreviewItem } from "./checkout-preview-item"
 
 type CheckoutReviewStepProps = {
   items: HttpTypes.StoreCartLineItem[]
@@ -63,69 +60,16 @@ export function CheckoutReviewStep({
 
       <div className="space-y-3">
         {items.map((item) => (
-          <article
+          <CheckoutPreviewItem
             key={item.id}
-            className="grid gap-4 rounded-3xl border border-slate-100 bg-slate-50 p-3 md:grid-cols-[96px_1fr]"
-          >
-            <LocalizedClientLink
-              href={`/products/${item.product_handle}`}
-              className="block overflow-hidden rounded-2xl bg-white"
-            >
-              <Thumbnail
-                thumbnail={item.thumbnail}
-                images={item.variant?.product?.images}
-                size="square"
-                className="!rounded-2xl"
-              />
-            </LocalizedClientLink>
-            <div className="min-w-0 space-y-3">
-              <h3 className="line-clamp-2 font-black text-slate-950">
-                {item.product_title}
-              </h3>
-              <p className="text-sm font-bold text-slate-700">
-                {convertToLocale({
-                  amount: item.total ?? 0,
-                  currency_code: currencyCode,
-                })}
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="size-10 rounded-full px-0 py-0"
-                  onClick={() =>
-                    onQuantityChange(item.id, itemQuantities[item.id] - 1)
-                  }
-                  disabled={itemQuantities[item.id] <= 1 || isUpdatingLine}
-                >
-                  <Minus className="size-4" />
-                </Button>
-                <span className="min-w-10 text-center font-black">
-                  {itemQuantities[item.id]}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="size-10 rounded-full px-0 py-0"
-                  onClick={() =>
-                    onQuantityChange(item.id, itemQuantities[item.id] + 1)
-                  }
-                  disabled={isUpdatingLine}
-                >
-                  <Plus className="size-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                  onClick={() => onDeleteLine(item.id)}
-                  disabled={isDeletingLine}
-                >
-                  {t("cart.remove")}
-                </Button>
-              </div>
-            </div>
-          </article>
+            item={item}
+            currencyCode={currencyCode}
+            quantity={itemQuantities[item.id] ?? item.quantity}
+            isUpdatingLine={isUpdatingLine}
+            isDeletingLine={isDeletingLine}
+            onQuantityChange={onQuantityChange}
+            onDeleteLine={onDeleteLine}
+          />
         ))}
       </div>
 

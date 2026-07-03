@@ -9,7 +9,6 @@ import LineItemPrice from "@modules/common/components/line-item-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import Thumbnail from "@views/product/components/thumbnail"
 import { useCurrentCartQuery } from "@queries/cart"
-import { getCartCheckoutStep } from "@views/cart/services"
 import { useState } from "react"
 
 const CART_PREVIEW_LIMIT = 4
@@ -36,7 +35,6 @@ const CartDropdown = () => {
   )
   const subtotal = cartState?.subtotal ?? 0
   const total = cartState?.total ?? subtotal
-  const checkoutStep = cartState ? getCartCheckoutStep(cartState) : "address"
 
   return (
     <div className="z-50 h-full">
@@ -185,7 +183,7 @@ const CartDropdown = () => {
                   </Button>
                   <Button asChild size="md" className="w-full">
                     <LocalizedClientLink
-                      href={`/account/checkout?step=${checkoutStep}`}
+                      href={`/account/checkout`}
                       onClick={close}
                       data-testid="checkout-button"
                     >
