@@ -54,4 +54,14 @@ export const cartService = {
       `/store/carts/${cartId}/line-items/${lineId}`,
       config,
     ),
+  complete: (cartId: string, config?: ApiRequestOptions) =>
+    apiPost<{
+      type?: string
+      cart?: HttpTypes.StoreCart
+      order?: HttpTypes.StoreOrder
+    }>(
+      `/store/carts/${cartId}/complete`,
+      {},
+      config,
+    ),
 }

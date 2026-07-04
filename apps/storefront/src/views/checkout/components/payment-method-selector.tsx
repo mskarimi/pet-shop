@@ -33,13 +33,12 @@ export function PaymentMethodSelector({
   const hasValidPayableAmount =
     typeof payableAmount === "number" && Number.isFinite(payableAmount)
   const walletHasBalance = typeof walletBalance === "number"
-  const walletCoversTotal =
-    walletHasBalance && hasValidPayableAmount && walletBalance >= payableAmount
+  const walletHasUsableBalance = walletHasBalance && walletBalance > 0
   const isWalletEnabled =
     isAuthenticated &&
     !isWalletBalanceLoading &&
     !walletBalanceError &&
-    walletCoversTotal &&
+    walletHasUsableBalance &&
     hasValidPayableAmount &&
     payableAmount > 0
 
@@ -58,8 +57,8 @@ export function PaymentMethodSelector({
         ? t("checkout.paymentMethod.balanceUnavailable")
         : !hasValidPayableAmount || payableAmount <= 0
           ? t("checkout.paymentMethod.payableUnavailable")
-          : !walletCoversTotal
-            ? t("checkout.paymentMethod.insufficientBalance")
+          : !walletHasUsableBalance
+            ? t("checkout.paymentMethod.zeroBalance")
             : null
 
   return (

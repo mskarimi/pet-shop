@@ -13,12 +13,18 @@ import {
   useDeleteCartLineItemMutation,
   useUpdateCartLineItemMutation,
 } from "@queries/cart"
+import {
+  useApplyWalletToCartMutation,
+  useCustomerWalletQuery,
+  useRemoveWalletFromCartMutation,
+} from "@queries/wallet"
 import { useIranRegionQuery } from "@queries/regions"
 
 import { queryKeys } from "@queries/keys"
 
 import {
   applyCheckoutAddress,
+  completeCheckoutCart,
   ensureFreeShippingMethod,
   ensurePaymentCollection,
   initiateCheckoutPaymentSession,
@@ -48,6 +54,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const queryClient = useQueryClient()
   const updateLine = useUpdateCartLineItemMutation()
   const deleteLine = useDeleteCartLineItemMutation()
+  const walletQuery = useCustomerWalletQuery()
+  const applyWallet = useApplyWalletToCartMutation()
+  const removeWallet = useRemoveWalletFromCartMutation()
   const [step, setStep] = useState<CheckoutStep>("address")
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
     customer.addresses?.[0]?.id ?? "",
@@ -70,9 +79,11 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
   const payableAmount = activeCart.total ?? null
   const isAuthenticated = Boolean(activeCustomer.id)
-  const walletBalance: number | null = null
-  const isWalletBalanceLoading = false
-  const walletBalanceError = true
+  const wallet = walletQuery.data?.wallet
+  const walletBalance =
+    typeof wallet?.balance === "number" ? wallet.balance : null
+  const isWalletBalanceLoading = walletQuery.isLoading
+  const walletBalanceError = walletQuery.isError
   const canUseWallet =
     isAuthenticated &&
     !isWalletBalanceLoading &&
@@ -80,9 +91,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     typeof walletBalance === "number" &&
     typeof payableAmount === "number" &&
     payableAmount > 0 &&
-    walletBalance >= payableAmount
+    walletBalance > 0
 
-  const canPay = items.length > 0
+  const canPay =
+    items.length > 0 &&
+    !applyWallet.isPending &&
+    !removeWallet.isPending &&
+    !isWalletBalanceLoading
 
   useEffect(() => {
     const hasSelectedAddress = addresses.some(
@@ -97,10 +112,6 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   useEffect(() => {
     if (!canUseWallet && selectedPaymentMethod === "wallet") {
       setSelectedPaymentMethod("online")
-    }
-
-    if (canUseWallet && selectedPaymentMethod === "online") {
-      setSelectedPaymentMethod("wallet")
     }
   }, [canUseWallet, selectedPaymentMethod])
 
@@ -208,18 +219,42 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.cartNotReadyForPayment"))
       }
 
+      let payableCart = preparedCart
+
       if (selectedPaymentMethod === "wallet") {
-        throw new Error(t("checkout.paymentMethod.walletUnsupported"))
+        const walletResult = await applyWallet.mutateAsync({
+          cartId: preparedCart.id,
+        })
+
+        payableCart =
+          (await retrieveCheckoutCart(walletResult.cart.id)) ?? walletResult.cart
+
+        if (typeof payableCart.total !== "number") {
+          throw new Error(t("checkout.paymentMethod.payableUnavailable"))
+        }
+
+        if (payableCart.total <= 0) {
+          await completeCheckoutCart(payableCart.id)
+          return null
+        }
+      } else {
+        try {
+          const onlineCart = await removeWallet.mutateAsync(preparedCart.id)
+          payableCart =
+            (await retrieveCheckoutCart(onlineCart.cart.id)) ?? onlineCart.cart
+        } catch {
+          payableCart = preparedCart
+        }
       }
 
       const paymentCollection = await ensurePaymentCollection(
-        preparedCart.id,
+        payableCart.id,
         {
           paymentCollectionCreateFailed: t(
             "checkout.paymentCollectionCreateFailed",
           ),
         },
-        preparedCart,
+        payableCart,
       )
 
       try {
@@ -227,7 +262,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           paymentCollection.id,
           {
             provider_id: "pp_jibimo_jibimo",
-            data: { cart_id: preparedCart.id },
+            data: { cart_id: payableCart.id },
           },
         )
         const paymentUrl =
@@ -246,8 +281,18 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     },
     onMutate: () => setPaymentError(null),
     onSuccess: async (paymentUrl) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
-      window.location.href = paymentUrl
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.orders.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.me }),
+      ])
+
+      if (paymentUrl) {
+        window.location.href = paymentUrl
+        return
+      }
+
+      window.location.href = "/account/orders"
     },
     onError: (error) => {
       setPaymentError(
@@ -257,6 +302,35 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       )
     },
   })
+
+  const handlePaymentMethodChange = async (method: CheckoutPaymentMethod) => {
+    if (method === selectedPaymentMethod) {
+      return
+    }
+
+    setPaymentError(null)
+    setSelectedPaymentMethod(method)
+
+    if (!activeCart.id) {
+      return
+    }
+
+    try {
+      if (method === "wallet") {
+        await applyWallet.mutateAsync({ cartId: activeCart.id })
+        return
+      }
+
+      await removeWallet.mutateAsync(activeCart.id)
+    } catch (error) {
+      setPaymentError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("checkout.unknownCheckoutError"),
+      )
+      setSelectedPaymentMethod(method === "wallet" ? "online" : "wallet")
+    }
+  }
 
   const handlePayment = () => {
     if (paymentMutation.isPending) return
@@ -309,12 +383,16 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             paymentError={paymentError}
             isPlacingOrder={paymentMutation.isPending}
             placingOrderText={t("checkout.preparingPayment")}
-            isUpdatingLine={updateLine.isPending}
+            isUpdatingLine={
+              updateLine.isPending ||
+              applyWallet.isPending ||
+              removeWallet.isPending
+            }
             isDeletingLine={deleteLine.isPending}
             paymentMethodSelector={
               <PaymentMethodSelector
                 selectedMethod={selectedPaymentMethod}
-                onMethodChange={setSelectedPaymentMethod}
+                onMethodChange={handlePaymentMethodChange}
                 isAuthenticated={isAuthenticated}
                 walletBalance={walletBalance}
                 isWalletBalanceLoading={isWalletBalanceLoading}

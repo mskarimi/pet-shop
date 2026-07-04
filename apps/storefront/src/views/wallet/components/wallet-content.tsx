@@ -43,7 +43,8 @@ export function WalletContent() {
     )
   }
 
-  const accounts = walletQuery.data?.store_credit_accounts ?? []
+  const wallet = walletQuery.data?.wallet
+  const accounts = wallet?.accounts ?? []
 
   if (!accounts.length) {
     return (
@@ -61,7 +62,7 @@ export function WalletContent() {
     )
   }
 
-  const primaryAccount = accounts[0]
+  const primaryAccount = wallet?.account ?? accounts[0]
 
   return (
     <section
@@ -77,8 +78,8 @@ export function WalletContent() {
           </p>
           <div className="mt-4 text-4xl font-black tracking-tight text-slate-950 small:text-5xl">
             {formatWalletAmount(
-              primaryAccount.balance,
-              primaryAccount.currency_code,
+              wallet?.balance ?? primaryAccount.balance,
+              wallet?.currency_code ?? primaryAccount.currency_code,
             )}
           </div>
         </div>
