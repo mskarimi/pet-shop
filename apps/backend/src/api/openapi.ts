@@ -168,11 +168,28 @@ const getMedusaApiPath = () => {
   return path.join(path.dirname(medusaPackagePath), "dist", "api")
 }
 
+const getLoyaltyPluginApiPath = () => {
+  const loyaltyPackagePath = nodeRequire.resolve("@medusajs/loyalty-plugin/package.json")
+
+  return path.join(
+    path.dirname(loyaltyPackagePath),
+    ".medusa",
+    "server",
+    "src",
+    "api",
+  )
+}
+
 const getRouteRoots = (): RouteRoot[] => {
   return [
     {
       root: getMedusaApiPath(),
       source: "Medusa core",
+      custom: false,
+    },
+    {
+      root: getLoyaltyPluginApiPath(),
+      source: "@medusajs/loyalty-plugin",
       custom: false,
     },
     {
@@ -294,6 +311,14 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "Customer"
   }
 
+  if (apiPath.startsWith("/store/store-credit-accounts")) {
+    return "Store Credit"
+  }
+
+  if (apiPath.startsWith("/admin/store-credit-accounts")) {
+    return "Store Credit"
+  }
+
   if (apiPath.startsWith("/store/carts")) {
     return "Cart"
   }
@@ -352,6 +377,13 @@ const getSecurity = (
     }
   }
 
+  if (
+    apiPath.startsWith("/store/store-credit-accounts") ||
+    apiPath === "/store/carts/{id}/store-credits"
+  ) {
+    return [{ customerBearerAuth: [] }, { customerSession: [] }]
+  }
+
   if (apiPath.startsWith("/admin")) {
     return [{ adminBearerAuth: [] }, { adminApiKey: [] }, { adminSession: [] }]
   }
@@ -397,7 +429,10 @@ const createDefaultResponses = (apiPath: string, method: HttpMethod) => {
   }
 }
 
-const getManualOperation = (apiPath: string, method: HttpMethod) => {
+const getManualOperation = (
+  apiPath: string,
+  method: HttpMethod,
+): Partial<OpenApiOperation> | undefined => {
   if (apiPath === "/store/auth/otp/request" && method === "post") {
     return {
       tags: ["OTP", "Auth"],
@@ -593,6 +628,41 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath.includes("store-credit-accounts") || apiPath === "/store/carts/{id}/store-credits") {
+    const isStore = apiPath.startsWith("/store")
+    const responseSchema = apiPath.endsWith("/transactions")
+      ? "#/components/schemas/LoyaltyStoreCreditTransactionsResponse"
+      : apiPath.endsWith("/store-credit-accounts") && method === "get"
+        ? "#/components/schemas/LoyaltyStoreCreditAccountsResponse"
+        : apiPath === "/store/carts/{id}/store-credits"
+          ? "#/components/schemas/LoyaltyCartResponse"
+          : "#/components/schemas/LoyaltyStoreCreditAccountResponse"
+    const requestSchema = apiPath === "/admin/store-credit-accounts" && method === "post"
+      ? "#/components/schemas/LoyaltyCreateStoreCreditAccountInput"
+      : apiPath === "/admin/store-credit-accounts/{id}/credit" && method === "post"
+        ? "#/components/schemas/LoyaltyCreditStoreCreditAccountInput"
+        : apiPath === "/store/store-credit-accounts/claim" && method === "post"
+          ? "#/components/schemas/LoyaltyClaimStoreCreditAccountInput"
+          : apiPath === "/store/carts/{id}/store-credits" && method === "post"
+            ? "#/components/schemas/LoyaltyAddStoreCreditsToCartInput"
+            : undefined
+
+    return {
+      tags: ["Store Credit", isStore && apiPath.startsWith("/store/carts") ? "Cart" : isStore ? "Store API" : "Admin API"],
+      summary: `${method.toUpperCase()} ${apiPath}`,
+      description: "@medusajs/loyalty-plugin route discovered from the installed package. This documents the real plugin path and intentionally does not add synthetic wallet endpoints.",
+      ...(requestSchema ? { requestBody: createJsonRequestBody({ $ref: requestSchema }) } : {}),
+      responses: {
+        "200": createSchemaResponse("Successful loyalty store-credit response.", responseSchema),
+        "400": createSchemaResponse("Validation error.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("The authenticated principal is not allowed to access this resource.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Resource not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (["/store/custom", "/admin/custom"].includes(apiPath) && method === "get") {
     return {
       summary: `${method.toUpperCase()} ${apiPath}`,
@@ -701,6 +771,7 @@ const getMiddlewareForRoute = (
 }
 
 const collectMedusaMiddlewareMetadata = () => {
+  const routeRoots = JSON.stringify(getRouteRoots().map(({ root }) => root))
   const script = String.raw`
 const fs = require("node:fs")
 const path = require("node:path")
@@ -709,6 +780,7 @@ const root = path.dirname(path.dirname(require.resolve("@medusajs/framework")))
 const zod = require("zod")
 const validateBodyModule = require(path.join(root, "dist/http/utils/validate-body.js"))
 const validateQueryModule = require(path.join(root, "dist/http/utils/validate-query.js"))
+const frameworkModule = require("@medusajs/framework")
 const frameworkHttpAuthModule = require(path.join(root, "dist/http/middlewares/authenticate-middleware.js"))
 const utilsAuthModule = require(path.join(path.dirname(require.resolve("@medusajs/medusa/package.json")), "dist/utils/middlewares/authenticate-middleware.js"))
 
@@ -736,14 +808,14 @@ const toJsonSchema = (schema) => {
   }
 }
 
-validateBodyModule.validateAndTransformBody = (schema) => {
+const captureValidateBody = (schema) => {
   const fn = () => undefined
   const converted = toJsonSchema(schema)
   fn.__openapi = { type: "body", ...converted }
   return fn
 }
 
-validateQueryModule.validateAndTransformQuery = (schema) => {
+const captureValidateQuery = (schema) => {
   const fn = () => undefined
   const converted = toJsonSchema(schema)
   fn.__openapi = { type: "query", ...converted }
@@ -756,12 +828,20 @@ const captureAuthenticate = (actor, methods, options) => {
   return fn
 }
 
+validateBodyModule.validateAndTransformBody = captureValidateBody
+validateQueryModule.validateAndTransformQuery = captureValidateQuery
+frameworkModule.validateAndTransformBody = captureValidateBody
+frameworkModule.validateAndTransformQuery = captureValidateQuery
+frameworkModule.authenticate = captureAuthenticate
 frameworkHttpAuthModule.authenticate = captureAuthenticate
 utilsAuthModule.authenticate = captureAuthenticate
 
-const medusaApiPath = path.join(path.dirname(require.resolve("@medusajs/medusa/package.json")), "dist", "api")
+const routeRoots = ROUTE_ROOTS_PLACEHOLDER
 const files = []
 const walk = (directory) => {
+  if (!fs.existsSync(directory)) {
+    return
+  }
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const fullPath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
@@ -771,7 +851,9 @@ const walk = (directory) => {
     }
   }
 }
-walk(medusaApiPath)
+for (const routeRoot of routeRoots) {
+  walk(routeRoot)
+}
 
 const metadata = []
 for (const file of files) {
@@ -958,6 +1040,79 @@ const createComponents = (): OpenApiDocument["components"] => ({
       },
       required: ["success", "order_id", "status", "refund"],
     },
+
+    LoyaltyStoreCreditAccount: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        id: { type: "string", example: "sc_acc_123" },
+        customer_id: { type: "string", nullable: true, example: "cus_123" },
+        currency_code: { type: "string", example: "usd" },
+        balance: { type: "number", description: "Returned by loyalty-plugin account-stat enrichment on list/retrieve and claim responses." },
+        code: { type: "string", nullable: true },
+      },
+    },
+    LoyaltyStoreCreditAccountResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: { store_credit_account: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+      required: ["store_credit_account"],
+    },
+    LoyaltyStoreCreditAccountsResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        store_credit_accounts: { type: "array", items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+        count: { type: "number" },
+        offset: { type: "number" },
+        limit: { type: "number" },
+      },
+      required: ["store_credit_accounts", "count", "offset", "limit"],
+    },
+    LoyaltyStoreCreditTransactionsResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        transactions: { type: "array", items: { type: "object", additionalProperties: true } },
+        count: { type: "number" },
+        offset: { type: "number" },
+        limit: { type: "number" },
+      },
+      required: ["transactions", "count", "offset", "limit"],
+    },
+    LoyaltyCartResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: { cart: { type: "object", additionalProperties: true } },
+      required: ["cart"],
+    },
+    LoyaltyCreateStoreCreditAccountInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        currency_code: { type: "string" },
+        customer_id: { type: "string" },
+        metadata: { type: "object", nullable: true, additionalProperties: true },
+      },
+      required: ["currency_code"],
+    },
+    LoyaltyCreditStoreCreditAccountInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: { amount: { type: "number" }, note: { type: "string" } },
+      required: ["amount"],
+    },
+    LoyaltyClaimStoreCreditAccountInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: { code: { type: "string" } },
+      required: ["code"],
+    },
+    LoyaltyAddStoreCreditsToCartInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: { amount: { type: "number" } },
+    },
     PaymentResultStatus: paymentResultStatusSchema,
     PaymentResultPayment: {
       type: "object",
@@ -1093,6 +1248,10 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       { name: "Auth", description: "Authentication routes and flows." },
       { name: "Customer", description: "Customer routes." },
       { name: "Cart", description: "Cart routes." },
+      {
+        name: "Store Credit",
+        description: "Store credit account and wallet routes from @medusajs/loyalty-plugin.",
+      },
       { name: "Payment", description: "Payment provider, gateway callback, and payment result routes." },
       {
         name: "Public gateway",
@@ -1110,6 +1269,7 @@ export const createOpenApiDocument = (): OpenApiDocument => {
     "x-generationNotes": [
       "Swagger UI is served at /swagger and the complete JSON document is served at /api-docs only when NODE_ENV is development/local/test or ENABLE_API_DOCS=true.",
       "Core Medusa route paths and HTTP methods are discovered from @medusajs/medusa/dist/api.",
+      "Loyalty plugin route paths and HTTP methods are discovered from @medusajs/loyalty-plugin's built .medusa server API files; no synthetic wallet routes are added.",
       "Core Medusa request body and query schemas are best-effort conversions from registered zod validators; schemas that cannot be safely converted are omitted with x-schemaNotes.",
       "Project-specific OTP schemas are manual OpenAPI components derived from the route zod validators and OTP service return type.",
       "Project-specific payment schemas document the mock Jibimo gateway, callback redirect, and safe payment-result API.",
