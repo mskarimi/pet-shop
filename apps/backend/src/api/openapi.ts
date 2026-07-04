@@ -101,6 +101,10 @@ const cancelOrderToWalletInputSchema = z.object({
   reason: z.string().max(255).optional().describe("Optional customer/admin-readable cancellation reason."),
 })
 
+const walletApplyInputSchema = z.object({
+  amount: z.number().positive().optional().describe("Optional positive store-credit amount to apply. Omit to apply the maximum usable balance."),
+})
+
 const otpCustomerSchema = z.object({
   id: z.string(),
   phone: z.string().nullable().optional(),
@@ -628,6 +632,52 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/customers/me/wallet" && method === "get") {
+    return {
+      tags: ["Store Credit", "Store API (custom)"],
+      summary: "Get the authenticated customer wallet",
+      description: "Returns normalized wallet/store-credit data for the authenticated customer. Balances are read from @medusajs/loyalty-plugin store-credit accounts and no frontend-provided account or customer identifiers are trusted.",
+      responses: {
+        "200": createSchemaResponse("Normalized wallet response.", "#/components/schemas/WalletResponse"),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/carts/{cart_id}/wallet/apply" && method === "post") {
+    return {
+      tags: ["Store Credit", "Cart", "Store API (custom)"],
+      summary: "Apply wallet/store credit to a cart",
+      description: "Customer-authenticated wrapper around @medusajs/loyalty-plugin addStoreCreditsToCartWorkflow. The backend loads the cart, verifies customer ownership, rejects completed carts, validates currency compatibility and amount limits, then applies store credit as cart credit lines. If the remaining total is greater than zero, the independent Jibimo payment flow can continue for the remaining amount; if it is zero, no Jibimo transaction is created by this route.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletApplyInput" }),
+      responses: {
+        "200": createSchemaResponse("Wallet applied and cart refreshed.", "#/components/schemas/WalletCartResponse"),
+        "400": createSchemaResponse("Invalid amount, completed cart, missing wallet account, insufficient balance, currency mismatch, or unsupported cart state.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/carts/{cart_id}/wallet/remove" && method === "delete") {
+    return {
+      tags: ["Store Credit", "Cart", "Store API (custom)"],
+      summary: "Remove wallet/store credit from a cart",
+      description: "Customer-authenticated route that removes store-credit cart credit lines created by the loyalty plugin and refreshes the cart. This does not debit or credit wallet balances and remains independent from Jibimo payment sessions.",
+      responses: {
+        "200": createSchemaResponse("Wallet credit lines removed and cart refreshed.", "#/components/schemas/WalletRemoveResponse"),
+        "400": createSchemaResponse("Completed cart or invalid cart state.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath.includes("store-credit-accounts") || apiPath === "/store/carts/{id}/store-credits") {
     const isStore = apiPath.startsWith("/store")
     const responseSchema = apiPath.endsWith("/transactions")
@@ -1086,6 +1136,46 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: { cart: { type: "object", additionalProperties: true } },
       required: ["cart"],
     },
+    WalletApplyInput: zodToJsonSchema(walletApplyInputSchema),
+    Wallet: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        account: { oneOf: [{ $ref: "#/components/schemas/LoyaltyStoreCreditAccount" }, { type: "null" }] },
+        accounts: { type: "array", items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+        balance: { type: "number", example: 120000 },
+        currency_code: { type: "string", nullable: true, example: "irr" },
+      },
+      required: ["account", "accounts", "balance", "currency_code"],
+    },
+    WalletResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: { wallet: { $ref: "#/components/schemas/Wallet" } },
+      required: ["wallet"],
+    },
+    WalletCartResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [true] },
+        cart: { type: "object", additionalProperties: true },
+        credit_lines: { type: "array", items: { type: "object", additionalProperties: true } },
+        wallet: { $ref: "#/components/schemas/Wallet" },
+      },
+      required: ["success", "cart", "credit_lines", "wallet"],
+    },
+    WalletRemoveResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [true] },
+        cart: { type: "object", additionalProperties: true },
+        removed_credit_line_ids: { type: "array", items: { type: "string" } },
+        wallet: { $ref: "#/components/schemas/Wallet" },
+      },
+      required: ["success", "cart", "removed_credit_line_ids", "wallet"],
+    },
     LoyaltyCreateStoreCreditAccountInput: {
       type: "object",
       additionalProperties: false,
@@ -1269,7 +1359,7 @@ export const createOpenApiDocument = (): OpenApiDocument => {
     "x-generationNotes": [
       "Swagger UI is served at /swagger and the complete JSON document is served at /api-docs only when NODE_ENV is development/local/test or ENABLE_API_DOCS=true.",
       "Core Medusa route paths and HTTP methods are discovered from @medusajs/medusa/dist/api.",
-      "Loyalty plugin route paths and HTTP methods are discovered from @medusajs/loyalty-plugin's built .medusa server API files; no synthetic wallet routes are added.",
+      "Loyalty plugin route paths and HTTP methods are discovered from @medusajs/loyalty-plugin's built .medusa server API files; project wallet wrapper routes are documented from src/api handlers.",
       "Core Medusa request body and query schemas are best-effort conversions from registered zod validators; schemas that cannot be safely converted are omitted with x-schemaNotes.",
       "Project-specific OTP schemas are manual OpenAPI components derived from the route zod validators and OTP service return type.",
       "Project-specific payment schemas document the mock Jibimo gateway, callback redirect, and safe payment-result API.",
