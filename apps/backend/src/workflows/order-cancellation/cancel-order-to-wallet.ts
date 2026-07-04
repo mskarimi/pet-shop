@@ -16,6 +16,16 @@ const STORE_CREDIT_MODULE = "store_credit"
 
 const toNumber = (value: unknown): number => MathBN.convert((value ?? 0) as never).toNumber()
 
+const toSafeNumber = (value: unknown): number => {
+  if (value === null || value === undefined) return 0
+  try {
+    const converted = MathBN.convert(value as never).toNumber()
+    return Number.isFinite(converted) ? converted : 0
+  } catch {
+    return 0
+  }
+}
+
 const sumAmounts = (items: any[] | undefined, field = "amount") =>
   (items ?? []).reduce((sum, item) => sum + toNumber(item?.[field]), 0)
 
@@ -30,9 +40,31 @@ const getPaidRefundableAmount = (order: any): number => {
   return captured - refunded
 }
 
+const fulfilledOrShippedStatuses = new Set([
+  "partially_fulfilled",
+  "fulfilled",
+  "partially_shipped",
+  "shipped",
+  "partially_delivered",
+  "delivered",
+])
+
+const hasFulfillmentQuantities = (item: any): boolean => {
+  const detail = item?.detail ?? {}
+  return [
+    item?.fulfilled_quantity,
+    item?.shipped_quantity,
+    item?.delivered_quantity,
+    detail?.fulfilled_quantity,
+    detail?.shipped_quantity,
+    detail?.delivered_quantity,
+  ].some((quantity) => toSafeNumber(quantity) > 0)
+}
+
 const hasFulfillmentOrShipment = (order: any): boolean => {
-  if (Array.isArray(order.fulfillments) && order.fulfillments.some((f: any) => !f.canceled_at)) return true
-  return (order.items ?? []).some((item: any) => toNumber(item.fulfilled_quantity) > 0 || toNumber(item.shipped_quantity) > 0)
+  if (fulfilledOrShippedStatuses.has(order?.fulfillment_status)) return true
+  if (Array.isArray(order?.fulfillments) && order.fulfillments.some((fulfillment: any) => !fulfillment?.canceled_at)) return true
+  return Array.isArray(order?.items) && order.items.some(hasFulfillmentQuantities)
 }
 
 const validateAndCreditStep = createStep(
@@ -55,10 +87,11 @@ const validateAndCreditStep = createStep(
     const { data } = await query.graph({
       entity: "order",
       fields: [
-        "id", "customer_id", "currency_code", "status", "canceled_at", "total", "payment_status",
+        "id", "customer_id", "currency_code", "status", "canceled_at", "total", "payment_status", "fulfillment_status",
         "payment_collections.payments.id", "payment_collections.payments.amount", "payment_collections.payments.captured_at",
         "payment_collections.payments.captures.amount", "payment_collections.payments.refunds.amount",
-        "fulfillments.id", "fulfillments.canceled_at", "items.fulfilled_quantity", "items.shipped_quantity",
+        "fulfillments.id", "fulfillments.canceled_at", "items.fulfilled_quantity", "items.shipped_quantity", "items.delivered_quantity",
+        "items.detail.fulfilled_quantity", "items.detail.shipped_quantity", "items.detail.delivered_quantity",
       ],
       filters: { id: input.order_id },
       options: { throwIfKeyNotFound: false },
