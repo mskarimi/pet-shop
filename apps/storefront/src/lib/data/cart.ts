@@ -469,7 +469,7 @@ export async function placeOrder(cartId?: string) {
     await revalidateCacheTag(CACHE_TAGS.orders)
 
     await clearActiveCart()
-    redirect(`/order/${cartRes?.order.id}/confirmed`)
+    redirect("/account/orders")
   }
 
   return cartRes.cart
