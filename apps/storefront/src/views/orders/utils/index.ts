@@ -180,34 +180,22 @@ export const getOrderStatusBadgeConfig = (
   }
 }
 
-type CancelableOrderFields = AccountOrder & {
-  can_cancel_to_wallet?: boolean
-  can_cancel?: boolean
-  cancelable?: boolean
-  refund_status?: string | null
-  refundable_amount?: number | null
-  refund_total?: number | null
-  refunded_total?: number | null
-  store_credit_refund_total?: number | null
-}
-
 const PAID_PAYMENT_STATUSES = new Set(["captured", "paid", "completed"])
+const SAFE_FULFILLMENT_STATUSES = new Set([
+  "not_fulfilled",
+  "unfulfilled",
+  "pending",
+])
 const UNSAFE_FULFILLMENT_STATUSES = new Set([
   "fulfilled",
   "partially_fulfilled",
   "shipped",
   "partially_shipped",
   "delivered",
-])
-const REFUNDED_STATUSES = new Set([
-  "refunded",
-  "partially_refunded",
-  "store_credit_refunded",
-  "wallet_refunded",
-  "completed",
+  "canceled",
 ])
 
-const hasCapturedPayment = (order: CancelableOrderFields) =>
+const hasCapturedPayment = (order: AccountOrder) =>
   order.payment_collections?.some((collection) =>
     collection.payments?.some(
       (payment) =>
@@ -216,70 +204,29 @@ const hasCapturedPayment = (order: CancelableOrderFields) =>
     ),
   ) ?? false
 
-const getRefundableAmount = (order: CancelableOrderFields) => {
-  if (typeof order.refundable_amount === "number") {
-    return order.refundable_amount
-  }
-
-  const paidTotal = typeof order.total === "number" ? order.total : 0
-  const refundedTotal =
-    typeof order.refunded_total === "number"
-      ? order.refunded_total
-      : typeof order.refund_total === "number"
-        ? order.refund_total
-        : 0
-
-  return Math.max(paidTotal - refundedTotal, 0)
-}
-
 export const isOrderCancelableToWallet = (order: AccountOrder) => {
-  const cancelableOrder = order as CancelableOrderFields
-
-  if (cancelableOrder.can_cancel_to_wallet === true) {
-    return getRefundableAmount(cancelableOrder) > 0
-  }
-
-  if (
-    cancelableOrder.can_cancel_to_wallet === false ||
-    cancelableOrder.can_cancel === false ||
-    cancelableOrder.cancelable === false
-  ) {
+  if (!order.id || order.status === "canceled") {
     return false
   }
 
-  if (cancelableOrder.status === "canceled") {
+  const fulfillmentStatus = order.fulfillment_status
+
+  if (!fulfillmentStatus || UNSAFE_FULFILLMENT_STATUSES.has(fulfillmentStatus)) {
     return false
   }
 
-  const fulfillmentStatus = cancelableOrder.fulfillment_status
-  if (fulfillmentStatus && UNSAFE_FULFILLMENT_STATUSES.has(fulfillmentStatus)) {
+  if (!SAFE_FULFILLMENT_STATUSES.has(fulfillmentStatus)) {
     return false
   }
 
-  const refundStatus = cancelableOrder.refund_status
-  if (refundStatus && REFUNDED_STATUSES.has(refundStatus)) {
-    return false
-  }
-
-  if (Number(cancelableOrder.store_credit_refund_total ?? 0) > 0) {
-    return false
-  }
-
-  const paymentStatus = cancelableOrder.payment_status
+  const paymentStatus = order.payment_status
   const isPaid =
     Boolean(paymentStatus && PAID_PAYMENT_STATUSES.has(paymentStatus)) ||
-    hasCapturedPayment(cancelableOrder)
+    hasCapturedPayment(order)
 
   if (!isPaid) {
     return false
   }
 
-  if (
-    cancelableOrder.can_cancel === true ||
-    cancelableOrder.cancelable === true
-  ) {
-    return getRefundableAmount(cancelableOrder) > 0
-  }
-
-  return getRefundableAmount(cancelableOrder) > 0
+  return typeof order.total === "number" && order.total > 0
 }

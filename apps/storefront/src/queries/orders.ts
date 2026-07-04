@@ -31,70 +31,42 @@ const getCancelOrderErrorMessage = (
 ) => {
   const fallback = t("orders.cancel.error")
 
-  if (!(error instanceof ApiError)) {
-    return error instanceof Error && error.message ? error.message : fallback
+  if (error instanceof ApiError) {
+    return error.message || fallback
   }
 
-  const code = error.code?.toLowerCase() ?? ""
-  const message = error.message.toLowerCase()
-
-  if (
-    error.status === 404 ||
-    code.includes("not_found") ||
-    message.includes("not found")
-  ) {
-    return t("orders.cancel.orderNotFound")
+  if (error instanceof Error) {
+    return error.message || fallback
   }
 
-  if (
-    error.status === 401 ||
-    error.status === 403 ||
-    code.includes("not_allowed") ||
-    code.includes("unauthorized")
-  ) {
-    return t("orders.cancel.orderNotAllowed")
+  if (error && typeof error === "object") {
+    const payload = error as { message?: unknown; error?: unknown }
+
+    if (typeof payload.message === "string" && payload.message) {
+      return payload.message
+    }
+
+    if (typeof payload.error === "string" && payload.error) {
+      return payload.error
+    }
   }
 
-  if (
-    message.includes("already canceled") ||
-    code.includes("already_canceled")
-  ) {
-    return t("orders.cancel.orderAlreadyCanceled")
+  return fallback
+}
+
+const getCancelOrderSuccessMessage = (
+  data: unknown,
+  t: ReturnType<typeof useTranslate>["t"],
+) => {
+  if (data && typeof data === "object") {
+    const payload = data as { message?: unknown }
+
+    if (typeof payload.message === "string" && payload.message) {
+      return payload.message
+    }
   }
 
-  if (
-    message.includes("already refunded") ||
-    code.includes("already_refunded")
-  ) {
-    return t("orders.cancel.orderAlreadyRefundedToWallet")
-  }
-
-  if (
-    message.includes("fulfilled") ||
-    message.includes("shipped") ||
-    code.includes("fulfilled") ||
-    code.includes("shipped")
-  ) {
-    return t("orders.cancel.orderAlreadyShipped")
-  }
-
-  if (
-    message.includes("unpaid") ||
-    message.includes("payment") ||
-    code.includes("unpaid")
-  ) {
-    return t("orders.cancel.orderPaymentIncomplete")
-  }
-
-  if (
-    message.includes("zero") ||
-    message.includes("refundable") ||
-    code.includes("no_refundable")
-  ) {
-    return t("orders.cancel.orderNoRefundableAmount")
-  }
-
-  return error.message || fallback
+  return t("orders.cancel.success")
 }
 
 export const useCancelOrderToWallet = () => {
@@ -103,15 +75,14 @@ export const useCancelOrderToWallet = () => {
 
   return useMutation({
     mutationFn: (orderId: string) => orderService.cancelToWallet(orderId),
-    onSuccess: async (_data, orderId) => {
-      toast.success(t("orders.cancel.success"))
+    onSuccess: async (data, orderId) => {
+      toast.success(getCancelOrderSuccessMessage(data, t))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.orders.all }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.orders.detail(orderId),
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.me }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),
       ])
     },
     onError: (error) => {
