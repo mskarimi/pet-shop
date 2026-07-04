@@ -38,14 +38,20 @@ const findOrderIdForCart = async (query: any, cartId: string): Promise<string | 
   return typeof data?.[0]?.order_id === "string" ? data[0].order_id : null
 }
 
+const CHECKOUT_CART_FIELDS = [
+  "id", "customer_id", "currency_code", "email", "completed_at", "metadata",
+  "total", "subtotal", "item_total", "item_subtotal", "shipping_total", "discount_total", "tax_total", "credit_line_total", "original_total",
+  "items.id", "items.quantity", "items.unit_price", "items.total", "items.subtotal", "items.original_total", "items.original_subtotal",
+  "shipping_address.id", "billing_address.id",
+  "shipping_methods.id", "shipping_methods.amount", "shipping_methods.total", "shipping_methods.subtotal", "shipping_methods.original_total",
+  "credit_lines.id", "credit_lines.amount", "credit_lines.reference", "credit_lines.reference_id",
+  "payment_collection.id", "payment_collection.amount",
+]
+
 const loadCheckoutCart = async (query: any, cartId: string) => {
   const { data } = await query.graph({
     entity: "cart",
-    fields: [
-      "id", "customer_id", "currency_code", "total", "completed_at", "email", "metadata",
-      "items.id", "shipping_address.id", "billing_address.id", "shipping_methods.id",
-      "credit_lines.*", "payment_collection.id", "payment_collection.amount",
-    ],
+    fields: CHECKOUT_CART_FIELDS,
     filters: { id: cartId },
   })
   return data?.[0] as Record<string, any> | undefined
@@ -146,11 +152,14 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
   const account = findCurrencyWalletAccount(accounts, cartWithEmail.currency_code)
   if (!account) throw new MedusaError(MedusaError.Types.INVALID_DATA, "برای واحد پولی این سبد خرید حساب کیف پول پیدا نشد.")
 
+  const existingLineIds = storeCreditLineIds(cartWithEmail)
   const payable = payableCartTotal(cartWithEmail)
+  if (payable <= 0 && existingLineIds.length === 0) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ سبد خرید به درستی محاسبه نشد.")
+  }
   if (payable <= 0) throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سبد خرید معتبر نیست.")
   if (toNumber(account.balance) < payable) throw new MedusaError(MedusaError.Types.INVALID_DATA, "موجودی کیف پول برای پرداخت کامل این سفارش کافی نیست.")
 
-  const existingLineIds = storeCreditLineIds(cartWithEmail)
   if (existingLineIds.length) {
     await deleteCartCreditLinesWorkflow(container).run({ input: { id: existingLineIds } })
     await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartWithEmail.id } })

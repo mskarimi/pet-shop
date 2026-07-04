@@ -20,8 +20,18 @@ export const getAuthenticatedCustomerId = (req: { auth_context?: { actor_id?: st
 }
 
 export const toNumber = (value: unknown): number => {
-  if (typeof value === "number") return value
-  if (typeof value === "string" && value.trim() !== "") return Number(value)
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0
+  if (typeof value === "bigint") return Number(value)
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+  if (value && typeof value === "object") {
+    const object = value as Record<string, any>
+    if (typeof object.toNumber === "function") return toNumber(object.toNumber())
+    if (typeof object.toString === "function" && object.toString !== Object.prototype.toString) return toNumber(object.toString())
+    return toNumber(object.value ?? object.amount ?? object.numeric ?? object.raw)
+  }
   return 0
 }
 
@@ -32,7 +42,9 @@ export const loadCart = async (scope: any, cartId: string): Promise<Record<strin
   const { data } = await query.graph({
     entity: "cart",
     fields: [
-      "id", "customer_id", "currency_code", "total", "completed_at", "credit_lines.*",
+      "id", "customer_id", "currency_code", "total", "subtotal", "item_total", "item_subtotal",
+      "shipping_total", "discount_total", "tax_total", "credit_line_total", "original_total", "completed_at",
+      "credit_lines.id", "credit_lines.amount", "credit_lines.reference", "credit_lines.reference_id",
       "payment_collection.id", "payment_collection.amount", "payment_collection.payment_sessions.id",
     ],
     filters: { id: cartId },
