@@ -11,6 +11,8 @@ export const metadata: Metadata = {
 type PaymentResultPageProps = {
   searchParams: Promise<{
     result_id?: string | string[]
+    order_id?: string | string[]
+    wallet_success?: string | string[]
   }>
 }
 
@@ -22,5 +24,17 @@ export default async function PaymentResultPage({
     ? params.result_id[0]
     : params.result_id
 
-  return <PaymentResultView resultId={resultId} />
+  const orderId = Array.isArray(params.order_id)
+    ? params.order_id[0]
+    : params.order_id
+  const walletSuccess = Array.isArray(params.wallet_success)
+    ? params.wallet_success[0]
+    : params.wallet_success
+
+  return (
+    <PaymentResultView
+      resultId={resultId}
+      walletOrderId={walletSuccess ? orderId : undefined}
+    />
+  )
 }

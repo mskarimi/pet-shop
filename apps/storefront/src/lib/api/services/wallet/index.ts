@@ -1,5 +1,4 @@
-import { apiDelete, apiGet, apiPost, ApiRequestOptions } from "@lib/api"
-import type { HttpTypes } from "@medusajs/types"
+import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 
 export type StoreCreditAccount = {
   id: string
@@ -56,40 +55,30 @@ export type WalletResponse = {
   wallet: CustomerWallet
 }
 
-export type ApplyWalletInput = {
-  amount?: number
+export type CompleteCartWithStoreCreditInput = {
+  reason?: string
 }
 
-export type WalletCartResponse = {
+export type CompleteCartWithStoreCreditResponse = {
   success: true
-  cart: HttpTypes.StoreCart
-  credit_lines: Record<string, unknown>[]
+  cart_id: string
+  order_id: string | null
+  order: ({ id?: string | null } & Record<string, unknown>) | null
+  already_completed: boolean
   wallet: CustomerWallet
-}
-
-export type WalletRemoveResponse = {
-  success: true
-  cart: HttpTypes.StoreCart
-  removed_credit_line_ids: string[]
-  wallet: CustomerWallet
+  message?: string
 }
 
 export const customerWalletService = {
   retrieve: (config?: ApiRequestOptions) =>
     apiGet<WalletResponse>("/store/customers/me/wallet", config),
-  applyToCart: (
+  completeCartWithStoreCredit: (
     cartId: string,
-    body: ApplyWalletInput = {},
+    body: CompleteCartWithStoreCreditInput = { reason: "wallet_payment" },
     config?: ApiRequestOptions,
   ) =>
-    apiPost<WalletCartResponse, ApplyWalletInput>(
-      `/store/carts/${cartId}/wallet/apply`,
-      body,
-      config,
-    ),
-  removeFromCart: (cartId: string, config?: ApiRequestOptions) =>
-    apiDelete<WalletRemoveResponse>(
-      `/store/carts/${cartId}/wallet/remove`,
-      config,
-    ),
+    apiPost<
+      CompleteCartWithStoreCreditResponse,
+      CompleteCartWithStoreCreditInput
+    >(`/store/carts/${cartId}/complete-with-store-credit`, body, config),
 }

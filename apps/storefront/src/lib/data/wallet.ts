@@ -1,7 +1,6 @@
 "use server"
 
 import { customerWalletService, walletService } from "@lib/api/services/wallet"
-import type { ApplyWalletInput } from "@lib/api/services/wallet"
 import type { StoreCreditAccountListParams } from "@lib/api/services/wallet"
 import medusaError from "@lib/util/medusa-error"
 
@@ -41,29 +40,15 @@ export const retrieveCustomerWallet = async () => {
     .catch((err) => medusaError(err))
 }
 
-export const applyWalletToCart = async (
-  cartId: string,
-  body: ApplyWalletInput = {},
-) => {
+export const completeCartWithStoreCredit = async (cartId: string) => {
   const headers = await getStoreRequestHeaders()
 
   return customerWalletService
-    .applyToCart(cartId, body, { headers })
-    .then(async (response) => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      await revalidateCacheTag(CACHE_TAGS.wallet)
-
-      return response
-    })
-    .catch((err) => medusaError(err))
-}
-
-export const removeWalletFromCart = async (cartId: string) => {
-  const headers = await getStoreRequestHeaders()
-
-  return customerWalletService
-    .removeFromCart(cartId, { headers })
+    .completeCartWithStoreCredit(
+      cartId,
+      { reason: "wallet_payment" },
+      { headers },
+    )
     .then(async (response) => {
       await revalidateCacheTag(CACHE_TAGS.carts)
       await revalidateCacheTag(CACHE_TAGS.customers)

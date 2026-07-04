@@ -14,6 +14,7 @@ import type { PaymentResultStatus } from "./types"
 
 type PaymentResultViewProps = {
   resultId?: string
+  walletOrderId?: string
 }
 
 const statuses: PaymentResultStatus[] = [
@@ -30,7 +31,10 @@ const normalizeStatus = (status?: string): PaymentResultStatus =>
     ? (status as PaymentResultStatus)
     : "unknown"
 
-export function PaymentResultView({ resultId }: PaymentResultViewProps) {
+export function PaymentResultView({
+  resultId,
+  walletOrderId,
+}: PaymentResultViewProps) {
   const { t } = useTranslate()
   const queryClient = useQueryClient()
   const query = usePaymentResultQuery(resultId)
@@ -62,6 +66,21 @@ export function PaymentResultView({ resultId }: PaymentResultViewProps) {
   )
 
   useEffect(() => {
+    if (!walletOrderId || clearedResultIdRef.current === walletOrderId) {
+      return
+    }
+
+    clearedResultIdRef.current = walletOrderId
+
+    void clearActiveCart()
+      .then(() => clearActiveCartQueryState(queryClient))
+      .catch(async () => {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
+        clearedResultIdRef.current = null
+      })
+  }, [queryClient, walletOrderId])
+
+  useEffect(() => {
     const payment = query.data?.payment
     const orderId = payment?.order_id?.trim()
     const shouldClearCart =
@@ -80,6 +99,38 @@ export function PaymentResultView({ resultId }: PaymentResultViewProps) {
         clearedResultIdRef.current = null
       })
   }, [query.data?.payment, query.data?.status, queryClient, resultId])
+
+  if (walletOrderId) {
+    return (
+      <main
+        className="min-h-[70vh] bg-slate-50 px-4 py-10 small:py-16"
+        dir="rtl"
+      >
+        <div className="mx-auto max-w-2xl">
+          <PaymentResultCard
+            status="success"
+            title={t("paymentResult.successTitle")}
+            description={t("paymentResult.successDescription")}
+            detailsTitle={t("paymentResult.paymentDetails")}
+            labels={labels}
+            result={{
+              success: true,
+              status: "success",
+              message: t("paymentResult.successDescription"),
+              payment: {
+                provider: "wallet",
+                amount: null,
+                currency_code: null,
+                reference_id: null,
+                tracking_id: null,
+                order_id: walletOrderId,
+              },
+            }}
+          />
+        </div>
+      </main>
+    )
+  }
 
   if (!resultId) {
     return (
