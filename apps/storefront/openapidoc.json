@@ -33806,15 +33806,15 @@
         }
       }
     },
-    "/store/carts/{cart_id}/wallet/apply": {
+    "/store/carts/{cart_id}/complete-with-store-credit": {
       "post": {
         "tags": [
           "Store Credit",
           "Cart",
           "Store API (custom)"
         ],
-        "summary": "Apply wallet/store credit to a cart",
-        "description": "Customer-authenticated wrapper around @medusajs/loyalty-plugin addStoreCreditsToCartWorkflow. The backend loads the cart, verifies customer ownership, rejects completed carts, validates currency compatibility and amount limits, then applies store credit as cart credit lines. If the remaining total is greater than zero, the independent Jibimo payment flow can continue for the remaining amount; if it is zero, no Jibimo transaction is created by this route.",
+        "summary": "Complete a cart fully with wallet/store credit",
+        "description": "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
         "parameters": [
           {
             "name": "cart_id",
@@ -33830,107 +33830,34 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WalletApplyInput"
+                "$ref": "#/components/schemas/CompleteCartWithStoreCreditInput"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Wallet applied and cart refreshed.",
+            "description": "Cart was already completed by a previous wallet checkout request.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WalletCartResponse"
+                  "$ref": "#/components/schemas/CompleteCartWithStoreCreditResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Wallet credit covered the full cart total and a Medusa order was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteCartWithStoreCreditResponse"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid amount, completed cart, missing wallet account, insufficient balance, currency mismatch, or unsupported cart state.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Cart ownership mismatch.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Cart not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/store/carts/{cart_id}/wallet/remove": {
-      "delete": {
-        "tags": [
-          "Store Credit",
-          "Cart",
-          "Store API (custom)"
-        ],
-        "summary": "Remove wallet/store credit from a cart",
-        "description": "Customer-authenticated route that removes store-credit cart credit lines created by the loyalty plugin and refreshes the cart. This does not debit or credit wallet balances and remains independent from Jibimo payment sessions.",
-        "parameters": [
-          {
-            "name": "cart_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Wallet credit lines removed and cart refreshed.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WalletRemoveResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Completed cart or invalid cart state.",
+            "description": "Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -38934,13 +38861,13 @@
           "cart"
         ]
       },
-      "WalletApplyInput": {
+      "CompleteCartWithStoreCreditInput": {
         "type": "object",
         "properties": {
-          "amount": {
-            "description": "Optional positive store-credit amount to apply. Omit to apply the maximum usable balance.",
-            "type": "number",
-            "exclusiveMinimum": 0
+          "reason": {
+            "description": "Optional audit/debug reason. Defaults to wallet_payment.",
+            "type": "string",
+            "maxLength": 255
           }
         }
       },
@@ -38993,7 +38920,7 @@
           "wallet"
         ]
       },
-      "WalletCartResponse": {
+      "CompleteCartWithStoreCreditResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
@@ -39003,47 +38930,29 @@
               true
             ]
           },
-          "cart": {
-            "type": "object",
-            "additionalProperties": true
+          "cart_id": {
+            "type": "string",
+            "example": "cart_123"
           },
-          "credit_lines": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
+          "order_id": {
+            "type": "string",
+            "nullable": true,
+            "example": "order_123"
           },
-          "wallet": {
-            "$ref": "#/components/schemas/Wallet"
-          }
-        },
-        "required": [
-          "success",
-          "cart",
-          "credit_lines",
-          "wallet"
-        ]
-      },
-      "WalletRemoveResponse": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "enum": [
-              true
+          "order": {
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": true
+              },
+              {
+                "type": "null"
+              }
             ]
           },
-          "cart": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "removed_credit_line_ids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "already_completed": {
+            "type": "boolean"
           },
           "wallet": {
             "$ref": "#/components/schemas/Wallet"
@@ -39051,8 +38960,10 @@
         },
         "required": [
           "success",
-          "cart",
-          "removed_credit_line_ids",
+          "cart_id",
+          "order_id",
+          "order",
+          "already_completed",
           "wallet"
         ]
       },
