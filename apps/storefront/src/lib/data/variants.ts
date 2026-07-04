@@ -1,20 +1,14 @@
 "use server"
 
 import { HttpTypes } from "@medusajs/types"
-import { variantService } from "@services/variants"
+import { variantService } from "@lib/api/services/variants"
 
-import { getAuthHeaders } from "./cookies"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const retrieveVariant = async (
   variant_id: string,
 ): Promise<HttpTypes.StoreProductVariant | null> => {
-  const authHeaders = await getAuthHeaders()
-
-  if (!authHeaders) return null
-
-  const headers = {
-    ...authHeaders,
-  }
+  const headers = await getStoreRequestHeaders()
 
   return await variantService
     .retrieve(

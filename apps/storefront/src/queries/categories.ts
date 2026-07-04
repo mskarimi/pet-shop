@@ -1,7 +1,7 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { categoryService, CategoryListParams } from "@services/categories"
+import { categoryService, CategoryListParams } from "@lib/api/services/categories"
 
 import { queryKeys } from "./keys"
 

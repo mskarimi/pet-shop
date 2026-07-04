@@ -3,11 +3,11 @@
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
-import { customerService } from "@services/customers"
+import { customerService } from "@lib/api/services/customers"
 import { redirect } from "next/navigation"
 import {
   CACHE_TAGS,
-  getAuthHeaders,
+  getStoreRequestHeaders,
   revalidateCacheTag,
   getCartId,
   removeAuthToken,
@@ -17,13 +17,7 @@ import {
 
 export const retrieveCustomer =
   async (): Promise<HttpTypes.StoreCustomer | null> => {
-    const authHeaders = await getAuthHeaders()
-
-    if (!authHeaders) return null
-
-    const headers = {
-      ...authHeaders,
-    }
+    const headers = await getStoreRequestHeaders()
 
     return await customerService
       .retrieveMe(
@@ -37,9 +31,7 @@ export const retrieveCustomer =
   }
 
 export const updateCustomer = async (body: HttpTypes.StoreUpdateCustomer) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   const updateRes = await sdk.store.customer
     .update(body, {}, headers)
@@ -67,9 +59,7 @@ export async function signup(_currentState: unknown, formData: FormData) {
 
     await setAuthToken(token as string)
 
-    const headers = {
-      ...(await getAuthHeaders()),
-    }
+    const headers = await getStoreRequestHeaders()
 
     const { customer: createdCustomer } = await sdk.store.customer.create(
       customerForm,
@@ -134,7 +124,7 @@ export async function transferCart() {
     return
   }
 
-  const headers = await getAuthHeaders()
+  const headers = await getStoreRequestHeaders()
 
   await sdk.store.cart.transferCart(cartId, {}, headers)
   await revalidateCacheTag(CACHE_TAGS.carts)
@@ -162,9 +152,7 @@ export const addCustomerAddress = async (
     is_default_shipping: isDefaultShipping,
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.customer
     .createAddress(address, {}, headers)
@@ -180,9 +168,7 @@ export const addCustomerAddress = async (
 export const deleteCustomerAddress = async (
   addressId: string,
 ): Promise<{ success: boolean; error: string | null }> => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.customer
     .deleteAddress(addressId, headers)
@@ -224,9 +210,7 @@ export const updateCustomerAddress = async (
     address.phone = phone
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.customer
     .updateAddress(addressId, address, {}, headers)

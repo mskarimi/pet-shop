@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { orderService, OrderListParams } from "@services/orders"
+import { orderService, OrderListParams } from "@lib/api/services/orders"
 import { ApiError } from "@lib/api"
 import { useTranslate } from "@lib/i18n/client"
 import { toast } from "sonner"

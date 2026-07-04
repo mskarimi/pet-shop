@@ -1,12 +1,10 @@
 "use server"
 
-import { paymentService } from "@services/payment"
-import { getAuthHeaders } from "./cookies"
+import { paymentService } from "@lib/api/services/payment"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const listCartPaymentMethods = async (regionId: string) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return paymentService
     .listPaymentProviders(regionId, { headers })

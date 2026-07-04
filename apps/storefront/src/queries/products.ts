@@ -4,8 +4,8 @@ import { HttpTypes } from "@medusajs/types"
 import { useQuery } from "@tanstack/react-query"
 import { isEqual } from "lodash"
 
-import { productService, ProductListParams } from "@services/products"
-import { variantService } from "@services/variants"
+import { productService, ProductListParams } from "@lib/api/services/products"
+import { variantService } from "@lib/api/services/variants"
 
 import { queryKeys } from "./keys"
 

@@ -10,7 +10,7 @@ import {
 import { Select } from "@components/ui/select"
 import { cn } from "@lib/utils"
 import type { PathType } from "@components/ui/type"
-import type { LocationCity, LocationProvince } from "@services/locations"
+import type { LocationCity, LocationProvince } from "@lib/api/services/locations"
 
 import type { AddressFormValues } from "./schema"
 

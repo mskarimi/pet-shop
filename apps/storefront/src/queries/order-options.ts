@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query"
 
 import { listOrders } from "@lib/data/orders"
-import type { OrderListParams } from "@services/orders"
+import type { OrderListParams } from "@lib/api/services/orders"
 
 import { queryKeys } from "./keys"
 

@@ -2,8 +2,8 @@
 
 import { addToCart, deleteLineItem, updateLineItem } from "@lib/data/cart"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { cartService } from "@services/carts"
-import { fulfillmentService } from "@services/fulfillment"
+import { cartService } from "@lib/api/services/carts"
+import { fulfillmentService } from "@lib/api/services/fulfillment"
 
 import { currentCartQueryOptions } from "./cart-options"
 import { queryKeys } from "./keys"

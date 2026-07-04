@@ -1,6 +1,6 @@
-import { cartService } from "@services/carts"
-import { fulfillmentService } from "@services/fulfillment"
-import { paymentService } from "@services/payment"
+import { cartService } from "@lib/api/services/carts"
+import { fulfillmentService } from "@lib/api/services/fulfillment"
+import { paymentService } from "@lib/api/services/payment"
 import type { HttpTypes } from "@medusajs/types"
 
 export type ApplyCheckoutAddressResult = {

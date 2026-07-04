@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 
 import type { HttpTypes } from "@medusajs/types"
 import { useCitiesQuery, useProvincesQuery } from "@queries/locations"
-import type { LocationCity, LocationProvince } from "@services/locations"
+import type { LocationCity, LocationProvince } from "@lib/api/services/locations"
 
 import type { AddressFormMode } from "../../types"
 import type { AddressWithLocationMetadata } from "./types"

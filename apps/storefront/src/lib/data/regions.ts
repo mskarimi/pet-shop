@@ -7,7 +7,7 @@ import {
 } from "@lib/api/config"
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { HttpTypes } from "@medusajs/types"
-import { regionService } from "@services/regions"
+import { regionService } from "@lib/api/services/regions"
 
 let iranRegionCache: HttpTypes.StoreRegion | null = null
 

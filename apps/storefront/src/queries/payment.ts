@@ -1,7 +1,7 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { paymentService } from "@services/payment"
+import { paymentService } from "@lib/api/services/payment"
 
 import { queryKeys } from "./keys"
 

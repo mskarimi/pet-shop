@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import { categoryService } from "@services/categories"
+import { categoryService } from "@lib/api/services/categories"
 
 export const listCategories = async (query?: Record<string, unknown>) => {
   const limit = query?.limit || 100

@@ -1,5 +1,5 @@
 import { listOrders } from "@lib/data/orders"
-import type { OrderListParams } from "@services/orders"
+import type { OrderListParams } from "@lib/api/services/orders"
 
 import { ORDERS_PAGE_SIZE } from "../constants"
 

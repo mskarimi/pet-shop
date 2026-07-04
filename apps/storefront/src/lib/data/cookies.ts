@@ -19,6 +19,12 @@ export const getAuthHeaders = async (): Promise<
   }
 }
 
+export const getStoreRequestHeaders = async (): Promise<
+  Record<string, string>
+> => ({
+  ...(await getAuthHeaders()),
+})
+
 export const CACHE_TAGS = {
   carts: "carts",
   customers: "customers",

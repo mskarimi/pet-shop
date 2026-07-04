@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query"
 
 import { queryKeys } from "@queries/keys"
-import { paymentService } from "@services/payment"
+import { paymentService } from "@lib/api/services/payment"
 
 export const usePaymentResultQuery = (resultId?: string) =>
   useQuery({

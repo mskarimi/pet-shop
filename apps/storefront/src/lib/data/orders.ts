@@ -1,13 +1,11 @@
 "use server"
 
 import medusaError from "@lib/util/medusa-error"
-import { orderService } from "@services/orders"
-import { getAuthHeaders } from "./cookies"
+import { orderService } from "@lib/api/services/orders"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const retrieveOrder = async (id: string) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return orderService
     .retrieve(
@@ -27,9 +25,7 @@ export const listOrders = async (
   offset: number = 0,
   filters?: Record<string, unknown>,
 ) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return orderService
     .list(

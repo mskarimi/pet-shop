@@ -1,13 +1,11 @@
 "use server"
 
 import { HttpTypes } from "@medusajs/types"
-import { fulfillmentService } from "@services/fulfillment"
-import { getAuthHeaders } from "./cookies"
+import { fulfillmentService } from "@lib/api/services/fulfillment"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const listCartShippingMethods = async (cartId: string) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return fulfillmentService
     .listShippingOptions(
@@ -27,9 +25,7 @@ export const calculatePriceForShippingOption = async (
   cartId: string,
   data?: Record<string, unknown>,
 ) => {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   const body: { cart_id: string; data?: Record<string, unknown> } = {
     cart_id: cartId,

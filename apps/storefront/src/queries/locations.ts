@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 
-import { locationService } from "@services/locations"
+import { locationService } from "@lib/api/services/locations"
 
 import { queryKeys } from "./keys"
 

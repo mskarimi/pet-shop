@@ -3,12 +3,12 @@
 import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
-import { cartService } from "@services/carts"
-import { fulfillmentService } from "@services/fulfillment"
+import { cartService } from "@lib/api/services/carts"
+import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { redirect } from "next/navigation"
 import {
   CACHE_TAGS,
-  getAuthHeaders,
+  getStoreRequestHeaders,
   revalidateCacheTag,
   getCartId,
   removeCartId,
@@ -109,9 +109,7 @@ export async function retrieveCart(cartId?: string, fields?: string) {
     return null
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return await cartService
     .retrieve(
@@ -147,9 +145,7 @@ export async function getOrSetCart() {
 
   let cart = await retrieveCart(undefined, "id,region_id,completed_at")
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   if (!cart) {
     const cartResp = await sdk.store.cart.create(
@@ -178,9 +174,7 @@ export async function updateCart(data: HttpTypes.StoreUpdateCart) {
     throw new Error("No existing cart found, please create one before updating")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.cart
     .update(cartId, data, {}, headers)
@@ -211,9 +205,7 @@ export async function addToCart({
     throw new Error("Error retrieving or creating cart")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   const createLineItem = async (cartId: string) => {
     await sdk.store.cart.createLineItem(
@@ -265,9 +257,7 @@ export async function updateLineItem({
     throw new Error("Missing cart ID when updating line item")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   await sdk.store.cart
     .updateLineItem(cartId, lineId, { quantity }, {}, headers)
@@ -289,9 +279,7 @@ export async function deleteLineItem(lineId: string) {
     throw new Error("Missing cart ID when deleting line item")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   await sdk.store.cart
     .deleteLineItem(cartId, lineId, {}, headers)
@@ -309,9 +297,7 @@ export async function setShippingMethod({
   cartId: string
   shippingMethodId: string
 }) {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.cart
     .addShippingMethod(cartId, { option_id: shippingMethodId }, {}, headers)
@@ -325,9 +311,7 @@ export async function initiatePaymentSession(
   cart: HttpTypes.StoreCart,
   data: HttpTypes.StoreInitializePaymentSession,
 ) {
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.payment
     .initiatePaymentSession(cart, data, {}, headers)
@@ -345,9 +329,7 @@ export async function applyPromotions(codes: string[]) {
     throw new Error("No existing cart found")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   return sdk.store.cart
     .update(cartId, { promo_codes: codes }, {}, headers)
@@ -391,7 +373,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
     if (!formData) {
       throw new Error("No form data found when setting addresses")
     }
-    const cartId = getCartId()
+    const cartId = await getCartId()
     if (!cartId) {
       throw new Error("No existing cart found when setting addresses")
     }
@@ -453,9 +435,7 @@ export async function placeOrder(cartId?: string) {
     throw new Error("No existing cart found when placing an order")
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
 
   const cartRes = await sdk.store.cart
     .complete(id, {}, headers)
@@ -477,9 +457,7 @@ export async function placeOrder(cartId?: string) {
 
 export async function listCartOptions() {
   const cartId = await getCartId()
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
+  const headers = await getStoreRequestHeaders()
   return await fulfillmentService.listShippingOptions(
     { cart_id: cartId },
     { headers },

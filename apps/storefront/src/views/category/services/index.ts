@@ -1,4 +1,4 @@
-import { getAuthHeaders } from "@lib/data/cookies"
+import { getStoreRequestHeaders } from "@lib/data/cookies"
 import { getRegion } from "@lib/data/regions"
 import { createQueryClient } from "@lib/react-query"
 import {
@@ -31,7 +31,7 @@ export async function getPrefetchedCategoryProducts({
         sortBy,
       },
       {
-        headers: await getAuthHeaders(),
+        headers: await getStoreRequestHeaders(),
       },
     ),
   )

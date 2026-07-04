@@ -6,7 +6,7 @@ import type {
   LocationCity,
   LocationProvince,
   LocationProvincesResponse,
-} from "@services/locations"
+} from "@lib/api/services/locations"
 
 import type { AddressFormMode } from "../../types"
 import { AddressSelectField } from "./address-select-field"

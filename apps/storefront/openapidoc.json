@@ -120209,6 +120209,108 @@
         }
       }
     },
+    "/store/orders/{id}/cancel-to-wallet": {
+      "post": {
+        "tags": [
+          "Order",
+          "Store API (custom)"
+        ],
+        "summary": "Cancel a paid order and refund to wallet",
+        "description": "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the refundable captured amount to the customer's loyalty store-credit wallet. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelOrderToWalletInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Order canceled and wallet/store-credit refund credited once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelOrderToWalletResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Order is already canceled, already refunded to wallet, fulfilled/shipped, unpaid, or has no refundable amount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The order does not belong to the authenticated customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A cancellation-to-wallet request is already in progress or needs manual review to prevent duplicate wallet credit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/store/orders/{id}/transfer/accept": {
       "post": {
         "tags": [
@@ -133759,6 +133861,89 @@
         "required": [
           "token",
           "customer"
+        ]
+      },
+      "CancelOrderToWalletInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "description": "Optional customer/admin-readable cancellation reason.",
+            "type": "string",
+            "maxLength": 255
+          }
+        }
+      },
+      "CancelOrderToWalletRefund": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "settlement_type": {
+            "type": "string",
+            "enum": [
+              "store_credit"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "example": 1200000
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "irr"
+          }
+        },
+        "required": [
+          "settlement_type",
+          "amount",
+          "currency_code"
+        ]
+      },
+      "CancelOrderToWalletStoreCredit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "example": "sc_acc_123"
+          },
+          "transaction_id": {
+            "type": "string",
+            "example": "sc_trx_123"
+          }
+        }
+      },
+      "CancelOrderToWalletResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "order_id": {
+            "type": "string",
+            "example": "order_123"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed"
+            ]
+          },
+          "refund": {
+            "$ref": "#/components/schemas/CancelOrderToWalletRefund"
+          },
+          "store_credit": {
+            "$ref": "#/components/schemas/CancelOrderToWalletStoreCredit"
+          }
+        },
+        "required": [
+          "success",
+          "order_id",
+          "status",
+          "refund"
         ]
       },
       "PaymentResultStatus": {
