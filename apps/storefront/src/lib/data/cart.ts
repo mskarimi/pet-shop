@@ -8,10 +8,10 @@ import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { redirect } from "next/navigation"
 import {
   CACHE_TAGS,
-  getStoreRequestHeaders,
-  revalidateCacheTag,
   getCartId,
+  getStoreRequestHeaders,
   removeCartId,
+  revalidateCacheTag,
   setCartId,
 } from "./cookies"
 import { PERSIAN_LOCALE } from "@lib/constants"
@@ -25,12 +25,14 @@ type CartCompletionState = HttpTypes.StoreCart & {
 type MedusaRequestError = {
   response?: {
     status?: number
-    data?: {
-      message?: string
-      error?: string
-      code?: string
-      type?: string
-    } | string
+    data?:
+      | {
+          message?: string
+          error?: string
+          code?: string
+          type?: string
+        }
+      | string
   }
   status?: number
   message?: string
@@ -58,7 +60,7 @@ const isCartNoLongerUsableError = (error: unknown) => {
   if (error instanceof ApiError) {
     return Boolean(
       (error.status && CART_UNUSABLE_STATUSES.has(error.status)) ||
-        CART_UNUSABLE_MESSAGE_PATTERN.test(error.message),
+      CART_UNUSABLE_MESSAGE_PATTERN.test(error.message),
     )
   }
 
@@ -82,8 +84,8 @@ const isCartNoLongerUsableError = (error: unknown) => {
 
   return Boolean(
     (status && CART_UNUSABLE_STATUSES.has(status)) ||
-      CART_UNUSABLE_MESSAGE_PATTERN.test(message) ||
-      CART_UNUSABLE_MESSAGE_PATTERN.test(code),
+    CART_UNUSABLE_MESSAGE_PATTERN.test(message) ||
+    CART_UNUSABLE_MESSAGE_PATTERN.test(code),
   )
 }
 
@@ -420,7 +422,7 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
     return e instanceof Error ? e.message : "An unknown error occurred"
   }
 
-  redirect("/account/checkout?step=delivery")
+  redirect("/account/checkout")
 }
 
 /**

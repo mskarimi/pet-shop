@@ -46,10 +46,7 @@ export const listOrders = async (
     .catch((err) => medusaError(err))
 }
 
-export const cancelOrderToWallet = async (
-  orderId: string,
-  reason?: string,
-) => {
+export const cancelOrderToWallet = async (orderId: string, reason?: string) => {
   const headers = await getStoreRequestHeaders()
 
   return orderService
@@ -57,6 +54,7 @@ export const cancelOrderToWallet = async (
     .then(async (response) => {
       await revalidateCacheTag(CACHE_TAGS.orders)
       await revalidateCacheTag(CACHE_TAGS.customers)
+      await revalidateCacheTag(CACHE_TAGS.wallet)
 
       return response
     })

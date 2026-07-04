@@ -14,6 +14,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
+import Wallet from "@modules/common/icons/wallet"
 import { usePathname } from "next/navigation"
 
 const ACCOUNT_ROUTES = [
@@ -37,6 +38,13 @@ const ACCOUNT_ROUTES = [
     description: t("account.nav.ordersDescription"),
     icon: Package,
     testId: "orders-link",
+  },
+  {
+    href: "/account/wallet",
+    label: t("account.wallet"),
+    description: t("account.nav.walletDescription"),
+    icon: Wallet,
+    testId: "wallet-link",
   },
 ] as const
 

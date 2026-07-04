@@ -46,6 +46,9 @@ export const queryKeys = {
   customers: {
     me: ["customers", "me"] as const,
   },
+  wallet: {
+    storeCreditAccounts: ["wallet", "store-credit-accounts"] as const,
+  },
   orders: {
     all: ["orders"] as const,
     list: (params?: Record<string, unknown>) =>

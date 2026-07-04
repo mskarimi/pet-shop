@@ -30,6 +30,7 @@ export const CACHE_TAGS = {
   customers: "customers",
   fulfillment: "fulfillment",
   orders: "orders",
+  wallet: "wallet",
 } as const
 
 export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS]
