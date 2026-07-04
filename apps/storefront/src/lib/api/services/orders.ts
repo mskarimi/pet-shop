@@ -2,18 +2,22 @@ import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 
 export type CancelOrderToWalletResponse = {
-  success: boolean
+  success: true
   order_id: string
-  status: string
-  refund?: {
-    settlement_type?: string
-    amount?: number
-    currency_code?: string
+  status: "completed"
+  refund: {
+    settlement_type: "store_credit"
+    amount: number
+    currency_code: string
+  }
+  store_credit?: {
+    account_id?: string
+    transaction_id?: string
   }
 }
 
 export type CancelOrderToWalletBody = {
-  reason: string
+  reason?: string
 }
 
 export type OrderListParams = {
