@@ -15,6 +15,7 @@ import {
   getOrderProductCount,
   getOrderStatusConfig,
 } from "../utils"
+import { CancelOrderButton } from "./cancel-order-button"
 import { getVariantOptions } from "./order-details-dialog/utils"
 
 type OrderCardProps = {
@@ -86,14 +87,18 @@ export function OrderCard({ order, onViewDetails }: OrderCardProps) {
           <p className="text-xs font-semibold leading-6 text-slate-500">
             {t("orders.card.supportHint")}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onViewDetails(order)}
-            data-testid="order-details-button"
-          >
-            {t("orders.card.details")}
-          </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <CancelOrderButton order={order} className="w-full sm:w-auto" />
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => onViewDetails(order)}
+              data-testid="order-details-button"
+            >
+              {t("orders.card.details")}
+            </Button>
+          </div>
         </div>
       </div>
     </article>
