@@ -101,8 +101,8 @@ const cancelOrderToWalletInputSchema = z.object({
   reason: z.string().max(255).optional().describe("Optional customer/admin-readable cancellation reason."),
 })
 
-const walletApplyInputSchema = z.object({
-  amount: z.number().positive().optional().describe("Optional positive store-credit amount to apply. Omit to apply the maximum usable balance."),
+const completeCartWithStoreCreditInputSchema = z.object({
+  reason: z.string().max(255).optional().describe("Optional audit/debug reason. Defaults to wallet_payment."),
 })
 
 const otpCustomerSchema = z.object({
@@ -645,15 +645,17 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/store/carts/{cart_id}/wallet/apply" && method === "post") {
+
+  if (apiPath === "/store/carts/{cart_id}/complete-with-store-credit" && method === "post") {
     return {
       tags: ["Store Credit", "Cart", "Store API (custom)"],
-      summary: "Apply wallet/store credit to a cart",
-      description: "Customer-authenticated wrapper around @medusajs/loyalty-plugin addStoreCreditsToCartWorkflow. The backend loads the cart, verifies customer ownership, rejects completed carts, validates currency compatibility and amount limits, then applies store credit as cart credit lines. If the remaining total is greater than zero, the independent Jibimo payment flow can continue for the remaining amount; if it is zero, no Jibimo transaction is created by this route.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletApplyInput" }),
+      summary: "Complete a cart fully with wallet/store credit",
+      description: "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/CompleteCartWithStoreCreditInput" }),
       responses: {
-        "200": createSchemaResponse("Wallet applied and cart refreshed.", "#/components/schemas/WalletCartResponse"),
-        "400": createSchemaResponse("Invalid amount, completed cart, missing wallet account, insufficient balance, currency mismatch, or unsupported cart state.", "#/components/schemas/ErrorResponse"),
+        "200": createSchemaResponse("Cart was already completed by a previous wallet checkout request.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
+        "201": createSchemaResponse("Wallet credit covered the full cart total and a Medusa order was created.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
+        "400": createSchemaResponse("Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
@@ -662,21 +664,6 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/store/carts/{cart_id}/wallet/remove" && method === "delete") {
-    return {
-      tags: ["Store Credit", "Cart", "Store API (custom)"],
-      summary: "Remove wallet/store credit from a cart",
-      description: "Customer-authenticated route that removes store-credit cart credit lines created by the loyalty plugin and refreshes the cart. This does not debit or credit wallet balances and remains independent from Jibimo payment sessions.",
-      responses: {
-        "200": createSchemaResponse("Wallet credit lines removed and cart refreshed.", "#/components/schemas/WalletRemoveResponse"),
-        "400": createSchemaResponse("Completed cart or invalid cart state.", "#/components/schemas/ErrorResponse"),
-        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
-        "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
-        "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
-        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
-      },
-    } satisfies Partial<OpenApiOperation>
-  }
 
   if (apiPath.includes("store-credit-accounts") || apiPath === "/store/carts/{id}/store-credits") {
     const isStore = apiPath.startsWith("/store")
@@ -1136,7 +1123,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: { cart: { type: "object", additionalProperties: true } },
       required: ["cart"],
     },
-    WalletApplyInput: zodToJsonSchema(walletApplyInputSchema),
+    CompleteCartWithStoreCreditInput: zodToJsonSchema(completeCartWithStoreCreditInputSchema),
     Wallet: {
       type: "object",
       additionalProperties: false,
@@ -1154,27 +1141,18 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: { wallet: { $ref: "#/components/schemas/Wallet" } },
       required: ["wallet"],
     },
-    WalletCartResponse: {
+    CompleteCartWithStoreCreditResponse: {
       type: "object",
       additionalProperties: false,
       properties: {
         success: { type: "boolean", enum: [true] },
-        cart: { type: "object", additionalProperties: true },
-        credit_lines: { type: "array", items: { type: "object", additionalProperties: true } },
+        cart_id: { type: "string", example: "cart_123" },
+        order_id: { type: "string", nullable: true, example: "order_123" },
+        order: { nullable: true, oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }] },
+        already_completed: { type: "boolean" },
         wallet: { $ref: "#/components/schemas/Wallet" },
       },
-      required: ["success", "cart", "credit_lines", "wallet"],
-    },
-    WalletRemoveResponse: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        success: { type: "boolean", enum: [true] },
-        cart: { type: "object", additionalProperties: true },
-        removed_credit_line_ids: { type: "array", items: { type: "string" } },
-        wallet: { $ref: "#/components/schemas/Wallet" },
-      },
-      required: ["success", "cart", "removed_credit_line_ids", "wallet"],
+      required: ["success", "cart_id", "order_id", "order", "already_completed", "wallet"],
     },
     LoyaltyCreateStoreCreditAccountInput: {
       type: "object",

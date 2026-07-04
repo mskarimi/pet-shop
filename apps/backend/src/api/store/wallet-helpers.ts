@@ -88,22 +88,6 @@ export const normalizeWallet = (accounts: WalletAccount[], currencyCode?: string
   }
 }
 
-export const validateApplyAmount = (amount: unknown, account: WalletAccount, cart: Record<string, any>): number | undefined => {
-  if (amount === undefined || amount === null) return undefined
-  const parsed = typeof amount === "number" ? amount : Number(amount)
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "amount باید عددی مثبت باشد.")
-  }
-  const balance = toNumber(account.balance)
-  if (parsed > balance) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "amount بیشتر از موجودی کیف پول است.")
-  }
-  if (parsed > payableCartTotal(cart)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "amount بیشتر از مبلغ قابل پرداخت سبد خرید است.")
-  }
-  return parsed
-}
-
 export const storeCreditLineIds = (cart: Record<string, any>): string[] => {
   return (cart.credit_lines ?? [])
     .filter((line: Record<string, any>) => line.reference === STORE_CREDIT_REFERENCE)
