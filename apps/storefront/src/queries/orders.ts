@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { orderService, OrderListParams } from "@lib/api/services/orders"
 import { ApiError } from "@lib/api"
+import { cancelOrderToWallet } from "@lib/data/orders"
 import { useTranslate } from "@lib/i18n/client"
 import { toast } from "sonner"
 
@@ -74,7 +75,7 @@ export const useCancelOrderToWallet = () => {
   const { t } = useTranslate("common")
 
   return useMutation({
-    mutationFn: (orderId: string) => orderService.cancelToWallet(orderId),
+    mutationFn: (orderId: string) => cancelOrderToWallet(orderId),
     onSuccess: async (data, orderId) => {
       toast.success(getCancelOrderSuccessMessage(data, t))
       await Promise.all([
