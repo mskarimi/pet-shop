@@ -97,6 +97,10 @@ const successResponseSchema = z.object({
   message: z.string().optional(),
 })
 
+const cancelOrderToWalletInputSchema = z.object({
+  reason: z.string().max(255).optional().describe("Optional customer/admin-readable cancellation reason."),
+})
+
 const otpCustomerSchema = z.object({
   id: z.string(),
   phone: z.string().nullable().optional(),
@@ -512,6 +516,26 @@ const getManualOperation = (apiPath: string, method: HttpMethod) => {
     } satisfies Partial<OpenApiOperation>
   }
 
+
+  if (apiPath === "/store/orders/{id}/cancel-to-wallet" && method === "post") {
+    return {
+      tags: ["Order", "Store API (custom)"],
+      summary: "Cancel a paid order and refund to wallet",
+      description:
+        "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the refundable captured amount to the customer's loyalty store-credit wallet. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/CancelOrderToWalletInput" }),
+      responses: {
+        "200": createSchemaResponse("Order canceled and wallet/store-credit refund credited once.", "#/components/schemas/CancelOrderToWalletResponse"),
+        "400": createSchemaResponse("Order is already canceled, already refunded to wallet, fulfilled/shipped, unpaid, or has no refundable amount.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("The order does not belong to the authenticated customer.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("A cancellation-to-wallet request is already in progress or needs manual review to prevent duplicate wallet credit.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/payment/results/{result_id}" && method === "get") {
     return {
       tags: ["Payment", "Store API (custom)"],
@@ -902,6 +926,38 @@ const createComponents = (): OpenApiDocument["components"] => ({
     SuccessResponse: zodToJsonSchema(successResponseSchema),
     OtpCustomer: zodToJsonSchema(otpCustomerSchema),
     VerifyOtpResponse: zodToJsonSchema(verifyOtpResponseSchema),
+
+    CancelOrderToWalletInput: zodToJsonSchema(cancelOrderToWalletInputSchema),
+    CancelOrderToWalletRefund: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        settlement_type: { type: "string", enum: ["store_credit"] },
+        amount: { type: "number", example: 1200000 },
+        currency_code: { type: "string", example: "irr" },
+      },
+      required: ["settlement_type", "amount", "currency_code"],
+    },
+    CancelOrderToWalletStoreCredit: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        account_id: { type: "string", example: "sc_acc_123" },
+        transaction_id: { type: "string", example: "sc_trx_123" },
+      },
+    },
+    CancelOrderToWalletResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [true] },
+        order_id: { type: "string", example: "order_123" },
+        status: { type: "string", enum: ["completed"] },
+        refund: { $ref: "#/components/schemas/CancelOrderToWalletRefund" },
+        store_credit: { $ref: "#/components/schemas/CancelOrderToWalletStoreCredit" },
+      },
+      required: ["success", "order_id", "status", "refund"],
+    },
     PaymentResultStatus: paymentResultStatusSchema,
     PaymentResultPayment: {
       type: "object",
