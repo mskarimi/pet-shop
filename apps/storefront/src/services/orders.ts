@@ -1,5 +1,20 @@
-import { apiGet, ApiRequestOptions } from "@lib/api"
+import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
+
+export type CancelOrderToWalletResponse = {
+  success: boolean
+  order_id: string
+  status: string
+  refund?: {
+    settlement_type?: string
+    amount?: number
+    currency_code?: string
+  }
+}
+
+export type CancelOrderToWalletBody = {
+  reason: string
+}
 
 export type OrderListParams = {
   limit?: number
@@ -23,4 +38,17 @@ export const orderService = {
       ...config,
       params,
     }),
+  cancelToWallet: (
+    id: string,
+    reason = "customer_request",
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<CancelOrderToWalletResponse, CancelOrderToWalletBody>(
+      `/store/orders/${id}/cancel-to-wallet`,
+      { reason },
+      config,
+    ),
 }
+
+export const cancelOrderToWallet = (orderId: string, reason?: string) =>
+  orderService.cancelToWallet(orderId, reason)
