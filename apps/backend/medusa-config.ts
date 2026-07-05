@@ -25,6 +25,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/order-cancellation",
     },
     {
+      resolve: "./src/modules/wallet-top-up",
+    },
+    {
       resolve: "@medusajs/medusa/payment",
       options: {
         providers: [

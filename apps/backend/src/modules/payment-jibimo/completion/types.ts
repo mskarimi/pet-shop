@@ -6,6 +6,7 @@ export type GatewayVerificationResult = {
   mode: JibimoGatewayMode
   transactionId: string
   providerReference?: string
+  reference?: string
   amount: number
   currencyCode: string
   cartId: string

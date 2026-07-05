@@ -37,7 +37,9 @@ export const verifyMockJibimoPayment = async (input: {
 
   const amount = toNumberAmount(session.amount)
   const cartId = typeof session.data?.cart_id === "string" ? session.data.cart_id : undefined
-  if (!cartId) {
+  const metadata = session.data?.metadata && typeof session.data.metadata === "object" ? session.data.metadata as Record<string, unknown> : undefined
+  const purpose = typeof metadata?.purpose === "string" ? metadata.purpose : undefined
+  if (!cartId && purpose !== "wallet_top_up") {
     throw new Error("Mock Jibimo transaction is missing cart metadata")
   }
 
@@ -47,6 +49,9 @@ export const verifyMockJibimoPayment = async (input: {
     amount,
     mockStatus: input.mockStatus as JibimoPaymentStatus,
     alreadyVerified: input.alreadyCompleted,
+    reference: typeof session.data?.reference === "string" ? session.data.reference : undefined,
+    currencyCode: session.currency_code,
+    metadata,
   })
 
   return {
@@ -57,9 +62,10 @@ export const verifyMockJibimoPayment = async (input: {
       mode: "mock",
       transactionId: input.trx,
       providerReference: verify.referenceId,
-      amount,
-      currencyCode: session.currency_code,
-      cartId,
+      reference: verify.reference,
+      amount: verify.amount ?? amount,
+      currencyCode: verify.currencyCode ?? session.currency_code,
+      cartId: cartId ?? "",
       customerId: typeof session.data?.customer_id === "string" ? session.data.customer_id : undefined,
       paymentCollectionId: typeof session.payment_collection_id === "string" ? session.payment_collection_id : undefined,
       paymentSessionId: session.id,

@@ -311,6 +311,10 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "OTP"
   }
 
+  if (apiPath.startsWith("/store/wallet/top-up") || apiPath.startsWith("/store/wallet/top-ups")) {
+    return "Wallet Top Up"
+  }
+
   if (apiPath.startsWith("/store/customers")) {
     return "Customer"
   }
@@ -382,6 +386,8 @@ const getSecurity = (
   }
 
   if (
+    apiPath.startsWith("/store/wallet/top-up") ||
+    apiPath.startsWith("/store/wallet/top-ups") ||
     apiPath.startsWith("/store/store-credit-accounts") ||
     apiPath === "/store/carts/{id}/store-credits"
   ) {
@@ -555,6 +561,55 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
+
+
+  if (apiPath === "/store/wallet/top-up/initiate" && method === "post") {
+    return {
+      tags: ["Wallet Top Up", "Store API (custom)"],
+      summary: "Initiate a Jibimo wallet top-up",
+      description: "Customer-authenticated wallet top-up initiation. Amounts are positive integer Rial values with currency_code=irr. The backend creates an independent pending wallet_top_up record and passes a wallet-specific return_url to Jibimo; openapidoc.json is generated and is not manually edited.",
+      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletTopUpInitiateInput" }),
+      responses: {
+        "200": createSchemaResponse("Pending top-up plus payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
+        "400": createSchemaResponse("Invalid amount.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/wallet/top-up/jibimo/callback" && ["get", "post"].includes(method)) {
+    return {
+      tags: ["Wallet Top Up", "Public gateway"],
+      summary: "Handle a Jibimo wallet top-up callback",
+      description: "Public gateway callback for wallet top-ups. It identifies the independent top-up by trusted payment reference/transaction data, verifies through Jibimo, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit once, and never completes carts or orders.",
+      parameters: [
+        { name: "trx", in: "query", required: method === "get", schema: { type: "string", pattern: "^mock_jibimo_trx_" } },
+        { name: "mock_status", in: "query", required: method === "get", schema: mockJibimoStatusSchema },
+      ],
+      responses: {
+        "200": createSchemaResponse("Top-up processing result.", "#/components/schemas/WalletTopUpResponse"),
+        "400": createSchemaResponse("Invalid callback payload or verification mismatch.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Top-up was not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if ((apiPath === "/store/wallet/top-up/{id}" || apiPath === "/store/wallet/top-ups") && method === "get") {
+    return {
+      tags: ["Wallet Top Up", "Store API (custom)"],
+      summary: apiPath.endsWith("top-ups") ? "List authenticated customer wallet top-ups" : "Get an authenticated customer wallet top-up",
+      description: "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records.",
+      responses: {
+        "200": createSchemaResponse("Wallet top-up response.", apiPath.endsWith("top-ups") ? "#/components/schemas/WalletTopUpsResponse" : "#/components/schemas/WalletTopUpResponse"),
+        "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("The top-up belongs to another customer.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Top-up was not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
 
   if (apiPath === "/store/orders/{id}/cancel-to-wallet" && method === "post") {
     return {
@@ -964,6 +1019,11 @@ process.stdout.write(JSON.stringify(metadata))
 
 const createComponents = (): OpenApiDocument["components"] => ({
   schemas: {
+    WalletTopUpInitiateInput: { type: "object", additionalProperties: false, properties: { amount: { type: "integer", minimum: 1, description: "Amount in Rial/IRR." } }, required: ["amount"] },
+    WalletTopUp: { type: "object", additionalProperties: true, properties: { id: { type: "string" }, customer_id: { type: "string" }, amount: { type: "number", description: "Rial amount." }, currency_code: { type: "string", enum: ["irr"] }, gateway: { type: "string", enum: ["jibimo"] }, status: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] }, payment_reference: { type: "string" }, gateway_transaction_id: { type: "string", nullable: true }, store_credit_account_id: { type: "string", nullable: true }, store_credit_transaction_id: { type: "string", nullable: true }, failure_reason: { type: "string", nullable: true }, processed_at: { type: "string", format: "date-time", nullable: true } } },
+    WalletTopUpResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, status: { type: "string" } }, required: ["top_up"] },
+    WalletTopUpsResponse: { type: "object", additionalProperties: false, properties: { top_ups: { type: "array", items: { $ref: "#/components/schemas/WalletTopUp" } } }, required: ["top_ups"] },
+    WalletTopUpInitiateResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, payment: { type: "object", additionalProperties: true, properties: { redirect_url: { type: "string", format: "uri" }, trx: { type: "string" } } } }, required: ["top_up", "payment"] },
     ErrorResponse: {
       type: "object",
       additionalProperties: true,

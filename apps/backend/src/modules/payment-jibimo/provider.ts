@@ -29,11 +29,14 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
     const result = await this.client.requestPayment({
       amount,
       currencyCode: input.currency_code,
-      callbackUrl: buildCallbackUrl(this.backendPublicUrl),
+      callbackUrl: typeof existing.return_url === "string" ? existing.return_url : buildCallbackUrl(this.backendPublicUrl),
       customerEmail: customer?.email,
       customerPhone: customer?.phone ?? undefined,
       cartId: typeof existing.cart_id === "string" ? existing.cart_id : undefined,
       paymentSessionId: typeof existing.session_id === "string" ? existing.session_id : undefined,
+      reference: typeof existing.reference === "string" ? existing.reference : undefined,
+      returnUrl: typeof existing.return_url === "string" ? existing.return_url : undefined,
+      metadata: existing.metadata && typeof existing.metadata === "object" ? existing.metadata as Record<string, unknown> : undefined,
     })
 
     return {
@@ -43,6 +46,9 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
         ...existing,
         provider: JIBIMO_PROVIDER_ID,
         trx: result.trx,
+        reference: result.reference ?? existing.reference,
+        return_url: existing.return_url,
+        metadata: result.metadata ?? existing.metadata,
         payment_url: result.link,
         link: result.link,
         amount,

@@ -10,11 +10,18 @@ export type JibimoRequestPaymentInput = {
   orderNumber?: string
   cartId?: string
   paymentSessionId?: string
+  reference?: string
+  returnUrl?: string
+  metadata?: Record<string, unknown>
 }
 
 export type JibimoRequestPaymentResult = {
   trx: string
   link: string
+  amount?: number
+  currencyCode?: string
+  reference?: string
+  metadata?: Record<string, unknown>
   rawResponse?: unknown
 }
 
@@ -23,6 +30,9 @@ export type JibimoVerifyPaymentInput = {
   amount: number
   mockStatus?: JibimoPaymentStatus
   alreadyVerified?: boolean
+  reference?: string
+  currencyCode?: string
+  metadata?: Record<string, unknown>
 }
 
 export type JibimoVerifyPaymentResult = {
@@ -33,6 +43,10 @@ export type JibimoVerifyPaymentResult = {
   trackingId?: string
   traceNumber?: string
   rrn?: string
+  amount?: number
+  currencyCode?: string
+  reference?: string
+  metadata?: Record<string, unknown>
   rawResponse?: unknown
 }
 
