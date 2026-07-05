@@ -1,28 +1,39 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { STORE_CREDIT_MODULE } from "../../../../wallet-helpers"
-import { WALLET_TOP_UP_MODULE } from "../../../../../../modules/wallet-top-up"
-import WalletTopUpService from "../../../../../../modules/wallet-top-up/service"
-import { MockJibimoClient } from "../../../../../../modules/payment-jibimo/mock-client"
-import { toNumberAmount } from "../../../../../../modules/payment-jibimo/utils"
+import { STORE_CREDIT_MODULE } from "../../../../store/wallet-helpers"
+import { WALLET_TOP_UP_MODULE } from "../../../../../modules/wallet-top-up"
+import WalletTopUpService from "../../../../../modules/wallet-top-up/service"
+import { MockJibimoClient } from "../../../../../modules/payment-jibimo/mock-client"
+import { toNumberAmount } from "../../../../../modules/payment-jibimo/utils"
 
 const terminalFailures = new Set(["failed", "cancelled", "canceled"])
 const entity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
 
-const findTopUp = async (service: WalletTopUpService, trx: string) => {
-  const [byTrx] = await service.listWalletTopUps({ gateway_transaction_id: trx }, { take: 1 })
-  return byTrx as any
+const findTopUp = async (service: WalletTopUpService, input: { trx?: string, reference?: string }) => {
+  if (input.reference) {
+    const [byReference] = await service.listWalletTopUps({ payment_reference: input.reference }, { take: 1 })
+    if (byReference) return byReference as any
+  }
+
+  if (input.trx) {
+    const [byTrx] = await service.listWalletTopUps({ gateway_transaction_id: input.trx }, { take: 1 })
+    if (byTrx) return byTrx as any
+  }
+
+  return null
 }
 
 async function handle(req: MedusaRequest, res: MedusaResponse) {
   const logger = req.scope.resolve("logger")
-  const trx = typeof req.query.trx === "string" ? req.query.trx : typeof (req.body as any)?.trx === "string" ? (req.body as any).trx : ""
-  const mockStatus = typeof req.query.mock_status === "string" ? req.query.mock_status : typeof (req.body as any)?.mock_status === "string" ? (req.body as any).mock_status : ""
+  const body = (req.body ?? {}) as Record<string, unknown>
+  const trx = typeof req.query.trx === "string" ? req.query.trx : typeof body.trx === "string" ? body.trx : typeof body.transaction_id === "string" ? body.transaction_id : ""
+  const reference = typeof req.query.reference === "string" ? req.query.reference : typeof req.query.payment_reference === "string" ? req.query.payment_reference : typeof body.reference === "string" ? body.reference : typeof body.payment_reference === "string" ? body.payment_reference : ""
+  const mockStatus = typeof req.query.mock_status === "string" ? req.query.mock_status : typeof body.mock_status === "string" ? body.mock_status : ""
   if (!trx || !trx.startsWith("mock_jibimo_trx_")) throw new MedusaError(MedusaError.Types.INVALID_DATA, "اطلاعات بازگشت از درگاه پرداخت معتبر نیست.")
 
   const topUpService = req.scope.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
-  const topUp = await findTopUp(topUpService, trx)
+  const topUp = await findTopUp(topUpService, { trx, reference })
   if (!topUp) throw new MedusaError(MedusaError.Types.NOT_FOUND, "درخواست شارژ کیف پول یافت نشد.")
 
   if (topUp.status === "succeeded") {
@@ -51,7 +62,7 @@ async function handle(req: MedusaRequest, res: MedusaResponse) {
 
   if (!verification.success || verifiedReference !== topUp.payment_reference || verifiedAmount !== toNumberAmount(topUp.amount) || (verifiedCurrency && verifiedCurrency !== "irr")) {
     const reason = verification.status === "canceled" ? "payment_canceled" : verification.status === "failed" ? "payment_failed" : "verification_mismatch"
-    const failed = entity(await topUpService.updateWalletTopUps({ id: topUp.id, status: mockStatus === "canceled" ? "cancelled" : "failed", failure_reason: reason, verification_metadata: verification as any }))
+    const failed = entity(await topUpService.updateWalletTopUps({ id: topUp.id, status: verification.status === "canceled" ? "cancelled" : "failed", failure_reason: reason, verification_metadata: verification as any }))
     logger.warn(`Wallet top-up verification failed: ${topUp.id} reason=${reason}`)
     res.status(200).json({ top_up: failed, status: (failed as any).status })
     return

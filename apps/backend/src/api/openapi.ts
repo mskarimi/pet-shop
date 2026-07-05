@@ -339,7 +339,7 @@ const getTag = (apiPath: string, custom: boolean) => {
     return "Location"
   }
 
-  if (apiPath.startsWith("/payment/gateways")) {
+  if (apiPath.startsWith("/payment/gateways") || apiPath.startsWith("/payment/wallet")) {
     return "Public gateway"
   }
 
@@ -578,7 +578,7 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/store/wallet/top-up/jibimo/callback" && ["get", "post"].includes(method)) {
+  if (apiPath === "/payment/wallet/jibimo/callback" && ["get", "post"].includes(method)) {
     return {
       tags: ["Wallet Top Up", "Public gateway"],
       summary: "Handle a Jibimo wallet top-up callback",

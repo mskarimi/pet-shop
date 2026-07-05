@@ -38505,7 +38505,7 @@
         }
       }
     },
-    "/store/wallet/top-up/jibimo/callback": {
+    "/payment/wallet/jibimo/callback": {
       "get": {
         "tags": [
           "Wallet Top Up",

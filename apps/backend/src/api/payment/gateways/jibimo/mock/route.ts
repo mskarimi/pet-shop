@@ -30,7 +30,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
 
   const safeTrx = escapeHtml(trx)
-  const returnUrl = session && typeof session.data?.return_url === "string" ? session.data.return_url : "/store/wallet/top-up/jibimo/callback"
+  const returnUrl = session && typeof session.data?.return_url === "string" ? session.data.return_url : "/payment/wallet/jibimo/callback"
   const callback = `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}trx=${encodeURIComponent(trx)}`
   const amount = escapeHtml(String(session?.amount ?? (topUp as any).amount))
   const currency = escapeHtml(session?.currency_code ?? (topUp as any).currency_code)
