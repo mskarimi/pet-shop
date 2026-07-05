@@ -5,10 +5,18 @@ export class MockJibimoClient implements JibimoClient {
   constructor(private readonly options: { backendPublicUrl: string }) {}
 
   async requestPayment(input: JibimoRequestPaymentInput): Promise<JibimoRequestPaymentResult> {
-    const trx = createMockTrx(`${input.paymentSessionId ?? ""}:${input.cartId ?? ""}:${input.amount}:${Date.now()}`)
+    const trx = createMockTrx(`${input.reference ?? ""}:${input.paymentSessionId ?? ""}:${input.cartId ?? ""}:${input.amount}:${Date.now()}`)
     const link = buildMockGatewayUrl(this.options.backendPublicUrl, trx)
 
-    return { trx, link, rawResponse: { mock: true, trx, link } }
+    return {
+      trx,
+      link,
+      amount: input.amount,
+      currencyCode: input.currencyCode,
+      reference: input.reference,
+      metadata: input.metadata,
+      rawResponse: { mock: true, trx, link, amount: input.amount, currencyCode: input.currencyCode, reference: input.reference, returnUrl: input.returnUrl ?? input.callbackUrl, metadata: input.metadata },
+    }
   }
 
   async verifyPayment(input: JibimoVerifyPaymentInput): Promise<JibimoVerifyPaymentResult> {
@@ -23,7 +31,11 @@ export class MockJibimoClient implements JibimoClient {
       trackingId: input.trx,
       traceNumber: status === "success" ? `mock_trace_${input.trx.slice(-8)}` : undefined,
       rrn: status === "success" ? `mock_rrn_${input.trx.slice(-8)}` : undefined,
-      rawResponse: { mock: true, status, amount: input.amount },
+      amount: input.amount,
+      currencyCode: input.currencyCode,
+      reference: input.reference,
+      metadata: input.metadata,
+      rawResponse: { mock: true, status, amount: input.amount, currencyCode: input.currencyCode, reference: input.reference, metadata: input.metadata },
     }
   }
 }
