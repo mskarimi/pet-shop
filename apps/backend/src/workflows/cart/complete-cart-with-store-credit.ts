@@ -1,7 +1,7 @@
 import { MedusaError } from "@medusajs/framework/utils"
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { addStoreCreditsToCartWorkflow } from "@medusajs/loyalty-plugin/workflows"
-import { completeCartWorkflow, deleteCartCreditLinesWorkflow, refreshCartItemsWorkflow, updateCartWorkflow } from "@medusajs/medusa/core-flows"
+import { completeCartWorkflow, deleteCartCreditLinesWorkflow, markPaymentCollectionAsPaid, refreshCartItemsWorkflow, updateCartWorkflow } from "@medusajs/medusa/core-flows"
 
 import {
   findCurrencyWalletAccount,
@@ -45,7 +45,7 @@ const CHECKOUT_CART_FIELDS = [
   "shipping_address.id", "billing_address.id",
   "shipping_methods.id", "shipping_methods.amount", "shipping_methods.total", "shipping_methods.subtotal", "shipping_methods.original_total",
   "credit_lines.id", "credit_lines.amount", "credit_lines.reference", "credit_lines.reference_id",
-  "payment_collection.id", "payment_collection.amount",
+  "payment_collection.id", "payment_collection.amount", "payment_collection.status",
 ]
 
 const loadCheckoutCart = async (query: any, cartId: string) => {
@@ -55,6 +55,66 @@ const loadCheckoutCart = async (query: any, cartId: string) => {
     filters: { id: cartId },
   })
   return data?.[0] as Record<string, any> | undefined
+}
+
+const ORDER_PAYMENT_FIELDS = [
+  "id", "payment_status", "total", "summary.pending_difference",
+  "payment_collections.id", "payment_collections.status", "payment_collections.amount",
+  "payment_collections.payments.id", "payment_collections.payments.captured_at", "payment_collections.payments.amount",
+]
+
+const loadOrderPaymentState = async (query: any, orderId: string) => {
+  const { data } = await query.graph({
+    entity: "order",
+    fields: ORDER_PAYMENT_FIELDS,
+    filters: { id: orderId },
+  })
+  return data?.[0] as Record<string, any> | undefined
+}
+
+const getOutstandingAmount = (order: Record<string, any>): number => {
+  const summary = order.summary as Record<string, any> | undefined
+  return Math.max(0, toNumber(summary?.pending_difference ?? 0))
+}
+
+const getPayablePaymentCollection = (order: Record<string, any>): Record<string, any> | null => {
+  const collections = Array.isArray(order.payment_collections) ? order.payment_collections as Record<string, any>[] : []
+  return collections.find((collection) => collection?.id && collection.status === "not_paid")
+    ?? collections.find((collection) => collection?.id)
+    ?? null
+}
+
+const ensureWalletOrderPaymentIsPaid = async (container: any, query: any, orderId: string, customerId: string): Promise<Record<string, any>> => {
+  const order = await loadOrderPaymentState(query, orderId)
+  if (!order) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سفارش ${orderId} پیدا نشد.`)
+
+  if (getOutstandingAmount(order) > 0) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سفارش به طور کامل با کیف پول پوشش داده نشده است.")
+  }
+
+  if (order.payment_status === "captured" || order.payment_status === "paid") return order
+
+  const paymentCollection = getPayablePaymentCollection(order)
+  if (!paymentCollection?.id) {
+    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
+  }
+
+  if (paymentCollection.status === "not_paid") {
+    await markPaymentCollectionAsPaid(container).run({
+      input: {
+        order_id: orderId,
+        payment_collection_id: paymentCollection.id,
+        captured_by: customerId,
+      },
+    })
+  }
+
+  const updated = await loadOrderPaymentState(query, orderId)
+  if (!updated || (updated.payment_status !== "captured" && updated.payment_status !== "paid")) {
+    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
+  }
+
+  return updated
 }
 
 const SIMPLE_EMAIL_REGEX = /^[a-z0-9._%-]+@[a-z0-9.-]+\.[a-z]{2,}$/
@@ -141,7 +201,8 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
   if (cart.completed_at) {
     const orderId = await findOrderIdForCart(query, input.cart_id)
     if (orderId) {
-      return new StepResponse<Output>({ success: true, cart_id: input.cart_id, order_id: orderId, order: null, already_completed: true, wallet })
+      const paidOrder = await ensureWalletOrderPaymentIsPaid(container, query, orderId, input.customer_id)
+      return new StepResponse<Output>({ success: true, cart_id: input.cart_id, order_id: orderId, order: paidOrder, already_completed: true, wallet })
     }
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید قبلاً تکمیل شده است.")
   }
@@ -178,7 +239,10 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
 
   const orderId = getOrderId(result) ?? await findOrderIdForCart(query, cartWithEmail.id)
   if (!orderId) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "سفارش پس از پرداخت کیف پول پیدا نشد.")
-  return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: result, already_completed: false, wallet })
+
+  const paidOrder = await ensureWalletOrderPaymentIsPaid(container, query, orderId, input.customer_id)
+
+  return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: paidOrder ?? result, already_completed: false, wallet })
 })
 
 export const completeCartWithStoreCreditWorkflow = createWorkflow("complete-cart-with-store-credit", (input: Input) => {
