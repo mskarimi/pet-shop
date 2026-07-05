@@ -1,22 +1,16 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import type { IPaymentModuleService } from "@medusajs/framework/types"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
+import { MedusaError } from "@medusajs/framework/utils"
 
 import { STORE_CREDIT_MODULE } from "../../../../wallet-helpers"
 import { WALLET_TOP_UP_MODULE } from "../../../../../../modules/wallet-top-up"
 import WalletTopUpService from "../../../../../../modules/wallet-top-up/service"
-import { findJibimoSessionByTrx, verifyMockJibimoPayment } from "../../../../../../modules/payment-jibimo/completion/mock-verifier"
+import { MockJibimoClient } from "../../../../../../modules/payment-jibimo/mock-client"
 import { toNumberAmount } from "../../../../../../modules/payment-jibimo/utils"
 
-const processable = new Set(["pending", "processing"])
 const terminalFailures = new Set(["failed", "cancelled", "canceled"])
 const entity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
 
-const findTopUp = async (service: WalletTopUpService, trx: string, reference?: string) => {
-  if (reference) {
-    const [byRef] = await service.listWalletTopUps({ payment_reference: reference }, { take: 1 })
-    if (byRef) return byRef as any
-  }
+const findTopUp = async (service: WalletTopUpService, trx: string) => {
   const [byTrx] = await service.listWalletTopUps({ gateway_transaction_id: trx }, { take: 1 })
   return byTrx as any
 }
@@ -27,11 +21,8 @@ async function handle(req: MedusaRequest, res: MedusaResponse) {
   const mockStatus = typeof req.query.mock_status === "string" ? req.query.mock_status : typeof (req.body as any)?.mock_status === "string" ? (req.body as any).mock_status : ""
   if (!trx || !trx.startsWith("mock_jibimo_trx_")) throw new MedusaError(MedusaError.Types.INVALID_DATA, "اطلاعات بازگشت از درگاه پرداخت معتبر نیست.")
 
-  const payment = req.scope.resolve<IPaymentModuleService>(Modules.PAYMENT)
   const topUpService = req.scope.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
-  const session = await findJibimoSessionByTrx(payment, trx)
-  const reference = typeof session?.data?.reference === "string" ? session.data.reference : undefined
-  const topUp = await findTopUp(topUpService, trx, reference)
+  const topUp = await findTopUp(topUpService, trx)
   if (!topUp) throw new MedusaError(MedusaError.Types.NOT_FOUND, "درخواست شارژ کیف پول یافت نشد.")
 
   if (topUp.status === "succeeded") {
@@ -45,13 +36,21 @@ async function handle(req: MedusaRequest, res: MedusaResponse) {
   }
 
   await topUpService.updateWalletTopUps({ id: topUp.id, status: "processing" })
-  const { verification } = await verifyMockJibimoPayment({ payment, trx, mockStatus, alreadyCompleted: false })
-  const verifiedReference = verification.reference ?? reference ?? topUp.payment_reference
+  const jibimo = new MockJibimoClient({ backendPublicUrl: process.env.BACKEND_PUBLIC_URL ?? "http://localhost:9000" })
+  const verification = await jibimo.verifyPayment({
+    trx,
+    amount: toNumberAmount(topUp.amount),
+    mockStatus: mockStatus as any,
+    reference: topUp.payment_reference,
+    currencyCode: topUp.currency_code,
+    metadata: { purpose: "wallet_top_up", top_up_id: topUp.id, customer_id: topUp.customer_id },
+  })
+  const verifiedReference = verification.reference ?? topUp.payment_reference
   const verifiedAmount = toNumberAmount(verification.amount ?? topUp.amount)
   const verifiedCurrency = (verification.currencyCode ?? topUp.currency_code)?.toLowerCase()
 
   if (!verification.success || verifiedReference !== topUp.payment_reference || verifiedAmount !== toNumberAmount(topUp.amount) || (verifiedCurrency && verifiedCurrency !== "irr")) {
-    const reason = verification.failureReason ?? "verification_mismatch"
+    const reason = verification.status === "canceled" ? "payment_canceled" : verification.status === "failed" ? "payment_failed" : "verification_mismatch"
     const failed = entity(await topUpService.updateWalletTopUps({ id: topUp.id, status: mockStatus === "canceled" ? "cancelled" : "failed", failure_reason: reason, verification_metadata: verification as any }))
     logger.warn(`Wallet top-up verification failed: ${topUp.id} reason=${reason}`)
     res.status(200).json({ top_up: failed, status: (failed as any).status })
