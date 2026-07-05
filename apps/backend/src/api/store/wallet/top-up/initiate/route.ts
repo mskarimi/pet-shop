@@ -28,7 +28,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
     payment_reference: walletTopUpReference(),
   })) as any
 
-  const returnUrl = `${backendUrl()}/store/wallet/top-up/jibimo/callback`
+  const returnUrl = `${backendUrl()}/payment/wallet/jibimo/callback`
   const jibimo = new MockJibimoClient({ backendPublicUrl: backendUrl() })
   const payment = await jibimo.requestPayment({
     amount,
