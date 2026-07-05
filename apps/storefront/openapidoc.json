@@ -33703,66 +33703,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Wallet Top Up",
-          "Public gateway"
-        ],
-        "summary": "Handle a Jibimo wallet top-up callback",
-        "description": "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WalletJibimoCallbackInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Top-up processing result. Duplicate succeeded or terminal callbacks return the current top-up without crediting twice.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WalletTopUpCallbackResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid callback payload, payment verification failure, or amount/reference/currency mismatch.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Top-up was not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/store/auth/otp/request": {
