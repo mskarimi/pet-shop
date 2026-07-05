@@ -33620,12 +33620,22 @@
           {
             "name": "trx",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "pattern": "^mock_jibimo_trx_"
             },
             "description": "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id."
+          },
+          {
+            "name": "transaction_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            },
+            "description": "Alias for trx used by gateway-style callbacks."
           },
           {
             "name": "reference",
@@ -33659,41 +33669,38 @@
               ]
             },
             "description": "Mock verification outcome used by the local/mock Jibimo flow."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failed",
+                "canceled",
+                "expired"
+              ]
+            },
+            "description": "Alias for mock_status used by gateway-style callbacks."
           }
         ],
         "responses": {
-          "200": {
-            "description": "Top-up processing result. Duplicate succeeded or terminal callbacks return the current top-up without crediting twice.",
-            "content": {
-              "application/json": {
+          "302": {
+            "description": "Redirects to the storefront /payment-result page with safe wallet top-up result parameters after backend verification/processing.",
+            "headers": {
+              "Location": {
                 "schema": {
-                  "$ref": "#/components/schemas/WalletTopUpCallbackResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid callback payload, payment verification failure, or amount/reference/currency mismatch.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Top-up was not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
+                  "type": "string",
+                  "format": "uri"
+                },
+                "description": "Storefront /payment-result URL with type=wallet_top_up, status, top_up_id when known, and reference when known."
               }
             }
           },
           "default": {
-            "description": "Unexpected error response.",
+            "description": "Unexpected error response before redirect.",
             "content": {
               "application/json": {
                 "schema": {
