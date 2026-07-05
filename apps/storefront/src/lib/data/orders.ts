@@ -38,7 +38,7 @@ export const listOrders = async (
         offset,
         order: "-created_at",
         fields:
-          "id,display_id,created_at,total,currency_code,status,payment_status,fulfillment_status,summary,*payment_collections,*payment_collections.payments,*fulfillments,*items,+items.metadata,*items.variant,*items.product",
+          "id,display_id,created_at,original_total,subtotal,item_total,shipping_total,tax_total,credit_line_total,total,currency_code,status,payment_status,fulfillment_status,summary,*payment_collections,*payment_collections.payments,*fulfillments,*items,+items.metadata,*items.variant,*items.product",
         ...filters,
       },
       { headers },

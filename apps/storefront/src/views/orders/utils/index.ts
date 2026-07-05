@@ -23,22 +23,126 @@ export const formatOrderDate = (date: string | Date) =>
     day: "numeric",
   }).format(new Date(date))
 
-export const formatOrderTotal = (order: AccountOrder) =>
-  convertToLocale({
-    amount: order.total,
-    currency_code: order.currency_code,
-  })
+type OrderAmountValue =
+  | number
+  | string
+  | { valueOf?: () => unknown }
+  | null
+  | undefined
 
-export const formatOrderAmount = (
-  order: AccountOrder,
-  amount?: number | null,
-) => {
-  if (typeof amount !== "number") {
+type OrderWithDisplayTotals = AccountOrder & {
+  original_total?: OrderAmountValue
+  summary?: AccountOrder["summary"] & {
+    original_total?: OrderAmountValue
+    current_order_total?: OrderAmountValue
+  }
+  subtotal?: OrderAmountValue
+  item_total?: OrderAmountValue
+  shipping_total?: OrderAmountValue
+  tax_total?: OrderAmountValue
+  total?: OrderAmountValue
+}
+
+const parseOrderAmount = (amount: OrderAmountValue) => {
+  if (amount === null || amount === undefined) {
+    return null
+  }
+
+  if (typeof amount === "number") {
+    return Number.isFinite(amount) ? amount : null
+  }
+
+  if (typeof amount === "string") {
+    const normalizedAmount = amount.trim().replace(/,/g, "")
+
+    if (!normalizedAmount) {
+      return null
+    }
+
+    const parsedAmount = Number(normalizedAmount)
+
+    return Number.isFinite(parsedAmount) ? parsedAmount : null
+  }
+
+  if (typeof amount.valueOf === "function") {
+    const value = amount.valueOf()
+
+    if (typeof value === "number" || typeof value === "string") {
+      return parseOrderAmount(value)
+    }
+  }
+
+  return null
+}
+
+const getPositiveOrderAmount = (amount: OrderAmountValue) => {
+  const parsedAmount = parseOrderAmount(amount)
+
+  return parsedAmount !== null && parsedAmount > 0 ? parsedAmount : null
+}
+
+const sumPositiveOrderAmounts = (...amounts: OrderAmountValue[]) => {
+  let hasAmount = false
+  let total = 0
+
+  for (const amount of amounts) {
+    const parsedAmount = parseOrderAmount(amount)
+
+    if (parsedAmount !== null) {
+      hasAmount = true
+      total += parsedAmount
+    }
+  }
+
+  return hasAmount && total > 0 ? total : null
+}
+
+export const getOrderDisplayAmount = (order: AccountOrder) => {
+  const displayOrder = order as OrderWithDisplayTotals
+
+  return (
+    getPositiveOrderAmount(displayOrder.original_total) ??
+    getPositiveOrderAmount(displayOrder.summary?.original_total) ??
+    getPositiveOrderAmount(displayOrder.summary?.current_order_total) ??
+    sumPositiveOrderAmounts(
+      displayOrder.subtotal,
+      displayOrder.shipping_total,
+      displayOrder.tax_total,
+    ) ??
+    sumPositiveOrderAmounts(
+      displayOrder.item_total,
+      displayOrder.shipping_total,
+      displayOrder.tax_total,
+    ) ??
+    parseOrderAmount(displayOrder.total)
+  )
+}
+
+export const formatOrderTotal = (order: AccountOrder) => {
+  const displayAmount = getOrderDisplayAmount(order)
+
+  if (displayAmount === null) {
     return EMPTY_ORDER_VALUE
   }
 
   return convertToLocale({
-    amount,
+    amount: displayAmount,
+    currency_code: order.currency_code,
+  })
+}
+
+export const formatOrderAmount = (
+  order: AccountOrder,
+  amount?: OrderAmountValue,
+) => {
+  const parsedAmount = parseOrderAmount(amount)
+
+  if (parsedAmount === null) {
+    return EMPTY_ORDER_VALUE
+  }
+
+  return convertToLocale({
+    amount: parsedAmount,
     currency_code: order.currency_code,
   })
 }
