@@ -1,21 +1,68 @@
 import { useTranslate } from "@lib/i18n/client"
 
 import type { AccountOrder } from "../../types"
-import { EMPTY_ORDER_VALUE, formatOrderAmount } from "../../utils"
-import { DetailBox } from "./detail-box"
 import {
-  formatPaymentDate,
-  formatPaymentProvider,
-  getPrimaryPayment,
-} from "./utils"
+  EMPTY_ORDER_VALUE,
+  formatOrderAmount,
+  formatOrderDate,
+} from "../../utils"
+import { DetailBox } from "./detail-box"
+import { getOrderPaymentInfo, getPaymentMethodLabel } from "./utils"
 
 type PaymentSectionProps = {
   order: AccountOrder
 }
 
+const hasDisplayValue = (value?: string | null) =>
+  Boolean(value && value !== EMPTY_ORDER_VALUE)
+
 export function PaymentSection({ order }: PaymentSectionProps) {
   const { t } = useTranslate("common")
-  const payment = getPrimaryPayment(order)
+  const paymentInfo = getOrderPaymentInfo(order)
+
+  if (!paymentInfo) {
+    return null
+  }
+
+  const rows = [
+    {
+      label: t("orders.details.paymentMethod"),
+      value: getPaymentMethodLabel(paymentInfo, {
+        wallet: t("orders.details.paymentWallet"),
+        gatewayFallback: t("orders.details.paymentGateway"),
+      }),
+    },
+    {
+      label: t("orders.details.paymentType"),
+      value:
+        paymentInfo.type === "wallet"
+          ? t("orders.details.paymentWallet")
+          : paymentInfo.provider,
+    },
+    {
+      label: t("orders.details.paymentAmount"),
+      value:
+        paymentInfo.amount === null || paymentInfo.amount === undefined
+          ? null
+          : formatOrderAmount(order, paymentInfo.amount),
+    },
+    {
+      label: t("orders.details.paymentDate"),
+      value: paymentInfo.paidAt ? formatOrderDate(paymentInfo.paidAt) : null,
+    },
+    {
+      label: t("orders.details.paymentReference"),
+      value: paymentInfo.reference,
+    },
+    {
+      label: t("orders.details.paymentProvider"),
+      value: paymentInfo.provider,
+    },
+  ].filter((row) => hasDisplayValue(row.value))
+
+  if (!rows.length) {
+    return null
+  }
 
   return (
     <section className="mt-6" aria-labelledby="order-payment-title">
@@ -26,26 +73,9 @@ export function PaymentSection({ order }: PaymentSectionProps) {
         {t("orders.details.paymentTitle")}
       </h3>
       <dl className="mt-3 grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-sm sm:grid-cols-2">
-        <DetailBox
-          label={t("orders.details.paymentMethod")}
-          value={formatPaymentProvider(payment)}
-        />
-        <DetailBox
-          label={t("orders.details.paymentAmount")}
-          value={
-            payment
-              ? formatOrderAmount(order, payment.amount)
-              : EMPTY_ORDER_VALUE
-          }
-        />
-        <DetailBox
-          label={t("orders.details.paymentDate")}
-          value={formatPaymentDate(payment)}
-        />
-        <DetailBox
-          label={t("orders.details.paymentReference")}
-          value={payment?.id ?? EMPTY_ORDER_VALUE}
-        />
+        {rows.map((row) => (
+          <DetailBox key={row.label} label={row.label} value={row.value} />
+        ))}
       </dl>
     </section>
   )

@@ -49,6 +49,8 @@ export const queryKeys = {
   wallet: {
     storeCreditAccounts: ["wallet", "store-credit-accounts"] as const,
     me: ["wallet", "me"] as const,
+    topUps: ["wallet", "top-ups"] as const,
+    topUp: (id?: string) => ["wallet", "top-up", id] as const,
   },
   orders: {
     all: ["orders"] as const,

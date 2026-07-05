@@ -40,6 +40,30 @@ export const retrieveCustomerWallet = async () => {
     .catch((err) => medusaError(err))
 }
 
+export const initiateWalletTopUp = async (amount: number) => {
+  const headers = await getStoreRequestHeaders()
+
+  return customerWalletService
+    .initiateTopUp({ amount }, { headers })
+    .catch((err) => medusaError(err))
+}
+
+export const retrieveWalletTopUp = async (id: string) => {
+  const headers = await getStoreRequestHeaders()
+
+  return customerWalletService
+    .retrieveTopUp(id, { headers })
+    .catch((err) => medusaError(err))
+}
+
+export const listWalletTopUps = async () => {
+  const headers = await getStoreRequestHeaders()
+
+  return customerWalletService
+    .listTopUps({ headers })
+    .catch((err) => medusaError(err))
+}
+
 export const completeCartWithStoreCredit = async (cartId: string) => {
   const headers = await getStoreRequestHeaders()
 

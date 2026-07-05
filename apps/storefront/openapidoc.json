@@ -38354,10 +38354,530 @@
           }
         }
       }
+    },
+    "/store/wallet/top-up/{id}": {
+      "get": {
+        "tags": [
+          "Wallet Top Up",
+          "Store API (custom)"
+        ],
+        "summary": "Get an authenticated customer wallet top-up",
+        "description": "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wallet top-up response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The top-up belongs to another customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Top-up was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/wallet/top-up/initiate": {
+      "post": {
+        "tags": [
+          "Wallet Top Up",
+          "Store API (custom)"
+        ],
+        "summary": "Initiate a Jibimo wallet top-up",
+        "description": "Customer-authenticated wallet top-up initiation. Amounts are positive integer Rial values with currency_code=irr. The backend creates an independent pending wallet_top_up record and passes a wallet-specific return_url to Jibimo; openapidoc.json is generated and is not manually edited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletTopUpInitiateInput"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pending top-up plus payment redirect URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpInitiateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/wallet/top-up/jibimo/callback": {
+      "get": {
+        "tags": [
+          "Wallet Top Up",
+          "Public gateway"
+        ],
+        "summary": "Handle a Jibimo wallet top-up callback",
+        "description": "Public gateway callback for wallet top-ups. It identifies the independent top-up by trusted payment reference/transaction data, verifies through Jibimo, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit once, and never completes carts or orders.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            }
+          },
+          {
+            "name": "mock_status",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failed",
+                "canceled",
+                "expired"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Top-up processing result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid callback payload or verification mismatch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Top-up was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Wallet Top Up",
+          "Public gateway"
+        ],
+        "summary": "Handle a Jibimo wallet top-up callback",
+        "description": "Public gateway callback for wallet top-ups. It identifies the independent top-up by trusted payment reference/transaction data, verifies through Jibimo, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit once, and never completes carts or orders.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^mock_jibimo_trx_"
+            }
+          },
+          {
+            "name": "mock_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "success",
+                "failed",
+                "canceled",
+                "expired"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Top-up processing result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid callback payload or verification mismatch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Top-up was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/wallet/top-ups": {
+      "get": {
+        "tags": [
+          "Wallet Top Up",
+          "Store API (custom)"
+        ],
+        "summary": "List authenticated customer wallet top-ups",
+        "description": "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records.",
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wallet top-up response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The top-up belongs to another customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Top-up was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "WalletTopUpInitiateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Amount in Rial/IRR."
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "WalletTopUp": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "customer_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Rial amount."
+          },
+          "currency_code": {
+            "type": "string",
+            "enum": [
+              "irr"
+            ]
+          },
+          "gateway": {
+            "type": "string",
+            "enum": [
+              "jibimo"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "payment_reference": {
+            "type": "string"
+          },
+          "gateway_transaction_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "store_credit_account_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "store_credit_transaction_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "failure_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "processed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "WalletTopUpResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "top_up": {
+            "$ref": "#/components/schemas/WalletTopUp"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "top_up"
+        ]
+      },
+      "WalletTopUpsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "top_ups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletTopUp"
+            }
+          }
+        },
+        "required": [
+          "top_ups"
+        ]
+      },
+      "WalletTopUpInitiateResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "top_up": {
+            "$ref": "#/components/schemas/WalletTopUp"
+          },
+          "payment": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "redirect_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "trx": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "top_up",
+          "payment"
+        ]
+      },
       "ErrorResponse": {
         "type": "object",
         "additionalProperties": true,

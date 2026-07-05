@@ -55,6 +55,52 @@ export type WalletResponse = {
   wallet: CustomerWallet
 }
 
+export type WalletTopUpStatus =
+  | "pending"
+  | "processing"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+
+export type WalletTopUp = {
+  id: string
+  customer_id?: string | null
+  amount: number
+  currency_code: "irr" | string
+  gateway?: "jibimo" | string
+  status: WalletTopUpStatus
+  payment_reference?: string | null
+  gateway_transaction_id?: string | null
+  store_credit_account_id?: string | null
+  store_credit_transaction_id?: string | null
+  failure_reason?: string | null
+  processed_at?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+  [key: string]: unknown
+}
+
+export type WalletTopUpInitiateInput = {
+  amount: number
+}
+
+export type WalletTopUpResponse = {
+  top_up: WalletTopUp
+  status?: string
+}
+
+export type WalletTopUpsResponse = {
+  top_ups: WalletTopUp[]
+}
+
+export type WalletTopUpInitiateResponse = WalletTopUpResponse & {
+  payment: {
+    redirect_url?: string
+    trx?: string
+    [key: string]: unknown
+  }
+}
+
 export type CompleteCartWithStoreCreditInput = {
   reason?: string
 }
@@ -72,6 +118,19 @@ export type CompleteCartWithStoreCreditResponse = {
 export const customerWalletService = {
   retrieve: (config?: ApiRequestOptions) =>
     apiGet<WalletResponse>("/store/customers/me/wallet", config),
+  initiateTopUp: (
+    body: WalletTopUpInitiateInput,
+    config?: ApiRequestOptions,
+  ) =>
+    apiPost<WalletTopUpInitiateResponse, WalletTopUpInitiateInput>(
+      "/store/wallet/top-up/initiate",
+      body,
+      config,
+    ),
+  retrieveTopUp: (id: string, config?: ApiRequestOptions) =>
+    apiGet<WalletTopUpResponse>(`/store/wallet/top-up/${id}`, config),
+  listTopUps: (config?: ApiRequestOptions) =>
+    apiGet<WalletTopUpsResponse>("/store/wallet/top-ups", config),
   completeCartWithStoreCredit: (
     cartId: string,
     body: CompleteCartWithStoreCreditInput = { reason: "wallet_payment" },

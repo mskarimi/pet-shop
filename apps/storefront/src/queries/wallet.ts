@@ -4,7 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
   completeCartWithStoreCredit,
+  initiateWalletTopUp,
+  listWalletTopUps,
   retrieveCustomerWallet,
+  retrieveWalletTopUp,
 } from "@lib/data/wallet"
 
 import { queryKeys } from "./keys"
@@ -17,6 +20,30 @@ export const useCustomerWalletQuery = () =>
     queryKey: queryKeys.wallet.me,
     queryFn: () => retrieveCustomerWallet(),
   })
+
+export const useWalletTopUpsQuery = () =>
+  useQuery({
+    queryKey: queryKeys.wallet.topUps,
+    queryFn: () => listWalletTopUps(),
+  })
+
+export const useWalletTopUpStatusQuery = (id?: string | null) =>
+  useQuery({
+    queryKey: queryKeys.wallet.topUp(id ?? undefined),
+    queryFn: () => retrieveWalletTopUp(id ?? ""),
+    enabled: Boolean(id),
+  })
+
+export const useInitiateWalletTopUpMutation = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (amount: number) => initiateWalletTopUp(amount),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps })
+    },
+  })
+}
 
 export const useCompleteCartWithStoreCreditMutation = () => {
   const queryClient = useQueryClient()
