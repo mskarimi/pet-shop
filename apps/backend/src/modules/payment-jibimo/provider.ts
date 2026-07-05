@@ -47,7 +47,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
         provider: JIBIMO_PROVIDER_ID,
         trx: result.trx,
         reference: result.reference ?? existing.reference,
-        return_url: existing.return_url,
+        return_url: typeof existing.return_url === "string" ? existing.return_url : buildCallbackUrl(this.backendPublicUrl),
         metadata: result.metadata ?? existing.metadata,
         payment_url: result.link,
         link: result.link,
