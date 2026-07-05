@@ -567,7 +567,7 @@ const getManualOperation = (
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: "Initiate a Jibimo wallet top-up",
-      description: "Customer-authenticated wallet top-up initiation. Amounts are positive integer Rial values with currency_code=irr. The backend creates an independent pending wallet_top_up record and passes a wallet-specific return_url to Jibimo; openapidoc.json is generated and is not manually edited.",
+      description: "Customer-authenticated wallet top-up initiation. The request amount is always a positive integer Rial value; a frontend may accept Toman from users, but it must convert and send Rial to this backend. The backend creates an independent pending wallet_top_up record with currency_code=irr and passes a wallet-specific return_url to Jibimo.",
       requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletTopUpInitiateInput" }),
       responses: {
         "200": createSchemaResponse("Pending top-up plus payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
@@ -582,14 +582,17 @@ const getManualOperation = (
     return {
       tags: ["Wallet Top Up", "Public gateway"],
       summary: "Handle a Jibimo wallet top-up callback",
-      description: "Public gateway callback for wallet top-ups. It identifies the independent top-up by trusted payment reference/transaction data, verifies through Jibimo, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit once, and never completes carts or orders.",
-      parameters: [
-        { name: "trx", in: "query", required: method === "get", schema: { type: "string", pattern: "^mock_jibimo_trx_" } },
-        { name: "mock_status", in: "query", required: method === "get", schema: mockJibimoStatusSchema },
-      ],
+      description: "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
+      parameters: method === "get" ? [
+        { name: "trx", in: "query", required: true, schema: { type: "string", pattern: "^mock_jibimo_trx_" }, description: "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id." },
+        { name: "reference", in: "query", required: false, schema: { type: "string" }, description: "Wallet top-up payment reference. payment_reference is also accepted by the implementation." },
+        { name: "payment_reference", in: "query", required: false, schema: { type: "string" }, description: "Alias for reference." },
+        { name: "mock_status", in: "query", required: false, schema: mockJibimoStatusSchema, description: "Mock verification outcome used by the local/mock Jibimo flow." },
+      ] : [],
+      ...(method === "post" ? { requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletJibimoCallbackInput" }) } : {}),
       responses: {
-        "200": createSchemaResponse("Top-up processing result.", "#/components/schemas/WalletTopUpResponse"),
-        "400": createSchemaResponse("Invalid callback payload or verification mismatch.", "#/components/schemas/ErrorResponse"),
+        "200": createSchemaResponse("Top-up processing result. Duplicate succeeded or terminal callbacks return the current top-up without crediting twice.", "#/components/schemas/WalletTopUpCallbackResponse"),
+        "400": createSchemaResponse("Invalid callback payload, payment verification failure, or amount/reference/currency mismatch.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Top-up was not found.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
@@ -600,7 +603,7 @@ const getManualOperation = (
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: apiPath.endsWith("top-ups") ? "List authenticated customer wallet top-ups" : "Get an authenticated customer wallet top-up",
-      description: "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records.",
+      description: apiPath.endsWith("top-ups") ? "Customer-authenticated wallet top-up history endpoint. It returns only the current customer's top-up history, ordered newest first, with the implementation currently limiting results to 50 records." : "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records; another customer's top-up returns an authorization error.",
       responses: {
         "200": createSchemaResponse("Wallet top-up response.", apiPath.endsWith("top-ups") ? "#/components/schemas/WalletTopUpsResponse" : "#/components/schemas/WalletTopUpResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
@@ -1019,11 +1022,47 @@ process.stdout.write(JSON.stringify(metadata))
 
 const createComponents = (): OpenApiDocument["components"] => ({
   schemas: {
-    WalletTopUpInitiateInput: { type: "object", additionalProperties: false, properties: { amount: { type: "integer", minimum: 1, description: "Amount in Rial/IRR." } }, required: ["amount"] },
-    WalletTopUp: { type: "object", additionalProperties: true, properties: { id: { type: "string" }, customer_id: { type: "string" }, amount: { type: "number", description: "Rial amount." }, currency_code: { type: "string", enum: ["irr"] }, gateway: { type: "string", enum: ["jibimo"] }, status: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] }, payment_reference: { type: "string" }, gateway_transaction_id: { type: "string", nullable: true }, store_credit_account_id: { type: "string", nullable: true }, store_credit_transaction_id: { type: "string", nullable: true }, failure_reason: { type: "string", nullable: true }, processed_at: { type: "string", format: "date-time", nullable: true } } },
-    WalletTopUpResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, status: { type: "string" } }, required: ["top_up"] },
+    WalletTopUpInitiateInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        amount: {
+          type: "integer",
+          minimum: 1,
+          example: 1000000,
+          description: "Top-up amount in Rial. Frontends may accept Toman, but must convert and send Rial to the backend.",
+        },
+      },
+      required: ["amount"],
+    },
+    WalletTopUpStatus: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] },
+    WalletTopUp: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        id: { type: "string", example: "wtu_123" },
+        customer_id: { type: "string", example: "cus_123" },
+        amount: { type: "number", example: 1000000, description: "Top-up amount in Rial." },
+        currency_code: { type: "string", enum: ["irr"] },
+        gateway: { type: "string", enum: ["jibimo"] },
+        status: { $ref: "#/components/schemas/WalletTopUpStatus" },
+        payment_reference: { type: "string", example: "wtu_1780000000000_abcd1234" },
+        gateway_transaction_id: { type: "string", nullable: true, example: "mock_jibimo_trx_123" },
+        store_credit_account_id: { type: "string", nullable: true, example: "sc_acc_123" },
+        store_credit_transaction_id: { type: "string", nullable: true, example: "sc_trx_123" },
+        failure_reason: { type: "string", nullable: true, example: "payment_failed" },
+        verification_metadata: { type: "object", nullable: true, additionalProperties: true },
+        processed_at: { type: "string", format: "date-time", nullable: true },
+        created_at: { type: "string", format: "date-time" },
+        updated_at: { type: "string", format: "date-time" },
+      },
+    },
+    WalletTopUpResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" } }, required: ["top_up"] },
+    WalletTopUpCallbackResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, status: { $ref: "#/components/schemas/WalletTopUpStatus" } }, required: ["top_up", "status"] },
     WalletTopUpsResponse: { type: "object", additionalProperties: false, properties: { top_ups: { type: "array", items: { $ref: "#/components/schemas/WalletTopUp" } } }, required: ["top_ups"] },
-    WalletTopUpInitiateResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, payment: { type: "object", additionalProperties: true, properties: { redirect_url: { type: "string", format: "uri" }, trx: { type: "string" } } } }, required: ["top_up", "payment"] },
+    WalletTopUpPaymentRedirect: { type: "object", additionalProperties: true, properties: { redirect_url: { type: "string", format: "uri", example: "http://localhost:9000/payment/gateways/jibimo/mock?trx=mock_jibimo_trx_123" }, trx: { type: "string", example: "mock_jibimo_trx_123" } }, required: ["redirect_url", "trx"] },
+    WalletTopUpInitiateResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, payment: { $ref: "#/components/schemas/WalletTopUpPaymentRedirect" } }, required: ["top_up", "payment"] },
+    WalletJibimoCallbackInput: { type: "object", additionalProperties: true, properties: { trx: { type: "string", pattern: "^mock_jibimo_trx_", description: "Mock Jibimo transaction id." }, transaction_id: { type: "string", description: "Alias accepted by the implementation for trx." }, reference: { type: "string", description: "Wallet top-up payment reference." }, payment_reference: { type: "string", description: "Alias accepted by the implementation for reference." }, mock_status: mockJibimoStatusSchema } },
     ErrorResponse: {
       type: "object",
       additionalProperties: true,
@@ -1323,7 +1362,8 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       if (
         !apiPath.startsWith("/store") &&
         !apiPath.startsWith("/admin") &&
-        !apiPath.startsWith("/payment/gateways")
+        !apiPath.startsWith("/payment/gateways") &&
+        !apiPath.startsWith("/payment/wallet")
       ) {
         continue
       }
