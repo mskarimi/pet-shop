@@ -58,9 +58,11 @@ const loadCheckoutCart = async (query: any, cartId: string) => {
 }
 
 const ORDER_PAYMENT_FIELDS = [
-  "id", "payment_status", "total", "summary.pending_difference",
-  "payment_collections.id", "payment_collections.status", "payment_collections.amount",
-  "payment_collections.payments.id", "payment_collections.payments.captured_at", "payment_collections.payments.amount",
+  "id", "status", "payment_status", "total", "credit_line_total", "summary.pending_difference",
+  "payment_collections.id", "payment_collections.status", "payment_collections.amount", "payment_collections.captured_amount", "payment_collections.refunded_amount",
+  "payment_collections.payments.id", "payment_collections.payments.status", "payment_collections.payments.captured_at", "payment_collections.payments.amount",
+  "credit_lines.id", "credit_lines.amount", "credit_lines.reference", "credit_lines.reference_id",
+  "transactions.id", "transactions.amount", "transactions.reference", "transactions.reference_id",
 ]
 
 const loadOrderPaymentState = async (query: any, orderId: string) => {
@@ -77,11 +79,27 @@ const getOutstandingAmount = (order: Record<string, any>): number => {
   return Math.max(0, toNumber(summary?.pending_difference ?? 0))
 }
 
+const isPaidPaymentState = (order: Record<string, any>): boolean => ["captured", "paid"].includes(String(order.payment_status ?? ""))
+
+const getOrderPaymentCollections = (order: Record<string, any>): Record<string, any>[] => {
+  return Array.isArray(order.payment_collections) ? order.payment_collections as Record<string, any>[] : []
+}
+
+const isPaidPaymentCollection = (collection: Record<string, any>): boolean => {
+  return ["paid", "captured"].includes(String(collection.status ?? ""))
+}
+
 const getPayablePaymentCollection = (order: Record<string, any>): Record<string, any> | null => {
-  const collections = Array.isArray(order.payment_collections) ? order.payment_collections as Record<string, any>[] : []
+  const collections = getOrderPaymentCollections(order)
   return collections.find((collection) => collection?.id && collection.status === "not_paid")
+    ?? collections.find((collection) => collection?.id && !isPaidPaymentCollection(collection))
     ?? collections.find((collection) => collection?.id)
     ?? null
+}
+
+const hasConfirmedStoreCreditCoverage = (order: Record<string, any>): boolean => {
+  const creditLines = Array.isArray(order.credit_lines) ? order.credit_lines as Record<string, any>[] : []
+  return creditLines.some((line) => line.reference === "store-credit" && toNumber(line.amount) > 0)
 }
 
 const ensureWalletOrderPaymentIsPaid = async (container: any, query: any, orderId: string, customerId: string): Promise<Record<string, any>> => {
@@ -92,14 +110,13 @@ const ensureWalletOrderPaymentIsPaid = async (container: any, query: any, orderI
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سفارش به طور کامل با کیف پول پوشش داده نشده است.")
   }
 
-  if (order.payment_status === "captured" || order.payment_status === "paid") return order
+  if (isPaidPaymentState(order)) return order
+
+  const collections = getOrderPaymentCollections(order)
+  if (collections.some(isPaidPaymentCollection)) return order
 
   const paymentCollection = getPayablePaymentCollection(order)
-  if (!paymentCollection?.id) {
-    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
-  }
-
-  if (paymentCollection.status === "not_paid") {
+  if (paymentCollection?.id && !isPaidPaymentCollection(paymentCollection)) {
     await markPaymentCollectionAsPaid(container).run({
       input: {
         order_id: orderId,
@@ -110,11 +127,17 @@ const ensureWalletOrderPaymentIsPaid = async (container: any, query: any, orderI
   }
 
   const updated = await loadOrderPaymentState(query, orderId)
-  if (!updated || (updated.payment_status !== "captured" && updated.payment_status !== "paid")) {
-    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
+  if (!updated) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سفارش ${orderId} پیدا نشد.`)
+  if (getOutstandingAmount(updated) > 0) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سفارش به طور کامل با کیف پول پوشش داده نشده است.")
   }
 
-  return updated
+  const updatedCollections = getOrderPaymentCollections(updated)
+  if (isPaidPaymentState(updated) || updatedCollections.some(isPaidPaymentCollection) || (updatedCollections.length === 0 && hasConfirmedStoreCreditCoverage(updated))) {
+    return updated
+  }
+
+  throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
 }
 
 const SIMPLE_EMAIL_REGEX = /^[a-z0-9._%-]+@[a-z0-9.-]+\.[a-z]{2,}$/
