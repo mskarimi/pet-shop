@@ -578,18 +578,17 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/payment/wallet/jibimo/callback" && ["get", "post"].includes(method)) {
+  if (apiPath === "/payment/wallet/jibimo/callback" && method === "get") {
     return {
       tags: ["Wallet Top Up", "Public gateway"],
       summary: "Handle a Jibimo wallet top-up callback",
       description: "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
-      parameters: method === "get" ? [
+      parameters: [
         { name: "trx", in: "query", required: true, schema: { type: "string", pattern: "^mock_jibimo_trx_" }, description: "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id." },
         { name: "reference", in: "query", required: false, schema: { type: "string" }, description: "Wallet top-up payment reference. payment_reference is also accepted by the implementation." },
         { name: "payment_reference", in: "query", required: false, schema: { type: "string" }, description: "Alias for reference." },
         { name: "mock_status", in: "query", required: false, schema: mockJibimoStatusSchema, description: "Mock verification outcome used by the local/mock Jibimo flow." },
-      ] : [],
-      ...(method === "post" ? { requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletJibimoCallbackInput" }) } : {}),
+      ],
       responses: {
         "200": createSchemaResponse("Top-up processing result. Duplicate succeeded or terminal callbacks return the current top-up without crediting twice.", "#/components/schemas/WalletTopUpCallbackResponse"),
         "400": createSchemaResponse("Invalid callback payload, payment verification failure, or amount/reference/currency mismatch.", "#/components/schemas/ErrorResponse"),

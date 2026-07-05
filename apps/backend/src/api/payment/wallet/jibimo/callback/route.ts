@@ -85,4 +85,3 @@ async function handle(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export const GET = handle
-export const POST = handle
