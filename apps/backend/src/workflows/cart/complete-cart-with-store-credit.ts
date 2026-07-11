@@ -9,6 +9,7 @@ import {
   markPaymentCollectionAsPaid,
   refreshCartItemsWorkflow,
   updateCartWorkflow,
+  updateOrderWorkflow,
 } from "@medusajs/medusa/core-flows"
 
 import {
@@ -154,6 +155,34 @@ const ensureZeroPaymentCollectionForCoveredOrder = async (container: any, order:
   const updated = await loadOrderPaymentState(container, order.id)
   if (!updated) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سفارش ${order.id} پیدا نشد.`)
   return updated
+}
+
+
+const findStoreCreditDebitForOrder = async (query: any, orderId: string) => {
+  const { data } = await query.graph({
+    entity: "store_credit_account_transaction",
+    fields: ["id", "amount", "type", "reference", "reference_id", "account.id"],
+    filters: { reference: "order", reference_id: orderId },
+    options: { throwIfKeyNotFound: false },
+  })
+  return (data ?? []).find((tx: Record<string, any>) => String(tx.type ?? "").toLowerCase() === "debit" || toNumber(tx.amount) < 0)
+}
+
+const persistWalletPaymentMetadata = async (container: any, query: any, order: Record<string, any>, amount: number) => {
+  const debit = await findStoreCreditDebitForOrder(query, order.id)
+  await updateOrderWorkflow(container).run({
+    input: {
+      id: order.id,
+      metadata: {
+        ...(order.metadata ?? {}),
+        payment_source: "store_credit",
+        store_credit_account_id: debit?.account?.id ?? (order.metadata ?? {}).store_credit_account_id,
+        store_credit_debit_transaction_id: debit?.id ?? (order.metadata ?? {}).store_credit_debit_transaction_id,
+        store_credit_amount: amount,
+        store_credit_currency_code: order.currency_code,
+      },
+    } as any,
+  })
 }
 
 const ensureWalletOrderPaymentIsPaid = async (container: any, orderId: string, customerId: string, cart?: Record<string, any>): Promise<Record<string, any>> => {
@@ -343,8 +372,10 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
   if (!orderId) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "سفارش پس از پرداخت کیف پول پیدا نشد.")
 
   const paidOrder = await ensureWalletOrderPaymentIsPaid(container, orderId, input.customer_id, refreshed)
+  await persistWalletPaymentMetadata(container, query, paidOrder, payable)
+  const metadataOrder = await loadOrderPaymentState(container, orderId)
 
-  return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: paidOrder ?? result, already_completed: false, wallet })
+  return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: metadataOrder ?? paidOrder ?? result, already_completed: false, wallet })
 })
 
 export const completeCartWithStoreCreditWorkflow = createWorkflow("complete-cart-with-store-credit", (input: Input) => {

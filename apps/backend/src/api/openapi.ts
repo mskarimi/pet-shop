@@ -626,7 +626,7 @@ const getManualOperation = (
       tags: ["Order", "Store API (custom)"],
       summary: "Cancel a paid order and refund to wallet",
       description:
-        "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the refundable captured amount to the customer's loyalty store-credit wallet. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
+        "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
       requestBody: createJsonRequestBody({ $ref: "#/components/schemas/CancelOrderToWalletInput" }),
       responses: {
         "200": createSchemaResponse("Order canceled and wallet/store-credit refund credited once.", "#/components/schemas/CancelOrderToWalletResponse"),
@@ -1178,10 +1178,12 @@ const createComponents = (): OpenApiDocument["components"] => ({
         success: { type: "boolean", enum: [true] },
         order_id: { type: "string", example: "order_123" },
         status: { type: "string", enum: ["completed"] },
+        already_processed: { type: "boolean", example: false },
+        payment_source: { type: "string", enum: ["store_credit", "jibimo", "mixed", "unknown"] },
         refund: { $ref: "#/components/schemas/CancelOrderToWalletRefund" },
         store_credit: { $ref: "#/components/schemas/CancelOrderToWalletStoreCredit" },
       },
-      required: ["success", "order_id", "status", "refund"],
+      required: ["success", "order_id", "status", "already_processed", "payment_source", "refund"],
     },
 
     LoyaltyStoreCreditAccount: {
