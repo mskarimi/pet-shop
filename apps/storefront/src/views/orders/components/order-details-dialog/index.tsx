@@ -4,6 +4,7 @@ import { Button, Dialog, DialogClose, DialogContent } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { useOrderQuery } from "@queries/orders"
 
+import { CancelOrderButton } from "../cancel-order-button"
 import { OrderDetailsContent } from "./content"
 import { OrderDetailsHeader } from "./header"
 import { OrderDetailsError, OrderDetailsLoading } from "./status-content"
@@ -37,7 +38,8 @@ export function OrderDetailsDialog({
           <OrderDetailsContent order={detailOrder ?? order} />
         )}
 
-        <div className="border-t border-slate-100 bg-white px-5 py-4 small:px-6">
+        <div className="flex flex-col gap-3 border-t border-slate-100 bg-white px-5 py-4 small:flex-row small:items-center small:justify-between small:px-6">
+          <CancelOrderButton order={headerOrder} className="w-full small:w-auto" />
           <DialogClose asChild>
             <Button
               type="button"

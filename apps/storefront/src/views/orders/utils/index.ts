@@ -299,6 +299,28 @@ const UNSAFE_FULFILLMENT_STATUSES = new Set([
   "canceled",
 ])
 
+type OrderWithCreditLines = AccountOrder & {
+  credit_lines?: Array<{
+    id?: string | null
+    reference?: string | null
+    reference_id?: string | null
+  }> | null
+}
+
+const STORE_CREDIT_PAYMENT_PATTERN = /store[-_\s]?credit|wallet|loyalty/i
+
+const isStoreCreditReference = (value?: string | null) =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  STORE_CREDIT_PAYMENT_PATTERN.test(value)
+
+const hasStoreCreditLine = (order: AccountOrder) =>
+  (order as OrderWithCreditLines).credit_lines?.some((creditLine) =>
+    [creditLine.reference, creditLine.reference_id, creditLine.id].some(
+      isStoreCreditReference,
+    ),
+  ) ?? false
+
 const hasCapturedPayment = (order: AccountOrder) =>
   order.payment_collections?.some((collection) =>
     collection.payments?.some(
@@ -307,6 +329,61 @@ const hasCapturedPayment = (order: AccountOrder) =>
         Number(payment.captured_amount ?? 0) > 0,
     ),
   ) ?? false
+
+export type OrderPaymentSource =
+  | "jibimo"
+  | "store_credit"
+  | "wallet"
+  | "mixed"
+  | "unknown"
+
+const hasGatewayPayment = (order: AccountOrder) =>
+  order.payment_collections?.some((collection) =>
+    collection.payments?.some((payment) =>
+      Boolean(
+        payment.provider_id ||
+          payment.captured_at ||
+          Number(payment.captured_amount ?? 0) > 0,
+      ),
+    ),
+  ) ?? false
+
+export const getOrderPaymentSource = (
+  order: AccountOrder,
+): OrderPaymentSource => {
+  const hasWalletPayment = hasStoreCreditLine(order)
+  const hasGatewaySource = hasGatewayPayment(order)
+
+  if (hasWalletPayment && hasGatewaySource) {
+    return "mixed"
+  }
+
+  if (hasWalletPayment) {
+    return "store_credit"
+  }
+
+  if (hasGatewaySource) {
+    return "jibimo"
+  }
+
+  return "unknown"
+}
+
+const isSupportedCancellationPaymentSource = (source: OrderPaymentSource) =>
+  source === "jibimo" ||
+  source === "store_credit" ||
+  source === "wallet" ||
+  source === "mixed"
+
+const getRefundableOrderAmount = (order: AccountOrder) => {
+  const total = Number(order.total ?? 0)
+  const creditLineTotal = Number(
+    (order as AccountOrder & { credit_line_total?: number | null })
+      .credit_line_total ?? 0,
+  )
+
+  return Math.max(total, creditLineTotal)
+}
 
 export const isOrderCancelableToWallet = (order: AccountOrder) => {
   if (!order.id || order.status === "canceled") {
@@ -324,13 +401,16 @@ export const isOrderCancelableToWallet = (order: AccountOrder) => {
   }
 
   const paymentStatus = order.payment_status
+  const paymentSource = getOrderPaymentSource(order)
   const isPaid =
     Boolean(paymentStatus && PAID_PAYMENT_STATUSES.has(paymentStatus)) ||
-    hasCapturedPayment(order)
+    hasCapturedPayment(order) ||
+    paymentSource === "store_credit" ||
+    paymentSource === "mixed"
 
-  if (!isPaid) {
+  if (!isPaid || !isSupportedCancellationPaymentSource(paymentSource)) {
     return false
   }
 
-  return typeof order.total === "number" && order.total > 0
+  return getRefundableOrderAmount(order) > 0
 }
