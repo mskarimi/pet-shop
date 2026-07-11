@@ -1,7 +1,7 @@
 "use server"
 
 import medusaError from "@lib/util/medusa-error"
-import { orderService } from "@lib/api/services/orders"
+import { ORDER_DETAIL_FIELDS, orderService } from "@lib/api/services/orders"
 import {
   CACHE_TAGS,
   getStoreRequestHeaders,
@@ -15,8 +15,7 @@ export const retrieveOrder = async (id: string) => {
     .retrieve(
       id,
       {
-        fields:
-          "id,display_id,created_at,original_total,subtotal,item_total,shipping_total,tax_total,credit_line_total,total,currency_code,status,payment_status,fulfillment_status,summary,*payment_collections,*payment_collections.payments,*credit_lines,*items,*items.metadata,*items.variant,*items.product",
+        fields: ORDER_DETAIL_FIELDS,
       },
       { headers },
     )
