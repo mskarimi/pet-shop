@@ -1,14 +1,11 @@
 import { useTranslate } from "@lib/i18n/client"
 
 import type { AccountOrder } from "../../types"
-import {
-  EMPTY_ORDER_VALUE,
-  formatOrderAmount,
-  formatOrderDate,
-} from "../../utils"
+import { EMPTY_ORDER_VALUE, formatOrderAmount } from "../../utils"
 import { DetailBox } from "./detail-box"
 import {
   formatOrderPaymentAmount,
+  formatOrderPaymentDate,
   getOrderPaymentInfo,
   getPaymentMethodLabel,
 } from "./utils"
@@ -56,7 +53,7 @@ export function PaymentSection({ order }: PaymentSectionProps) {
     },
     {
       label: t("orders.details.paymentDate"),
-      value: paymentInfo.paidAt ? formatOrderDate(paymentInfo.paidAt) : null,
+      value: formatOrderPaymentDate(paymentInfo.paidAt),
     },
     {
       label: t("orders.details.paymentTransactionId"),
