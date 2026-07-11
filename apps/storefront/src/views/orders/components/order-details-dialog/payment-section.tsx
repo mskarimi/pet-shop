@@ -7,7 +7,11 @@ import {
   formatOrderDate,
 } from "../../utils"
 import { DetailBox } from "./detail-box"
-import { getOrderPaymentInfo, getPaymentMethodLabel } from "./utils"
+import {
+  formatOrderPaymentAmount,
+  getOrderPaymentInfo,
+  getPaymentMethodLabel,
+} from "./utils"
 
 type PaymentSectionProps = {
   order: AccountOrder
@@ -44,19 +48,31 @@ export function PaymentSection({ order }: PaymentSectionProps) {
       value:
         paymentInfo.amount === null || paymentInfo.amount === undefined
           ? null
-          : formatOrderAmount(order, paymentInfo.amount),
+          : formatOrderPaymentAmount(
+              order,
+              paymentInfo.amount,
+              formatOrderAmount,
+            ),
     },
     {
       label: t("orders.details.paymentDate"),
       value: paymentInfo.paidAt ? formatOrderDate(paymentInfo.paidAt) : null,
     },
     {
+      label: t("orders.details.paymentTransactionId"),
+      value: paymentInfo.transactionId,
+    },
+    {
       label: t("orders.details.paymentReference"),
-      value: paymentInfo.reference,
+      value: paymentInfo.paymentReference ?? paymentInfo.reference,
     },
     {
       label: t("orders.details.paymentProvider"),
       value: paymentInfo.provider,
+    },
+    {
+      label: t("orders.details.paymentProviderId"),
+      value: paymentInfo.providerId,
     },
   ].filter((row) => hasDisplayValue(row.value))
 

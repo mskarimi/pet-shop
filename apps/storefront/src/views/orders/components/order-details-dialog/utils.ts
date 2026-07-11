@@ -66,14 +66,73 @@ export type OrderPaymentInfo = {
   paidAt?: string | Date | null
   reference?: string | null
   provider?: string | null
+  providerId?: string | null
+  transactionId?: string | null
+  paymentReference?: string | null
   type?: "wallet" | "gateway"
+}
+
+type PaymentData = Record<string, unknown>
+
+type PaymentWithGatewayData = Omit<OrderPayment, "captures"> & {
+  data?: PaymentData | null
+  raw_amount?: OrderAmountValue
+  captures?: Array<{
+    amount?: OrderAmountValue
+    raw_amount?: OrderAmountValue
+    created_at?: string | Date | null
+  }>
 }
 
 const hasValue = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0
 
-const normalizeProviderLabel = (providerId?: string | null) =>
-  providerId?.replace(/^pp_/, "").replace(/_/g, " ").trim() ?? ""
+const normalizeProviderLabel = (providerId?: string | null) => {
+  const normalized =
+    providerId?.replace(/^pp_/, "").replace(/_/g, " ").trim() ?? ""
+
+  return normalized === "jibimo jibimo" || normalized === "jibimo"
+    ? "جیبیمو"
+    : normalized
+}
+
+const getStringValue = (...values: unknown[]) =>
+  values.find(hasValue)?.trim() ?? null
+
+const isPositiveAmount = (amount: OrderAmountValue) => {
+  if (typeof amount === "number") {
+    return Number.isFinite(amount) && amount > 0
+  }
+
+  if (typeof amount === "string") {
+    const parsed = Number(amount.trim().replace(/,/g, ""))
+
+    return Number.isFinite(parsed) && parsed > 0
+  }
+
+  return Boolean(amount)
+}
+
+const getCaptureAmount = (
+  payment: PaymentWithGatewayData,
+): OrderAmountValue => {
+  const capture = payment.captures?.find((item) =>
+    isPositiveAmount(item.raw_amount ?? item.amount),
+  )
+
+  return (
+    capture?.raw_amount ??
+    capture?.amount ??
+    payment.captured_amount ??
+    payment.amount
+  )
+}
+
+const getCaptureDate = (payment: PaymentWithGatewayData) =>
+  payment.captured_at ??
+  payment.captures?.find((capture) => capture.created_at)?.created_at ??
+  getStringValue(payment.data?.captured_at, payment.data?.verified_at) ??
+  payment.created_at
 
 const isStoreCreditReference = (value?: string | null) =>
   hasValue(value) && /store[-_\s]?credit|wallet|loyalty/i.test(value)
@@ -85,15 +144,49 @@ const getCreditLine = (order: AccountOrder) =>
     ),
   ) ?? null
 
+const isPaymentCaptured = (payment: PaymentWithGatewayData) =>
+  Boolean(
+    payment.captured_at ||
+    isPositiveAmount(payment.captured_amount) ||
+    payment.captures?.some((capture) =>
+      isPositiveAmount(capture.raw_amount ?? capture.amount),
+    ) ||
+    payment.data?.verify_status === "success" ||
+    payment.data?.transaction_status === "success",
+  )
+
 export function isOrderPaymentCaptured(order: AccountOrder) {
-  return order.payment_status === "captured"
+  const paymentStatus = order.payment_status as string | undefined
+
+  if (paymentStatus === "captured" || paymentStatus === "paid") {
+    return true
+  }
+
+  return (
+    order.payment_collections?.some((collection) =>
+      Boolean(
+        collection.status === "completed" ||
+        collection.completed_at ||
+        collection.captured_amount ||
+        collection.payments?.some((payment) =>
+          isPaymentCaptured(payment as PaymentWithGatewayData),
+        ),
+      ),
+    ) ?? false
+  )
 }
 
 export function getPrimaryPayment(order: AccountOrder): OrderPayment | null {
   return (
     order.payment_collections
       ?.flatMap((collection) => collection.payments ?? [])
-      .find(Boolean) ?? null
+      .find((payment) =>
+        isPaymentCaptured(payment as PaymentWithGatewayData),
+      ) ??
+    order.payment_collections
+      ?.flatMap((collection) => collection.payments ?? [])
+      .find(Boolean) ??
+    null
   )
 }
 
@@ -110,6 +203,41 @@ export function getPaymentMethodLabel(
   }
 
   return paymentInfo.provider ?? labels?.gatewayFallback ?? ""
+}
+
+export function getGatewayPaymentDisplayInfo(
+  payment: OrderPayment | null,
+): OrderPaymentInfo | null {
+  if (!payment || !isPaymentCaptured(payment as PaymentWithGatewayData)) {
+    return null
+  }
+
+  const gatewayPayment = payment as PaymentWithGatewayData
+  const data = gatewayPayment.data ?? {}
+  const providerId = payment.provider_id ?? getStringValue(data.provider)
+  const provider = normalizeProviderLabel(providerId)
+  const transactionId = getStringValue(
+    data.tracking_id,
+    data.trx,
+    data.transaction_id,
+  )
+  const paymentReference = getStringValue(
+    data.reference_id,
+    data.provider_reference,
+    data.reference,
+  )
+
+  return {
+    type: "gateway",
+    methodLabel: provider,
+    provider,
+    providerId,
+    amount: getCaptureAmount(gatewayPayment),
+    paidAt: getCaptureDate(gatewayPayment),
+    reference: transactionId ?? paymentReference ?? null,
+    transactionId,
+    paymentReference,
+  }
 }
 
 export function getOrderPaymentInfo(
@@ -133,20 +261,15 @@ export function getOrderPaymentInfo(
     }
   }
 
-  if (!payment) {
-    return null
-  }
+  return getGatewayPaymentDisplayInfo(payment)
+}
 
-  const provider = normalizeProviderLabel(payment.provider_id)
-
-  return {
-    type: "gateway",
-    methodLabel: provider,
-    provider,
-    amount: payment.amount,
-    paidAt: payment.captured_at ?? payment.created_at,
-    reference: payment.id,
-  }
+export function formatOrderPaymentAmount(
+  order: AccountOrder,
+  amount?: OrderAmountValue,
+  formatter?: typeof formatOrderAmount,
+) {
+  return formatter ? formatter(order, amount) : EMPTY_ORDER_VALUE
 }
 
 export function formatPaymentProvider(

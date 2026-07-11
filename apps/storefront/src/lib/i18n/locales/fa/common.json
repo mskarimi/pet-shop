@@ -585,7 +585,9 @@
       "paymentType": "نوع پرداخت",
       "paymentProvider": "درگاه / ارائه‌دهنده",
       "paymentWallet": "پرداخت با کیف پول",
-      "paymentGateway": "پرداخت آنلاین"
+      "paymentGateway": "پرداخت آنلاین",
+      "paymentTransactionId": "شناسه تراکنش",
+      "paymentProviderId": "شناسه ارائه‌دهنده"
     },
     "empty": {
       "title": "سفارشی برای نمایش وجود ندارد",
