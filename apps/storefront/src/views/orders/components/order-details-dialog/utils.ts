@@ -121,6 +121,9 @@ type OrderWithCreditLines = AccountOrder & {
     reference?: string | null
     reference_id?: string | null
     id?: string | null
+    created_at?: string | Date | null
+    updated_at?: string | Date | null
+    metadata?: OrderMetadata
   }>
   credit_line_total?: OrderAmountValue
 }
@@ -138,6 +141,8 @@ export type OrderPaymentInfo = {
 }
 
 type PaymentData = Record<string, unknown>
+
+type TimestampValue = string | Date | null | undefined
 
 type PaymentWithGatewayData = Omit<OrderPayment, "captures"> & {
   data?: PaymentData | null
@@ -187,14 +192,50 @@ const getCaptureAmount = (
   )
 }
 
+const isValidTimestamp = (value: unknown): value is string | Date => {
+  if (!(typeof value === "string" || value instanceof Date)) {
+    return false
+  }
+
+  const parsedDate = new Date(value)
+
+  return !Number.isNaN(parsedDate.getTime())
+}
+
+const firstValidTimestamp = (...values: unknown[]): string | Date | null =>
+  values.find(isValidTimestamp) ?? null
+
+const getPaymentDataTimestamp = (
+  data: PaymentData | null | undefined,
+  ...keys: string[]
+) => {
+  if (!data) {
+    return null
+  }
+
+  return firstValidTimestamp(...keys.map((key) => data[key]))
+}
+
 const getCaptureDate = (payment: PaymentWithGatewayData) =>
-  payment.captured_at ??
-  payment.captures?.find((capture) => capture.created_at)?.created_at ??
-  getStringValue(payment.data?.captured_at, payment.data?.verified_at) ??
-  payment.created_at
+  firstValidTimestamp(
+    payment.captured_at,
+    payment.captures?.find((capture) => isValidTimestamp(capture.created_at))
+      ?.created_at,
+    getPaymentDataTimestamp(
+      payment.data,
+      "captured_at",
+      "paid_at",
+      "verified_at",
+      "completed_at",
+    ),
+    payment.updated_at,
+    payment.created_at,
+  )
 
 const isStoreCreditReference = (value?: string | null) =>
-  hasValue(value) && /store[-_\s]?credit|wallet|loyalty/i.test(value)
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  /store[-_\s]?credit|wallet|loyalty/i.test(value)
 
 const getCreditLine = (order: AccountOrder) =>
   (order as OrderWithCreditLines).credit_lines?.find((creditLine) =>
@@ -247,6 +288,67 @@ export function getPrimaryPayment(order: AccountOrder): OrderPayment | null {
       .find(Boolean) ??
     null
   )
+}
+
+export function isWalletPayment(order: AccountOrder) {
+  return Boolean(getCreditLine(order))
+}
+
+export function isGatewayPayment(order: AccountOrder) {
+  const payment = getPrimaryPayment(order)
+
+  return Boolean(payment && !isWalletPayment(order))
+}
+
+export function getOrderPaymentDate(order: AccountOrder): string | Date | null {
+  const payment = getPrimaryPayment(order)
+  const creditLine = getCreditLine(order)
+
+  if (payment && !creditLine) {
+    return getCaptureDate(payment as PaymentWithGatewayData)
+  }
+
+  if (!creditLine) {
+    return null
+  }
+
+  const walletPayment = payment as PaymentWithGatewayData | null
+  const creditMetadata = creditLine.metadata
+
+  return firstValidTimestamp(
+    walletPayment?.captured_at,
+    walletPayment?.created_at,
+    getMetadataString(
+      creditMetadata,
+      "debited_at",
+      "debit_created_at",
+      "transaction_created_at",
+      "paid_at",
+      "captured_at",
+    ),
+    creditLine.created_at,
+    creditLine.updated_at,
+    walletPayment?.updated_at,
+    (
+      order as AccountOrder & {
+        paid_at?: TimestampValue
+        captured_at?: TimestampValue
+      }
+    ).paid_at,
+    (
+      order as AccountOrder & {
+        paid_at?: TimestampValue
+        captured_at?: TimestampValue
+      }
+    ).captured_at,
+    order.created_at,
+  )
+}
+
+export function formatOrderPaymentDate(
+  value: string | Date | null | undefined,
+) {
+  return isValidTimestamp(value) ? formatOrderDate(value) : null
 }
 
 export function getPaymentMethodLabel(
@@ -315,12 +417,17 @@ export function getOrderPaymentInfo(
       type: "wallet",
       methodLabel: "پرداخت با کیف پول",
       amount: creditLine.amount ?? orderWithCreditLines.credit_line_total,
+      paidAt: getOrderPaymentDate(order),
       reference:
         creditLine.reference_id ?? creditLine.id ?? creditLine.reference,
     }
   }
 
-  return getGatewayPaymentDisplayInfo(payment)
+  const gatewayPaymentInfo = getGatewayPaymentDisplayInfo(payment)
+
+  return gatewayPaymentInfo
+    ? { ...gatewayPaymentInfo, paidAt: getOrderPaymentDate(order) }
+    : null
 }
 
 export function formatOrderPaymentAmount(
