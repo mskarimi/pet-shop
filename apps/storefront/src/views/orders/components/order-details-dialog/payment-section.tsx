@@ -33,13 +33,13 @@ export function PaymentSection({ order }: PaymentSectionProps) {
         gatewayFallback: t("orders.details.paymentGateway"),
       }),
     },
-    {
-      label: t("orders.details.paymentType"),
-      value:
-        paymentInfo.type === "wallet"
-          ? t("orders.details.paymentWallet")
-          : paymentInfo.provider,
-    },
+    // {
+    //   label: t("orders.details.paymentType"),
+    //   value:
+    //     paymentInfo.type === "wallet"
+    //       ? t("orders.details.paymentWallet")
+    //       : paymentInfo.provider,
+    // },
     {
       label: t("orders.details.paymentAmount"),
       value:
@@ -63,10 +63,10 @@ export function PaymentSection({ order }: PaymentSectionProps) {
       label: t("orders.details.paymentReference"),
       value: paymentInfo.paymentReference ?? paymentInfo.reference,
     },
-    {
-      label: t("orders.details.paymentProvider"),
-      value: paymentInfo.provider,
-    },
+    // {
+    //   label: t("orders.details.paymentProvider"),
+    //   value: paymentInfo.provider,
+    // },
     {
       label: t("orders.details.paymentProviderId"),
       value: paymentInfo.providerId,

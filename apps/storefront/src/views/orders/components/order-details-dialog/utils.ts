@@ -363,7 +363,7 @@ export function getPaymentMethodLabel(
     return labels?.wallet ?? "پرداخت با کیف پول"
   }
 
-  return paymentInfo.provider ?? labels?.gatewayFallback ?? ""
+  return labels?.gatewayFallback ?? ""
 }
 
 export function getGatewayPaymentDisplayInfo(
