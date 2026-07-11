@@ -6,15 +6,20 @@ import { clearActiveCart } from "@lib/data/cart"
 import { useTranslate } from "@lib/i18n/client"
 import { clearActiveCartQueryState } from "@queries/cart-cache"
 import { queryKeys } from "@queries/keys"
+import { useWalletTopUpStatusQuery } from "@queries/wallet"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { PaymentResultCard } from "./components/payment-result-card"
+import { WalletTopUpResultCard } from "./components/wallet-top-up-result-card"
 import { usePaymentResultQuery } from "./services/use-payment-result"
+
 import type { PaymentResultStatus } from "./types"
 
 type PaymentResultViewProps = {
   resultId?: string
   walletOrderId?: string
+  walletTopUpMode?: boolean
+  walletTopUpId?: string
 }
 
 const statuses: PaymentResultStatus[] = [
@@ -34,11 +39,17 @@ const normalizeStatus = (status?: string): PaymentResultStatus =>
 export function PaymentResultView({
   resultId,
   walletOrderId,
+  walletTopUpMode = false,
+  walletTopUpId,
 }: PaymentResultViewProps) {
   const { t } = useTranslate()
   const queryClient = useQueryClient()
-  const query = usePaymentResultQuery(resultId)
+  const query = usePaymentResultQuery(walletTopUpMode ? undefined : resultId)
+  const walletTopUpQuery = useWalletTopUpStatusQuery(
+    walletTopUpMode ? walletTopUpId : undefined,
+  )
   const clearedResultIdRef = useRef<string | null>(null)
+  const invalidatedWalletTopUpIdRef = useRef<string | null>(null)
 
   const labels = useMemo(
     () => ({
@@ -81,10 +92,36 @@ export function PaymentResultView({
   }, [queryClient, walletOrderId])
 
   useEffect(() => {
+    const topUp = walletTopUpQuery.data?.top_up
+
+    if (
+      !walletTopUpMode ||
+      topUp?.status !== "succeeded" ||
+      !topUp.id ||
+      invalidatedWalletTopUpIdRef.current === topUp.id
+    ) {
+      return
+    }
+
+    invalidatedWalletTopUpIdRef.current = topUp.id
+
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.me }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.wallet.storeCreditAccounts,
+      }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+    ])
+  }, [queryClient, walletTopUpMode, walletTopUpQuery.data?.top_up])
+
+  useEffect(() => {
     const payment = query.data?.payment
     const orderId = payment?.order_id?.trim()
     const shouldClearCart =
-      query.data?.status === "success" && Boolean(orderId) && Boolean(resultId)
+      !walletTopUpMode &&
+      query.data?.status === "success" &&
+      Boolean(orderId) &&
+      Boolean(resultId)
 
     if (!shouldClearCart || clearedResultIdRef.current === resultId) {
       return
@@ -98,7 +135,43 @@ export function PaymentResultView({
         await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
         clearedResultIdRef.current = null
       })
-  }, [query.data?.payment, query.data?.status, queryClient, resultId])
+  }, [
+    query.data?.payment,
+    query.data?.status,
+    queryClient,
+    resultId,
+    walletTopUpMode,
+  ])
+
+  if (walletTopUpMode) {
+    const topUp = walletTopUpQuery.data?.top_up
+    const status = walletTopUpId
+      ? walletTopUpQuery.isError
+        ? "unknown"
+        : (topUp?.status ?? "unknown")
+      : "unknown"
+    const description = !walletTopUpId
+      ? t("wallet.result.unknown.missingIdDescription")
+      : walletTopUpQuery.isError
+        ? t("wallet.result.unknown.errorDescription")
+        : undefined
+
+    return (
+      <main
+        className="min-h-[70vh] bg-slate-50 px-4 py-10 small:py-16"
+        dir="rtl"
+      >
+        <div className="mx-auto max-w-2xl">
+          <WalletTopUpResultCard
+            status={status}
+            topUp={topUp}
+            isLoading={Boolean(walletTopUpId) && walletTopUpQuery.isPending}
+            description={description}
+          />
+        </div>
+      </main>
+    )
+  }
 
   if (walletOrderId) {
     return (

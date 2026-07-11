@@ -13,28 +13,52 @@ type PaymentResultPageProps = {
     result_id?: string | string[]
     order_id?: string | string[]
     wallet_success?: string | string[]
+    type?: string | string[]
+    mode?: string | string[]
+    payment_type?: string | string[]
+    flow?: string | string[]
+    top_up_id?: string | string[]
+    topUpId?: string | string[]
+    top_up?: string | string[]
+    id?: string | string[]
   }>
 }
+
+const firstParam = (value?: string | string[]) =>
+  Array.isArray(value) ? value[0] : value
+
+const WALLET_TOP_UP_TYPES = new Set([
+  "wallet_top_up",
+  "wallet-top-up",
+  "walletTopUp",
+])
 
 export default async function PaymentResultPage({
   searchParams,
 }: PaymentResultPageProps) {
   const params = await searchParams
-  const resultId = Array.isArray(params.result_id)
-    ? params.result_id[0]
-    : params.result_id
+  const resultId = firstParam(params.result_id)
+  const orderId = firstParam(params.order_id)
+  const walletSuccess = firstParam(params.wallet_success)
 
-  const orderId = Array.isArray(params.order_id)
-    ? params.order_id[0]
-    : params.order_id
-  const walletSuccess = Array.isArray(params.wallet_success)
-    ? params.wallet_success[0]
-    : params.wallet_success
+  const resultType =
+    firstParam(params.type) ??
+    firstParam(params.mode) ??
+    firstParam(params.payment_type) ??
+    firstParam(params.flow)
+  const isWalletTopUp = resultType ? WALLET_TOP_UP_TYPES.has(resultType) : false
+  const walletTopUpId =
+    firstParam(params.top_up_id) ??
+    firstParam(params.topUpId) ??
+    firstParam(params.top_up) ??
+    firstParam(params.id)
 
   return (
     <PaymentResultView
       resultId={resultId}
       walletOrderId={walletSuccess ? orderId : undefined}
+      walletTopUpId={isWalletTopUp ? walletTopUpId : undefined}
+      walletTopUpMode={isWalletTopUp}
     />
   )
 }
