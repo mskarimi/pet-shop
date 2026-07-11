@@ -587,7 +587,10 @@
       "paymentWallet": "پرداخت با کیف پول",
       "paymentGateway": "پرداخت آنلاین",
       "paymentTransactionId": "شناسه تراکنش",
-      "paymentProviderId": "شناسه ارائه‌دهنده"
+      "paymentProviderId": "شناسه ارائه‌دهنده",
+      "recipient": "تحویل‌گیرنده",
+      "shippingInfoTitle": "اطلاعات ارسال",
+      "contactInfoTitle": "اطلاعات تماس"
     },
     "empty": {
       "title": "سفارشی برای نمایش وجود ندارد",

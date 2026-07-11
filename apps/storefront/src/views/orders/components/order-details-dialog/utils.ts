@@ -2,47 +2,112 @@ import type { AccountOrder, AccountOrderLineItem } from "../../types"
 import { EMPTY_ORDER_VALUE, formatOrderDate } from "../../utils"
 import type { formatOrderAmount } from "../../utils"
 
-const formatName = (firstName?: string | null, lastName?: string | null) =>
-  [firstName, lastName]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join(" ")
+type OrderAddress = NonNullable<
+  AccountOrder["shipping_address"] | AccountOrder["billing_address"]
+>
+type OrderMetadata = Record<string, unknown> | null | undefined
 
-export function formatCustomer(order: AccountOrder) {
-  const address = order.shipping_address ?? order.billing_address
-  const customerName = formatName(
-    order.customer?.first_name,
-    order.customer?.last_name,
-  )
-  const addressName = formatName(address?.first_name, address?.last_name)
+const trimValue = (value?: string | null) => value?.trim() ?? ""
 
-  return customerName || addressName || order.email || EMPTY_ORDER_VALUE
+const getStringValue = (...values: unknown[]) =>
+  values
+    .find(
+      (value): value is string =>
+        typeof value === "string" && value.trim().length > 0,
+    )
+    ?.trim() ?? null
+
+const getMetadataString = (metadata: OrderMetadata, ...keys: string[]) => {
+  if (!metadata || typeof metadata !== "object") {
+    return null
+  }
+
+  return getStringValue(...keys.map((key) => metadata[key]))
 }
 
-export function formatDeliveryAddress(order: AccountOrder) {
-  const address = order.shipping_address ?? order.billing_address
-  const streetLine = [address?.address_1, address?.address_2]
-    .map((value) => value?.trim())
+export const formatOrderFullName = (
+  firstName?: string | null,
+  lastName?: string | null,
+) => [trimValue(firstName), trimValue(lastName)].filter(Boolean).join(" ")
+
+const getOrderMetadata = (order: AccountOrder): OrderMetadata =>
+  (order as AccountOrder & { metadata?: OrderMetadata }).metadata
+
+const getAddressMetadata = (address?: OrderAddress | null): OrderMetadata =>
+  (address as (OrderAddress & { metadata?: OrderMetadata }) | null | undefined)
+    ?.metadata
+
+const getPreferredAddress = (order: AccountOrder) =>
+  order.shipping_address ?? order.billing_address ?? null
+
+export type OrderShippingInfo = {
+  recipientName?: string
+  phone?: string
+  province?: string
+  city?: string
+  addressLine?: string
+  postalCode?: string
+}
+
+export type OrderContactInfo = {
+  customerName?: string
+  phone?: string
+}
+
+export const formatOrderAddress = (info: OrderShippingInfo) =>
+  [info.province, info.city, info.addressLine].filter(Boolean).join("، ")
+
+export function getOrderShippingInfo(order: AccountOrder): OrderShippingInfo {
+  const address = getPreferredAddress(order)
+  const metadata = getAddressMetadata(address)
+  const addressLine = [address?.address_1, address?.address_2]
+    .map(trimValue)
     .filter(Boolean)
     .join("، ")
-  const cityLine = [address?.city, address?.province]
-    .map((value) => value?.trim())
-    .filter(Boolean)
-    .join("، ")
 
-  return [cityLine, streetLine].filter(Boolean).join("، ")
+  return {
+    recipientName:
+      formatOrderFullName(address?.first_name, address?.last_name) || undefined,
+    phone: getStringValue(address?.phone) ?? undefined,
+    province:
+      getStringValue(
+        address?.province,
+        getMetadataString(
+          metadata,
+          "province_name",
+          "provinceName",
+          "province_label",
+        ),
+      ) ?? undefined,
+    city:
+      getStringValue(
+        address?.city,
+        getMetadataString(metadata, "city_name", "cityName", "city_label"),
+      ) ?? undefined,
+    addressLine: addressLine || undefined,
+    postalCode: getStringValue(address?.postal_code) ?? undefined,
+  }
 }
 
-export function formatDeliveryPostalCode(order: AccountOrder) {
-  const address = order.shipping_address ?? order.billing_address
+export function getOrderContactInfo(order: AccountOrder): OrderContactInfo {
+  const address = getPreferredAddress(order)
+  const orderMetadata = getOrderMetadata(order)
 
-  return address?.postal_code?.trim() ?? EMPTY_ORDER_VALUE
-}
-
-export function formatDeliveryPhone(order: AccountOrder) {
-  const address = order.shipping_address ?? order.billing_address
-
-  return address?.phone?.trim() ?? EMPTY_ORDER_VALUE
+  return {
+    customerName:
+      formatOrderFullName(
+        order.customer?.first_name,
+        order.customer?.last_name,
+      ) ||
+      formatOrderFullName(address?.first_name, address?.last_name) ||
+      undefined,
+    phone:
+      getStringValue(
+        order.customer?.phone,
+        address?.phone,
+        getMetadataString(orderMetadata, "phone", "customer_phone"),
+      ) ?? undefined,
+  }
 }
 
 type OrderPaymentCollection = NonNullable<
@@ -84,9 +149,6 @@ type PaymentWithGatewayData = Omit<OrderPayment, "captures"> & {
   }>
 }
 
-const hasValue = (value: unknown): value is string =>
-  typeof value === "string" && value.trim().length > 0
-
 const normalizeProviderLabel = (providerId?: string | null) => {
   const normalized =
     providerId?.replace(/^pp_/, "").replace(/_/g, " ").trim() ?? ""
@@ -95,9 +157,6 @@ const normalizeProviderLabel = (providerId?: string | null) => {
     ? "جیبیمو"
     : normalized
 }
-
-const getStringValue = (...values: unknown[]) =>
-  values.find(hasValue)?.trim() ?? null
 
 const isPositiveAmount = (amount: OrderAmountValue) => {
   if (typeof amount === "number") {
