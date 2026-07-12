@@ -8,6 +8,7 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
+import Wallet from "@modules/common/icons/wallet"
 import { useState, useTransition } from "react"
 
 type UserAccountPopoverProps = {
@@ -109,6 +110,16 @@ const UserAccountPopover = ({
           >
             <Package size={18} aria-hidden="true" />
             <span>{t("account.orders")}</span>
+          </LocalizedClientLink>
+
+          <LocalizedClientLink
+            href="/account/wallet"
+            onClick={close}
+            className="flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            data-testid="nav-account-wallet-link"
+          >
+            <Wallet size={18} aria-hidden="true" />
+            <span>{t("account.wallet")}</span>
           </LocalizedClientLink>
         </div>
 
