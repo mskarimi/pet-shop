@@ -35925,6 +35925,14 @@
         ],
         "summary": "Get the authenticated customer wallet",
         "description": "Returns normalized wallet/store-credit data for the authenticated customer. Balances are read from @medusajs/loyalty-plugin store-credit accounts and no frontend-provided account or customer identifiers are trusted.",
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Normalized wallet response.",
@@ -35932,6 +35940,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WalletResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/customers/me/wallet/transactions": {
+      "get": {
+        "tags": [
+          "Store Credit",
+          "Store API (custom)"
+        ],
+        "summary": "List authenticated customer wallet transactions",
+        "description": "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions newest first. Amounts are integer Rial values.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum number of transactions to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Number of newest transactions to skip."
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wallet transaction history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTransactionsResponse"
                 }
               }
             }
@@ -39468,6 +39551,113 @@
         },
         "required": [
           "wallet"
+        ]
+      },
+      "WalletTransaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "wallet_top_up",
+              "wallet_payment",
+              "order_cancellation_refund",
+              "manual_credit",
+              "manual_debit"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "credit",
+              "debit"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Transaction amount in Rial."
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "irr"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "order_display_id": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metadata": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "direction",
+          "amount",
+          "currency_code",
+          "created_at"
+        ]
+      },
+      "WalletTransactionsResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "transactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletTransaction"
+            }
+          },
+          "count": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "transactions",
+          "count",
+          "limit",
+          "offset"
         ]
       },
       "CompleteCartWithStoreCreditResponse": {

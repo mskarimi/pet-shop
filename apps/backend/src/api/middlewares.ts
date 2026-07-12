@@ -1,10 +1,16 @@
-import { authenticate, defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http"
-import swaggerUi from "swagger-ui-express"
+import {
+  authenticate,
+  defineMiddlewares,
+  validateAndTransformBody,
+  validateAndTransformQuery,
+} from "@medusajs/framework/http";
+import swaggerUi from "swagger-ui-express";
 
-import { createOpenApiDocument, isApiDocsEnabled } from "./openapi"
-import { StoreCancelOrderToWallet } from "./store/orders/[id]/cancel-to-wallet/validators"
-import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/complete-with-store-credit/validators"
-import { StoreWalletTopUpInitiate } from "./store/wallet/top-up/initiate/validators"
+import { createOpenApiDocument, isApiDocsEnabled } from "./openapi";
+import { StoreCancelOrderToWallet } from "./store/orders/[id]/cancel-to-wallet/validators";
+import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/complete-with-store-credit/validators";
+import { StoreWalletTopUpInitiate } from "./store/wallet/top-up/initiate/validators";
+import { StoreGetWalletTransactions } from "./store/customers/me/wallet/transactions/validators";
 
 // Development-only API documentation. Visit http://localhost:9000/swagger for
 // Swagger UI or http://localhost:9000/api-docs for the full OpenAPI JSON.
@@ -15,6 +21,27 @@ export default defineMiddlewares({
       method: ["GET"],
       matcher: "/store/customers/me/wallet",
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/customers/me/wallet/transactions",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformQuery(StoreGetWalletTransactions, {
+          defaults: [
+            "id",
+            "account_id",
+            "amount",
+            "type",
+            "reference",
+            "reference_id",
+            "note",
+            "metadata",
+            "created_at",
+          ],
+          isList: true,
+        }),
+      ],
     },
     {
       method: ["POST"],
@@ -52,21 +79,21 @@ export default defineMiddlewares({
     },
     ...(isApiDocsEnabled()
       ? [
-        {
-          matcher: "/swagger",
-          middlewares: [
-            ...swaggerUi.serve,
-            swaggerUi.setup(createOpenApiDocument(), {
-              explorer: true,
-              swaggerOptions: {
-                url: "/api-docs",
-                persistAuthorization: false,
-                displayRequestDuration: true,
-              },
-            }),
-          ],
-        },
-      ]
-    : []),
+          {
+            matcher: "/swagger",
+            middlewares: [
+              ...swaggerUi.serve,
+              swaggerUi.setup(createOpenApiDocument(), {
+                explorer: true,
+                swaggerOptions: {
+                  url: "/api-docs",
+                  persistAuthorization: false,
+                  displayRequestDuration: true,
+                },
+              }),
+            ],
+          },
+        ]
+      : []),
   ],
-})
+});

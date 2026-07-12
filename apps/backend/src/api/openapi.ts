@@ -5,14 +5,7 @@ import { createRequire } from "node:module"
 
 import { z } from "zod"
 
-type HttpMethod =
-  | "get"
-  | "post"
-  | "put"
-  | "patch"
-  | "delete"
-  | "options"
-  | "head"
+type HttpMethod = "get" | "post" | "put" | "patch" | "delete" | "options" | "head"
 
 type JsonSchema = Record<string, unknown>
 
@@ -72,15 +65,7 @@ type MiddlewareMetadata = {
 
 const nodeRequire = createRequire(__filename)
 
-const HTTP_METHODS = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "OPTIONS",
-  "HEAD",
-] as const
+const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"] as const
 const METHOD_EXPORT_PATTERN =
   /exports\.(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=|export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=/g
 
@@ -89,7 +74,10 @@ const requestOtpSchema = z.object({
 })
 
 const verifyOtpSchema = requestOtpSchema.extend({
-  otp: z.string().regex(/^\d{6}$/).describe("Six digit one-time password."),
+  otp: z
+    .string()
+    .regex(/^\d{6}$/)
+    .describe("Six digit one-time password."),
 })
 
 const successResponseSchema = z.object({
@@ -131,10 +119,7 @@ const mockJibimoStatusSchema = {
 export const isApiDocsEnabled = () => {
   const nodeEnv = process.env.NODE_ENV || "development"
 
-  return (
-    process.env.ENABLE_API_DOCS === "true" ||
-    ["development", "local", "test"].includes(nodeEnv)
-  )
+  return process.env.ENABLE_API_DOCS === "true" || ["development", "local", "test"].includes(nodeEnv)
 }
 
 const sanitizeJsonSchema = (schema: unknown): unknown => {
@@ -175,13 +160,7 @@ const getMedusaApiPath = () => {
 const getLoyaltyPluginApiPath = () => {
   const loyaltyPackagePath = nodeRequire.resolve("@medusajs/loyalty-plugin/package.json")
 
-  return path.join(
-    path.dirname(loyaltyPackagePath),
-    ".medusa",
-    "server",
-    "src",
-    "api",
-  )
+  return path.join(path.dirname(loyaltyPackagePath), ".medusa", "server", "src", "api")
 }
 
 const getRouteRoots = (): RouteRoot[] => {
@@ -206,9 +185,7 @@ const getRouteRoots = (): RouteRoot[] => {
 
 const toOpenApiPath = (relativeDir: string) => {
   const normalized = relativeDir.split(path.sep).join("/")
-  const withLeadingSlash = normalized.startsWith("/")
-    ? normalized
-    : `/${normalized}`
+  const withLeadingSlash = normalized.startsWith("/") ? normalized : `/${normalized}`
 
   return withLeadingSlash
     .replace(/\[([^\]]+)\]/g, "{$1}")
@@ -224,9 +201,7 @@ const getRouteMethods = (routeFilePath: string) => {
   METHOD_EXPORT_PATTERN.lastIndex = 0
 
   while ((match = METHOD_EXPORT_PATTERN.exec(source))) {
-    const method = (match[1] ||
-      match[2] ||
-      match[3]) as (typeof HTTP_METHODS)[number]
+    const method = (match[1] || match[2] || match[3]) as (typeof HTTP_METHODS)[number]
 
     methods.add(method.toLowerCase() as HttpMethod)
   }
@@ -284,26 +259,21 @@ const getQueryParameters = (schema: JsonSchema) => {
         style: "form",
         explode: true,
         schema,
-        description:
-          "Query parameters generated from the route's Medusa zod validator. Nested filters use Medusa's query serialization conventions.",
+        description: "Query parameters generated from the route's Medusa zod validator. Nested filters use Medusa's query serialization conventions.",
       },
     ]
   }
 
-  return Object.entries(properties as Record<string, JsonSchema>).map(
-    ([name, propertySchema]) => ({
-      name,
-      in: "query",
-      required: required.includes(name),
-      style: propertySchema.type === "object" ? "deepObject" : "form",
-      explode: true,
-      schema: propertySchema,
-      description:
-        propertySchema.type === "object"
-          ? "Generated from a Medusa zod query validator. Nested filters use Medusa's query serialization conventions."
-          : "Generated from a Medusa zod query validator.",
-    }),
-  )
+  return Object.entries(properties as Record<string, JsonSchema>).map(([name, propertySchema]) => ({
+    name,
+    in: "query",
+    required: required.includes(name),
+    style: propertySchema.type === "object" ? "deepObject" : "form",
+    explode: true,
+    schema: propertySchema,
+    description:
+      propertySchema.type === "object" ? "Generated from a Medusa zod query validator. Nested filters use Medusa's query serialization conventions." : "Generated from a Medusa zod query validator.",
+  }))
 }
 
 const getTag = (apiPath: string, custom: boolean) => {
@@ -313,6 +283,10 @@ const getTag = (apiPath: string, custom: boolean) => {
 
   if (apiPath.startsWith("/store/wallet/top-up") || apiPath.startsWith("/store/wallet/top-ups")) {
     return "Wallet Top Up"
+  }
+
+  if (apiPath.startsWith("/store/customers/me/wallet")) {
+    return "Store Credit"
   }
 
   if (apiPath.startsWith("/store/customers")) {
@@ -362,15 +336,10 @@ const getTag = (apiPath: string, custom: boolean) => {
   return custom ? "Store API (custom)" : "Store API"
 }
 
-const getSecurity = (
-  apiPath: string,
-  middleware?: MiddlewareMetadata,
-): Array<Record<string, string[]>> | undefined => {
+const getSecurity = (apiPath: string, middleware?: MiddlewareMetadata): Array<Record<string, string[]>> | undefined => {
   if (middleware?.auth?.length) {
     const auth = middleware.auth[0]
-    const allowUnauthenticated = Boolean(
-      auth.options?.allowUnauthenticated || auth.options?.allowUnregistered,
-    )
+    const allowUnauthenticated = Boolean(auth.options?.allowUnauthenticated || auth.options?.allowUnregistered)
 
     if (allowUnauthenticated) {
       return undefined
@@ -388,6 +357,7 @@ const getSecurity = (
   if (
     apiPath.startsWith("/store/wallet/top-up") ||
     apiPath.startsWith("/store/wallet/top-ups") ||
+    apiPath.startsWith("/store/customers/me/wallet") ||
     apiPath.startsWith("/store/store-credit-accounts") ||
     apiPath === "/store/carts/{id}/store-credits"
   ) {
@@ -428,8 +398,7 @@ const createDefaultResponses = (apiPath: string, method: HttpMethod) => {
 
   return {
     [successStatus]: {
-      description:
-        "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available.",
+      description: "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available.",
     },
     "400": createSchemaResponse("Validation error.", "#/components/schemas/ErrorResponse"),
     "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
@@ -439,17 +408,15 @@ const createDefaultResponses = (apiPath: string, method: HttpMethod) => {
   }
 }
 
-const getManualOperation = (
-  apiPath: string,
-  method: HttpMethod,
-): Partial<OpenApiOperation> | undefined => {
+const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenApiOperation> | undefined => {
   if (apiPath === "/store/auth/otp/request" && method === "post") {
     return {
       tags: ["OTP", "Auth"],
       summary: "Request a customer OTP",
-      description:
-        "Starts the custom phone OTP flow. The request body schema is generated from the zod validator used by the route handler.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/RequestOtpInput" }),
+      description: "Starts the custom phone OTP flow. The request body schema is generated from the zod validator used by the route handler.",
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/RequestOtpInput",
+      }),
       responses: {
         "200": createSchemaResponse("OTP request accepted.", "#/components/schemas/SuccessResponse"),
         "400": createSchemaResponse("Invalid or missing phone number.", "#/components/schemas/OtpAuthErrorResponse"),
@@ -464,9 +431,10 @@ const getManualOperation = (
     return {
       tags: ["OTP", "Auth"],
       summary: "Verify a customer OTP",
-      description:
-        "Completes the custom phone OTP flow and returns the stable response shape returned by the OTP service.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/VerifyOtpInput" }),
+      description: "Completes the custom phone OTP flow and returns the stable response shape returned by the OTP service.",
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/VerifyOtpInput",
+      }),
       responses: {
         "200": createSchemaResponse("OTP verified.", "#/components/schemas/VerifyOtpResponse"),
         "400": createSchemaResponse("Invalid, expired, consumed, or malformed OTP request.", "#/components/schemas/OtpAuthErrorResponse"),
@@ -504,16 +472,24 @@ const getManualOperation = (
           description: "Invalid or missing mock transaction id.",
           content: {
             "text/plain": {
-              schema: { type: "string", example: "Invalid mock Jibimo transaction" },
+              schema: {
+                type: "string",
+                example: "Invalid mock Jibimo transaction",
+              },
             },
           },
         },
         "404": {
           description: "Mock gateway is disabled, unavailable, or no payment session exists for trx.",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+            },
             "text/plain": {
-              schema: { type: "string", example: "Mock Jibimo transaction was not found" },
+              schema: {
+                type: "string",
+                example: "Mock Jibimo transaction was not found",
+              },
             },
           },
         },
@@ -561,14 +537,15 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-
-
   if (apiPath === "/store/wallet/top-up/initiate" && method === "post") {
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: "Initiate a Jibimo wallet top-up",
-      description: "Customer-authenticated wallet top-up initiation. The request amount is always a positive integer Rial value; a frontend may accept Toman from users, but it must convert and send Rial to this backend. The backend creates an independent pending wallet_top_up record with currency_code=irr and passes a wallet-specific return_url to Jibimo.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/WalletTopUpInitiateInput" }),
+      description:
+        "Customer-authenticated wallet top-up initiation. The request amount is always a positive integer Rial value; a frontend may accept Toman from users, but it must convert and send Rial to this backend. The backend creates an independent pending wallet_top_up record with currency_code=irr and passes a wallet-specific return_url to Jibimo.",
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/WalletTopUpInitiateInput",
+      }),
       responses: {
         "200": createSchemaResponse("Pending top-up plus payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
         "400": createSchemaResponse("Invalid amount.", "#/components/schemas/ErrorResponse"),
@@ -582,14 +559,51 @@ const getManualOperation = (
     return {
       tags: ["Wallet Top Up", "Public gateway"],
       summary: "Handle a Jibimo wallet top-up callback",
-      description: "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
+      description:
+        "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
       parameters: [
-        { name: "trx", in: "query", required: false, schema: { type: "string", pattern: "^mock_jibimo_trx_" }, description: "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id." },
-        { name: "transaction_id", in: "query", required: false, schema: { type: "string", pattern: "^mock_jibimo_trx_" }, description: "Alias for trx used by gateway-style callbacks." },
-        { name: "reference", in: "query", required: false, schema: { type: "string" }, description: "Wallet top-up payment reference. payment_reference is also accepted by the implementation." },
-        { name: "payment_reference", in: "query", required: false, schema: { type: "string" }, description: "Alias for reference." },
-        { name: "mock_status", in: "query", required: false, schema: mockJibimoStatusSchema, description: "Mock verification outcome used by the local/mock Jibimo flow." },
-        { name: "status", in: "query", required: false, schema: mockJibimoStatusSchema, description: "Alias for mock_status used by gateway-style callbacks." },
+        {
+          name: "trx",
+          in: "query",
+          required: false,
+          schema: { type: "string", pattern: "^mock_jibimo_trx_" },
+          description: "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id.",
+        },
+        {
+          name: "transaction_id",
+          in: "query",
+          required: false,
+          schema: { type: "string", pattern: "^mock_jibimo_trx_" },
+          description: "Alias for trx used by gateway-style callbacks.",
+        },
+        {
+          name: "reference",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Wallet top-up payment reference. payment_reference is also accepted by the implementation.",
+        },
+        {
+          name: "payment_reference",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Alias for reference.",
+        },
+        {
+          name: "mock_status",
+          in: "query",
+          required: false,
+          schema: mockJibimoStatusSchema,
+          description: "Mock verification outcome used by the local/mock Jibimo flow.",
+        },
+        {
+          name: "status",
+          in: "query",
+          required: false,
+          schema: mockJibimoStatusSchema,
+          description: "Alias for mock_status used by gateway-style callbacks.",
+        },
       ],
       responses: {
         "302": {
@@ -610,7 +624,9 @@ const getManualOperation = (
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: apiPath.endsWith("top-ups") ? "List authenticated customer wallet top-ups" : "Get an authenticated customer wallet top-up",
-      description: apiPath.endsWith("top-ups") ? "Customer-authenticated wallet top-up history endpoint. It returns only the current customer's top-up history, ordered newest first, with the implementation currently limiting results to 50 records." : "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records; another customer's top-up returns an authorization error.",
+      description: apiPath.endsWith("top-ups")
+        ? "Customer-authenticated wallet top-up history endpoint. It returns only the current customer's top-up history, ordered newest first, with the implementation currently limiting results to 50 records."
+        : "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records; another customer's top-up returns an authorization error.",
       responses: {
         "200": createSchemaResponse("Wallet top-up response.", apiPath.endsWith("top-ups") ? "#/components/schemas/WalletTopUpsResponse" : "#/components/schemas/WalletTopUpResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
@@ -627,7 +643,9 @@ const getManualOperation = (
       summary: "Cancel a paid order and refund to wallet",
       description:
         "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/CancelOrderToWalletInput" }),
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/CancelOrderToWalletInput",
+      }),
       responses: {
         "200": createSchemaResponse("Order canceled and wallet/store-credit refund credited once.", "#/components/schemas/CancelOrderToWalletResponse"),
         "400": createSchemaResponse("Order is already canceled, already refunded to wallet, fulfilled/shipped, unpaid, or has no refundable amount.", "#/components/schemas/ErrorResponse"),
@@ -653,7 +671,6 @@ const getManualOperation = (
       },
     } satisfies Partial<OpenApiOperation>
   }
-
 
   if (apiPath === "/store/locations/provinces" && method === "get") {
     return {
@@ -684,10 +701,21 @@ const getManualOperation = (
     return {
       tags: ["Location", "Store API (custom)"],
       summary: "Validate a province and city pair",
-      description: "Validates that province_code and city_code are active and that the city belongs to the province. Frontends can use the returned Persian names as normal Medusa address province/city field values.",
+      description:
+        "Validates that province_code and city_code are active and that the city belongs to the province. Frontends can use the returned Persian names as normal Medusa address province/city field values.",
       parameters: [
-        { name: "province_code", in: "query", required: true, schema: { type: "string" } },
-        { name: "city_code", in: "query", required: true, schema: { type: "string" } },
+        {
+          name: "province_code",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+        },
+        {
+          name: "city_code",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+        },
       ],
       responses: {
         "200": createSchemaResponse("Valid location pair.", "#/components/schemas/LocationValidationResponse"),
@@ -697,11 +725,43 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/customers/me/wallet/transactions" && method === "get") {
+    return {
+      tags: ["Store Credit", "Store API (custom)"],
+      summary: "List authenticated customer wallet transactions",
+      description:
+        "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions newest first. Amounts are integer Rial values.",
+      security: [{ customerBearerAuth: [] }, { customerSession: [] }],
+      parameters: [
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          description: "Maximum number of transactions to return.",
+        },
+        {
+          name: "offset",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 0, default: 0 },
+          description: "Number of newest transactions to skip.",
+        },
+      ],
+      responses: {
+        "200": createSchemaResponse("Wallet transaction history.", "#/components/schemas/WalletTransactionsResponse"),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/customers/me/wallet" && method === "get") {
     return {
       tags: ["Store Credit", "Store API (custom)"],
       summary: "Get the authenticated customer wallet",
-      description: "Returns normalized wallet/store-credit data for the authenticated customer. Balances are read from @medusajs/loyalty-plugin store-credit accounts and no frontend-provided account or customer identifiers are trusted.",
+      description:
+        "Returns normalized wallet/store-credit data for the authenticated customer. Balances are read from @medusajs/loyalty-plugin store-credit accounts and no frontend-provided account or customer identifiers are trusted.",
       responses: {
         "200": createSchemaResponse("Normalized wallet response.", "#/components/schemas/WalletResponse"),
         "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
@@ -710,17 +770,22 @@ const getManualOperation = (
     } satisfies Partial<OpenApiOperation>
   }
 
-
   if (apiPath === "/store/carts/{cart_id}/complete-with-store-credit" && method === "post") {
     return {
       tags: ["Store Credit", "Cart", "Store API (custom)"],
       summary: "Complete a cart fully with wallet/store credit",
-      description: "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
-      requestBody: createJsonRequestBody({ $ref: "#/components/schemas/CompleteCartWithStoreCreditInput" }),
+      description:
+        "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/CompleteCartWithStoreCreditInput",
+      }),
       responses: {
         "200": createSchemaResponse("Cart was already completed by a previous wallet checkout request.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
         "201": createSchemaResponse("Wallet credit covered the full cart total and a Medusa order was created.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
-        "400": createSchemaResponse("Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse(
+          "Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
+          "#/components/schemas/ErrorResponse",
+        ),
         "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
@@ -728,7 +793,6 @@ const getManualOperation = (
       },
     } satisfies Partial<OpenApiOperation>
   }
-
 
   if (apiPath.includes("store-credit-accounts") || apiPath === "/store/carts/{id}/store-credits") {
     const isStore = apiPath.startsWith("/store")
@@ -739,15 +803,16 @@ const getManualOperation = (
         : apiPath === "/store/carts/{id}/store-credits"
           ? "#/components/schemas/LoyaltyCartResponse"
           : "#/components/schemas/LoyaltyStoreCreditAccountResponse"
-    const requestSchema = apiPath === "/admin/store-credit-accounts" && method === "post"
-      ? "#/components/schemas/LoyaltyCreateStoreCreditAccountInput"
-      : apiPath === "/admin/store-credit-accounts/{id}/credit" && method === "post"
-        ? "#/components/schemas/LoyaltyCreditStoreCreditAccountInput"
-        : apiPath === "/store/store-credit-accounts/claim" && method === "post"
-          ? "#/components/schemas/LoyaltyClaimStoreCreditAccountInput"
-          : apiPath === "/store/carts/{id}/store-credits" && method === "post"
-            ? "#/components/schemas/LoyaltyAddStoreCreditsToCartInput"
-            : undefined
+    const requestSchema =
+      apiPath === "/admin/store-credit-accounts" && method === "post"
+        ? "#/components/schemas/LoyaltyCreateStoreCreditAccountInput"
+        : apiPath === "/admin/store-credit-accounts/{id}/credit" && method === "post"
+          ? "#/components/schemas/LoyaltyCreditStoreCreditAccountInput"
+          : apiPath === "/store/store-credit-accounts/claim" && method === "post"
+            ? "#/components/schemas/LoyaltyClaimStoreCreditAccountInput"
+            : apiPath === "/store/carts/{id}/store-credits" && method === "post"
+              ? "#/components/schemas/LoyaltyAddStoreCreditsToCartInput"
+              : undefined
 
     return {
       tags: ["Store Credit", isStore && apiPath.startsWith("/store/carts") ? "Cart" : isStore ? "Store API" : "Admin API"],
@@ -768,8 +833,7 @@ const getManualOperation = (
   if (["/store/custom", "/admin/custom"].includes(apiPath) && method === "get") {
     return {
       summary: `${method.toUpperCase()} ${apiPath}`,
-      description:
-        "Project-specific health-style route that returns HTTP 200 with no response body.",
+      description: "Project-specific health-style route that returns HTTP 200 with no response body.",
       responses: {
         "200": { description: "OK. No response body." },
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
@@ -795,18 +859,14 @@ const createOperation = ({
 }): OpenApiOperation => {
   const manualOperation = getManualOperation(apiPath, method)
   const pathParameters = getPathParameters(apiPath)
-  const parameters: unknown[] = [
-    ...pathParameters,
-    ...(manualOperation?.parameters ?? []),
-  ]
+  const parameters: unknown[] = [...pathParameters, ...(manualOperation?.parameters ?? [])]
   const schemaNotes = [...(middleware?.schemaNotes ?? [])]
 
   if (middleware?.querySchema) {
     parameters.push(...getQueryParameters(middleware.querySchema))
   }
 
-  const requestBody = manualOperation?.requestBody ??
-    (middleware?.bodySchema ? createJsonRequestBody(middleware.bodySchema) : undefined)
+  const requestBody = manualOperation?.requestBody ?? (middleware?.bodySchema ? createJsonRequestBody(middleware.bodySchema) : undefined)
   const security = getSecurity(apiPath, middleware)
 
   return {
@@ -829,8 +889,7 @@ const createOperation = ({
   }
 }
 
-const escapeRegex = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 const routeMatchesMiddleware = (apiPath: string, method: HttpMethod, middleware: MiddlewareMetadata) => {
   const normalizedMatcher = toOpenApiPath(middleware.matcher)
@@ -850,26 +909,14 @@ const routeMatchesMiddleware = (apiPath: string, method: HttpMethod, middleware:
     .join("/")
   const matcherRegex = new RegExp(`^${matcherPattern}/?$`)
 
-  const methodMatches =
-    middleware.methods.includes("ALL") ||
-    middleware.methods.includes(method.toUpperCase())
-  const wildcardMatches =
-    middleware.matcher.endsWith("*") && apiPath.startsWith(normalizedMatcher)
+  const methodMatches = middleware.methods.includes("ALL") || middleware.methods.includes(method.toUpperCase())
+  const wildcardMatches = middleware.matcher.endsWith("*") && apiPath.startsWith(normalizedMatcher)
 
-  return (
-    methodMatches &&
-    (normalizedMatcher === apiPath || wildcardMatches || matcherRegex.test(apiPath))
-  )
+  return methodMatches && (normalizedMatcher === apiPath || wildcardMatches || matcherRegex.test(apiPath))
 }
 
-const getMiddlewareForRoute = (
-  apiPath: string,
-  method: HttpMethod,
-  middlewareMetadata: MiddlewareMetadata[],
-) => {
-  return middlewareMetadata.find((middleware) =>
-    routeMatchesMiddleware(apiPath, method, middleware),
-  )
+const getMiddlewareForRoute = (apiPath: string, method: HttpMethod, middlewareMetadata: MiddlewareMetadata[]) => {
+  return middlewareMetadata.find((middleware) => routeMatchesMiddleware(apiPath, method, middleware))
 }
 
 const collectMedusaMiddlewareMetadata = () => {
@@ -1042,34 +1089,130 @@ const createComponents = (): OpenApiDocument["components"] => ({
       },
       required: ["amount"],
     },
-    WalletTopUpStatus: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] },
+    WalletTopUpStatus: {
+      type: "string",
+      enum: ["pending", "processing", "succeeded", "failed", "cancelled"],
+    },
     WalletTopUp: {
       type: "object",
       additionalProperties: true,
       properties: {
         id: { type: "string", example: "wtu_123" },
         customer_id: { type: "string", example: "cus_123" },
-        amount: { type: "number", example: 1000000, description: "Top-up amount in Rial." },
+        amount: {
+          type: "number",
+          example: 1000000,
+          description: "Top-up amount in Rial.",
+        },
         currency_code: { type: "string", enum: ["irr"] },
         gateway: { type: "string", enum: ["jibimo"] },
         status: { $ref: "#/components/schemas/WalletTopUpStatus" },
-        payment_reference: { type: "string", example: "wtu_1780000000000_abcd1234" },
-        gateway_transaction_id: { type: "string", nullable: true, example: "mock_jibimo_trx_123" },
-        store_credit_account_id: { type: "string", nullable: true, example: "sc_acc_123" },
-        store_credit_transaction_id: { type: "string", nullable: true, example: "sc_trx_123" },
-        failure_reason: { type: "string", nullable: true, example: "payment_failed" },
-        verification_metadata: { type: "object", nullable: true, additionalProperties: true },
+        payment_reference: {
+          type: "string",
+          example: "wtu_1780000000000_abcd1234",
+        },
+        gateway_transaction_id: {
+          type: "string",
+          nullable: true,
+          example: "mock_jibimo_trx_123",
+        },
+        store_credit_account_id: {
+          type: "string",
+          nullable: true,
+          example: "sc_acc_123",
+        },
+        store_credit_transaction_id: {
+          type: "string",
+          nullable: true,
+          example: "sc_trx_123",
+        },
+        failure_reason: {
+          type: "string",
+          nullable: true,
+          example: "payment_failed",
+        },
+        verification_metadata: {
+          type: "object",
+          nullable: true,
+          additionalProperties: true,
+        },
         processed_at: { type: "string", format: "date-time", nullable: true },
         created_at: { type: "string", format: "date-time" },
         updated_at: { type: "string", format: "date-time" },
       },
     },
-    WalletTopUpResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" } }, required: ["top_up"] },
-    WalletTopUpCallbackResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, status: { $ref: "#/components/schemas/WalletTopUpStatus" } }, required: ["top_up", "status"] },
-    WalletTopUpsResponse: { type: "object", additionalProperties: false, properties: { top_ups: { type: "array", items: { $ref: "#/components/schemas/WalletTopUp" } } }, required: ["top_ups"] },
-    WalletTopUpPaymentRedirect: { type: "object", additionalProperties: true, properties: { redirect_url: { type: "string", format: "uri", example: "http://localhost:9000/payment/gateways/jibimo/mock?trx=mock_jibimo_trx_123" }, trx: { type: "string", example: "mock_jibimo_trx_123" } }, required: ["redirect_url", "trx"] },
-    WalletTopUpInitiateResponse: { type: "object", additionalProperties: false, properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" }, payment: { $ref: "#/components/schemas/WalletTopUpPaymentRedirect" } }, required: ["top_up", "payment"] },
-    WalletJibimoCallbackInput: { type: "object", additionalProperties: true, properties: { trx: { type: "string", pattern: "^mock_jibimo_trx_", description: "Mock Jibimo transaction id." }, transaction_id: { type: "string", description: "Alias accepted by the implementation for trx." }, reference: { type: "string", description: "Wallet top-up payment reference." }, payment_reference: { type: "string", description: "Alias accepted by the implementation for reference." }, mock_status: mockJibimoStatusSchema } },
+    WalletTopUpResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: { top_up: { $ref: "#/components/schemas/WalletTopUp" } },
+      required: ["top_up"],
+    },
+    WalletTopUpCallbackResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        top_up: { $ref: "#/components/schemas/WalletTopUp" },
+        status: { $ref: "#/components/schemas/WalletTopUpStatus" },
+      },
+      required: ["top_up", "status"],
+    },
+    WalletTopUpsResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        top_ups: {
+          type: "array",
+          items: { $ref: "#/components/schemas/WalletTopUp" },
+        },
+      },
+      required: ["top_ups"],
+    },
+    WalletTopUpPaymentRedirect: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        redirect_url: {
+          type: "string",
+          format: "uri",
+          example: "http://localhost:9000/payment/gateways/jibimo/mock?trx=mock_jibimo_trx_123",
+        },
+        trx: { type: "string", example: "mock_jibimo_trx_123" },
+      },
+      required: ["redirect_url", "trx"],
+    },
+    WalletTopUpInitiateResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        top_up: { $ref: "#/components/schemas/WalletTopUp" },
+        payment: { $ref: "#/components/schemas/WalletTopUpPaymentRedirect" },
+      },
+      required: ["top_up", "payment"],
+    },
+    WalletJibimoCallbackInput: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        trx: {
+          type: "string",
+          pattern: "^mock_jibimo_trx_",
+          description: "Mock Jibimo transaction id.",
+        },
+        transaction_id: {
+          type: "string",
+          description: "Alias accepted by the implementation for trx.",
+        },
+        reference: {
+          type: "string",
+          description: "Wallet top-up payment reference.",
+        },
+        payment_reference: {
+          type: "string",
+          description: "Alias accepted by the implementation for reference.",
+        },
+        mock_status: mockJibimoStatusSchema,
+      },
+    },
     ErrorResponse: {
       type: "object",
       additionalProperties: true,
@@ -1114,7 +1257,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
       type: "object",
       additionalProperties: false,
       properties: {
-        provinces: { type: "array", items: { $ref: "#/components/schemas/LocationProvince" } },
+        provinces: {
+          type: "array",
+          items: { $ref: "#/components/schemas/LocationProvince" },
+        },
       },
       required: ["provinces"],
     },
@@ -1122,7 +1268,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
       type: "object",
       additionalProperties: false,
       properties: {
-        cities: { type: "array", items: { $ref: "#/components/schemas/LocationCity" } },
+        cities: {
+          type: "array",
+          items: { $ref: "#/components/schemas/LocationCity" },
+        },
       },
       required: ["cities"],
     },
@@ -1179,9 +1328,14 @@ const createComponents = (): OpenApiDocument["components"] => ({
         order_id: { type: "string", example: "order_123" },
         status: { type: "string", enum: ["completed"] },
         already_processed: { type: "boolean", example: false },
-        payment_source: { type: "string", enum: ["store_credit", "jibimo", "mixed", "unknown"] },
+        payment_source: {
+          type: "string",
+          enum: ["store_credit", "jibimo", "mixed", "unknown"],
+        },
         refund: { $ref: "#/components/schemas/CancelOrderToWalletRefund" },
-        store_credit: { $ref: "#/components/schemas/CancelOrderToWalletStoreCredit" },
+        store_credit: {
+          $ref: "#/components/schemas/CancelOrderToWalletStoreCredit",
+        },
       },
       required: ["success", "order_id", "status", "already_processed", "payment_source", "refund"],
     },
@@ -1193,21 +1347,31 @@ const createComponents = (): OpenApiDocument["components"] => ({
         id: { type: "string", example: "sc_acc_123" },
         customer_id: { type: "string", nullable: true, example: "cus_123" },
         currency_code: { type: "string", example: "usd" },
-        balance: { type: "number", description: "Returned by loyalty-plugin account-stat enrichment on list/retrieve and claim responses." },
+        balance: {
+          type: "number",
+          description: "Returned by loyalty-plugin account-stat enrichment on list/retrieve and claim responses.",
+        },
         code: { type: "string", nullable: true },
       },
     },
     LoyaltyStoreCreditAccountResponse: {
       type: "object",
       additionalProperties: false,
-      properties: { store_credit_account: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+      properties: {
+        store_credit_account: {
+          $ref: "#/components/schemas/LoyaltyStoreCreditAccount",
+        },
+      },
       required: ["store_credit_account"],
     },
     LoyaltyStoreCreditAccountsResponse: {
       type: "object",
       additionalProperties: false,
       properties: {
-        store_credit_accounts: { type: "array", items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+        store_credit_accounts: {
+          type: "array",
+          items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" },
+        },
         count: { type: "number" },
         offset: { type: "number" },
         limit: { type: "number" },
@@ -1218,7 +1382,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
       type: "object",
       additionalProperties: false,
       properties: {
-        transactions: { type: "array", items: { type: "object", additionalProperties: true } },
+        transactions: {
+          type: "array",
+          items: { type: "object", additionalProperties: true },
+        },
         count: { type: "number" },
         offset: { type: "number" },
         limit: { type: "number" },
@@ -1236,8 +1403,13 @@ const createComponents = (): OpenApiDocument["components"] => ({
       type: "object",
       additionalProperties: false,
       properties: {
-        account: { oneOf: [{ $ref: "#/components/schemas/LoyaltyStoreCreditAccount" }, { type: "null" }] },
-        accounts: { type: "array", items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" } },
+        account: {
+          oneOf: [{ $ref: "#/components/schemas/LoyaltyStoreCreditAccount" }, { type: "null" }],
+        },
+        accounts: {
+          type: "array",
+          items: { $ref: "#/components/schemas/LoyaltyStoreCreditAccount" },
+        },
         balance: { type: "number", example: 120000 },
         currency_code: { type: "string", nullable: true, example: "irr" },
       },
@@ -1249,6 +1421,48 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: { wallet: { $ref: "#/components/schemas/Wallet" } },
       required: ["wallet"],
     },
+    WalletTransaction: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        id: { type: "string" },
+        type: {
+          type: "string",
+          enum: ["wallet_top_up", "wallet_payment", "order_cancellation_refund", "manual_credit", "manual_debit"],
+        },
+        direction: { type: "string", enum: ["credit", "debit"] },
+        amount: { type: "number", description: "Transaction amount in Rial." },
+        currency_code: { type: "string", example: "irr" },
+        status: { type: "string", nullable: true },
+        description: { type: "string", nullable: true },
+        reference: { type: "string", nullable: true },
+        order_id: { type: "string", nullable: true },
+        order_display_id: {
+          oneOf: [{ type: "number" }, { type: "string" }, { type: "null" }],
+        },
+        created_at: { type: "string", format: "date-time" },
+        metadata: {
+          type: "object",
+          nullable: true,
+          additionalProperties: true,
+        },
+      },
+      required: ["id", "type", "direction", "amount", "currency_code", "created_at"],
+    },
+    WalletTransactionsResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        transactions: {
+          type: "array",
+          items: { $ref: "#/components/schemas/WalletTransaction" },
+        },
+        count: { type: "number" },
+        limit: { type: "number" },
+        offset: { type: "number" },
+      },
+      required: ["transactions", "count", "limit", "offset"],
+    },
     CompleteCartWithStoreCreditResponse: {
       type: "object",
       additionalProperties: false,
@@ -1256,7 +1470,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
         success: { type: "boolean", enum: [true] },
         cart_id: { type: "string", example: "cart_123" },
         order_id: { type: "string", nullable: true, example: "order_123" },
-        order: { nullable: true, oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }] },
+        order: {
+          nullable: true,
+          oneOf: [{ type: "object", additionalProperties: true }, { type: "null" }],
+        },
         already_completed: { type: "boolean" },
         wallet: { $ref: "#/components/schemas/Wallet" },
       },
@@ -1268,7 +1485,11 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: {
         currency_code: { type: "string" },
         customer_id: { type: "string" },
-        metadata: { type: "object", nullable: true, additionalProperties: true },
+        metadata: {
+          type: "object",
+          nullable: true,
+          additionalProperties: true,
+        },
       },
       required: ["currency_code"],
     },
@@ -1297,8 +1518,16 @@ const createComponents = (): OpenApiDocument["components"] => ({
         provider: { type: "string", example: "jibimo" },
         amount: { type: "number", nullable: true },
         currency_code: { type: "string", nullable: true, example: "irr" },
-        reference_id: { type: "string", nullable: true, example: "mock_ref_123" },
-        tracking_id: { type: "string", nullable: true, example: "mock_jibimo_trx_123" },
+        reference_id: {
+          type: "string",
+          nullable: true,
+          example: "mock_ref_123",
+        },
+        tracking_id: {
+          type: "string",
+          nullable: true,
+          example: "mock_jibimo_trx_123",
+        },
         order_id: { type: "string", nullable: true, example: "order_123" },
       },
       required: ["provider", "amount", "currency_code", "reference_id", "tracking_id", "order_id"],
@@ -1362,18 +1591,10 @@ export const createOpenApiDocument = (): OpenApiDocument => {
 
   for (const routeRoot of getRouteRoots()) {
     for (const routeFilePath of scanRouteFiles(routeRoot.root)) {
-      const relativeDir = path.relative(
-        routeRoot.root,
-        path.dirname(routeFilePath),
-      )
+      const relativeDir = path.relative(routeRoot.root, path.dirname(routeFilePath))
       const apiPath = toOpenApiPath(relativeDir)
 
-      if (
-        !apiPath.startsWith("/store") &&
-        !apiPath.startsWith("/admin") &&
-        !apiPath.startsWith("/payment/gateways") &&
-        !apiPath.startsWith("/payment/wallet")
-      ) {
+      if (!apiPath.startsWith("/store") && !apiPath.startsWith("/admin") && !apiPath.startsWith("/payment/gateways") && !apiPath.startsWith("/payment/wallet")) {
         continue
       }
 
@@ -1418,10 +1639,22 @@ export const createOpenApiDocument = (): OpenApiDocument => {
       url: "https://docs.medusajs.com/api",
     },
     tags: [
-      { name: "Store API", description: "Core Medusa Store API routes under /store." },
-      { name: "Admin API", description: "Core Medusa Admin API routes under /admin." },
-      { name: "Store API (custom)", description: "Application custom Store API routes under src/api/store." },
-      { name: "Admin API (custom)", description: "Application custom Admin API routes under src/api/admin." },
+      {
+        name: "Store API",
+        description: "Core Medusa Store API routes under /store.",
+      },
+      {
+        name: "Admin API",
+        description: "Core Medusa Admin API routes under /admin.",
+      },
+      {
+        name: "Store API (custom)",
+        description: "Application custom Store API routes under src/api/store.",
+      },
+      {
+        name: "Admin API (custom)",
+        description: "Application custom Admin API routes under src/api/admin.",
+      },
       { name: "Auth", description: "Authentication routes and flows." },
       { name: "Customer", description: "Customer routes." },
       { name: "Cart", description: "Cart routes." },
@@ -1429,18 +1662,22 @@ export const createOpenApiDocument = (): OpenApiDocument => {
         name: "Store Credit",
         description: "Store credit account and wallet routes from @medusajs/loyalty-plugin.",
       },
-      { name: "Payment", description: "Payment provider, gateway callback, and payment result routes." },
+      {
+        name: "Payment",
+        description: "Payment provider, gateway callback, and payment result routes.",
+      },
       {
         name: "Public gateway",
         description: "Browser-facing payment gateway return, mock, success, and failure routes outside the protected Store API.",
       },
       { name: "Product", description: "Product routes." },
       { name: "Order", description: "Order routes." },
-      { name: "OTP", description: "Project-specific phone OTP authentication routes." },
+      {
+        name: "OTP",
+        description: "Project-specific phone OTP authentication routes.",
+      },
     ],
-    paths: Object.fromEntries(
-      Object.entries(paths).sort(([a], [b]) => a.localeCompare(b)),
-    ),
+    paths: Object.fromEntries(Object.entries(paths).sort(([a], [b]) => a.localeCompare(b))),
     components: createComponents(),
     "x-generatedBy": "apps/backend/src/api/openapi.ts",
     "x-generationNotes": [

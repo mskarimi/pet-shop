@@ -679,6 +679,35 @@
     "code": "کد اعتبار",
     "transactionsTitle": "تراکنش‌های کیف پول",
     "transactionsUnavailable": "در حال حاضر اطلاعات تراکنش‌های کیف پول برای شما در دسترس نیست، چون مستندات Store API فقط موجودی حساب اعتبار فروشگاهی را برای مشتری ارائه می‌کند.",
+    "transactions": {
+      "description": "سوابق شارژ، پرداخت، بازگشت وجه و تغییرات اعتبار کیف پول شما.",
+      "error": "دریافت سوابق تراکنش‌های کیف پول ناموفق بود. لطفاً دوباره تلاش کنید.",
+      "empty": "هنوز تراکنشی برای کیف پول شما ثبت نشده است.",
+      "credit": "واریز",
+      "debit": "برداشت",
+      "order": "سفارش شماره {{order}}",
+      "previous": "قبلی",
+      "next": "بعدی",
+      "page": "صفحه {{page}}",
+      "descriptions": {
+        "generic": "تراکنش کیف پول",
+        "walletTopUpJibimo": "شارژ کیف پول از طریق جیبیمو",
+        "walletTopUpJibimoWithReference": "شارژ کیف پول از طریق جیبیمو (شناسه مرجع: {{reference}})",
+        "cancelledOrderRefund": "بازگشت وجه سفارش لغوشده به اعتبار فروشگاهی",
+        "cancelledOrderRefundWithOrder": "بازگشت وجه سفارش لغوشده شماره {{order}} به اعتبار فروشگاهی",
+        "giftCardUsage": "استفاده از اعتبار فروشگاهی",
+        "giftCardRedemption": "بازخرید کارت هدیه",
+        "storeCreditRefund": "بازگشت وجه اعتبار فروشگاهی",
+        "storeCreditRefundWithOrder": "بازگشت وجه اعتبار فروشگاهی برای سفارش شماره {{order}}"
+      },
+      "types": {
+        "walletTopUp": "شارژ کیف پول",
+        "walletPayment": "پرداخت با کیف پول",
+        "orderCancellationRefund": "بازگشت وجه لغو سفارش",
+        "manualCredit": "افزایش اعتبار",
+        "manualDebit": "کاهش اعتبار"
+      }
+    },
     "emptyTitle": "هنوز اعتباری برای کیف پول شما ثبت نشده است.",
     "emptyDescription": "پس از ثبت اعتبار فروشگاهی یا بازگشت وجه به کیف پول، موجودی شما در این بخش نمایش داده می‌شود.",
     "unavailableDescription": "در حال حاضر اطلاعات کیف پول برای شما در دسترس نیست.",

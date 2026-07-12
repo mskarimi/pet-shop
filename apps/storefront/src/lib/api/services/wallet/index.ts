@@ -55,6 +55,41 @@ export type WalletResponse = {
   wallet: CustomerWallet
 }
 
+export type WalletTransactionType =
+  | "wallet_top_up"
+  | "wallet_payment"
+  | "order_cancellation_refund"
+  | "manual_credit"
+  | "manual_debit"
+  | "Refund_for_canceled_order"
+
+export type WalletTransaction = {
+  id: string
+  type: WalletTransactionType
+  direction: "credit" | "debit"
+  amount: number
+  currency_code: string
+  status?: string | null
+  description?: string | null
+  reference?: string | null
+  order_id?: string | null
+  order_display_id?: number | string | null
+  created_at: string
+  metadata?: Record<string, unknown> | null
+}
+
+export type WalletTransactionsParams = {
+  limit?: number
+  offset?: number
+}
+
+export type WalletTransactionsResponse = {
+  transactions: WalletTransaction[]
+  count: number
+  limit: number
+  offset: number
+}
+
 export type WalletTopUpStatus =
   | "pending"
   | "processing"
@@ -118,10 +153,15 @@ export type CompleteCartWithStoreCreditResponse = {
 export const customerWalletService = {
   retrieve: (config?: ApiRequestOptions) =>
     apiGet<WalletResponse>("/store/customers/me/wallet", config),
-  initiateTopUp: (
-    body: WalletTopUpInitiateInput,
+  listTransactions: (
+    params: WalletTransactionsParams = {},
     config?: ApiRequestOptions,
   ) =>
+    apiGet<WalletTransactionsResponse>(
+      "/store/customers/me/wallet/transactions",
+      { ...config, params },
+    ),
+  initiateTopUp: (body: WalletTopUpInitiateInput, config?: ApiRequestOptions) =>
     apiPost<WalletTopUpInitiateResponse, WalletTopUpInitiateInput>(
       "/store/wallet/top-up/initiate",
       body,

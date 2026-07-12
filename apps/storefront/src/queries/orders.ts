@@ -89,6 +89,9 @@ export const useCancelOrderToWallet = () => {
           queryKey: queryKeys.wallet.storeCreditAccounts,
         }),
         queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.transactionsAll,
+        }),
       ])
     },
     onError: (error) => {

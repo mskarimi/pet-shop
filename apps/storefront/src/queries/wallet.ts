@@ -1,10 +1,16 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
 import {
   completeCartWithStoreCredit,
   initiateWalletTopUp,
+  listWalletTransactions,
   listWalletTopUps,
   retrieveCustomerWallet,
   retrieveWalletTopUp,
@@ -12,6 +18,8 @@ import {
 
 import { queryKeys } from "./keys"
 import { walletQueryOptions } from "./wallet-options"
+
+const WALLET_TRANSACTIONS_PAGE_SIZE = 10
 
 export const useStoreCreditAccountsQuery = () => useQuery(walletQueryOptions())
 
@@ -27,6 +35,17 @@ export const useWalletTopUpsQuery = () =>
     queryFn: () => listWalletTopUps(),
   })
 
+export const useWalletTransactionsQuery = (offset = 0) =>
+  useQuery({
+    queryKey: queryKeys.wallet.transactions({
+      limit: WALLET_TRANSACTIONS_PAGE_SIZE,
+      offset,
+    }),
+    queryFn: () =>
+      listWalletTransactions({ limit: WALLET_TRANSACTIONS_PAGE_SIZE, offset }),
+    placeholderData: keepPreviousData,
+  })
+
 export const useWalletTopUpStatusQuery = (id?: string | null) =>
   useQuery({
     queryKey: queryKeys.wallet.topUp(id ?? undefined),
@@ -40,7 +59,12 @@ export const useInitiateWalletTopUpMutation = () => {
   return useMutation({
     mutationFn: (amount: number) => initiateWalletTopUp(amount),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.transactionsAll,
+        }),
+      ])
     },
   })
 }
@@ -58,6 +82,9 @@ export const useCompleteCartWithStoreCreditMutation = () => {
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.me }),
         queryClient.invalidateQueries({ queryKey: queryKeys.orders.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.wallet.me }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.transactionsAll,
+        }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.wallet.storeCreditAccounts,
         }),

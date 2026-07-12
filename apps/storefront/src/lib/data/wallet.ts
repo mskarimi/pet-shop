@@ -1,7 +1,10 @@
 "use server"
 
 import { customerWalletService, walletService } from "@lib/api/services/wallet"
-import type { StoreCreditAccountListParams } from "@lib/api/services/wallet"
+import type {
+  StoreCreditAccountListParams,
+  WalletTransactionsParams,
+} from "@lib/api/services/wallet"
 import medusaError from "@lib/util/medusa-error"
 
 import {
@@ -37,6 +40,16 @@ export const retrieveCustomerWallet = async () => {
 
   return customerWalletService
     .retrieve({ headers })
+    .catch((err) => medusaError(err))
+}
+
+export const listWalletTransactions = async (
+  params: WalletTransactionsParams = {},
+) => {
+  const headers = await getStoreRequestHeaders()
+
+  return customerWalletService
+    .listTransactions(params, { headers })
     .catch((err) => medusaError(err))
 }
 
