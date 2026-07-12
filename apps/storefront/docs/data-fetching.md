@@ -1,16 +1,30 @@
 # Data fetching and React Query
 
-`src/lib/react-query/query-client.ts` configures 60-second stale time, one retry, no window-focus refetch. A per-browser `QueryClient` is held by the root provider; server routes create separate clients for prefetch/dehydrate.
+`src/lib/react-query/query-client.ts` configures a 60-second default `staleTime`, one retry, and no window-focus refetch. No default `gcTime`, suspense, or query error boundary is configured. The root provider creates one browser client and exposes devtools only in development; each server prefetch creates a fresh client.
 
-Query-key factories are centralized in `src/queries/keys.ts`. Keys use domain prefixes and stable parameter objects, for example `orders.list(params)`, `orders.detail(id)`, `carts.current`, and `wallet.topUp(id)`. Do not create ad-hoc equivalents in views. One legacy fulfillment removal key (`["fulfillment"]`) remains in `cart-cache.ts`; preserve it until migrated deliberately.
+All keys belong to factories in `src/queries/keys.ts`. Options reused by server and client belong in `*-options.ts`; hooks wrap `useQuery`/`useMutation` in domain files. A neutral shape is:
 
-Options shared by server prefetch and client queries live in `*-options.ts`. Hook modules are Client Components and wrap `useQuery`/`useMutation`. Mutation success generally invalidates a domain prefix:
+```ts
+export const entityQueryKeys = {
+  all: ["entities"] as const,
+  list: (params?: EntityParams) => ["entities", "list", params] as const,
+}
 
-- cart/shipping/payment-collection mutations: `carts.all`;
-- cancellation: all orders, specific order, customer, wallet/account/top-ups;
-- wallet checkout: cart, customer, order, wallet/account;
-- successful top-up result: wallet/account/top-ups.
+export const entityQueryOptions = (params?: EntityParams) =>
+  queryOptions({
+    queryKey: entityQueryKeys.list(params),
+    queryFn: () => EntityService.list(params),
+  })
+```
 
-After a completed online or wallet order, `clearActiveCart` removes the server cookie and revalidates cart/fulfillment/order tags; `clearActiveCartQueryState` cancels/removes cart and fulfillment queries, writes current cart `null`, and invalidates orders.
+Mutations must trace every affected domain and either set known response data or invalidate. Cart mutations invalidate `carts.all`; cancellation invalidates order/customer/wallet keys; wallet checkout invalidates cart/customer/order/wallet keys; top-up return processing invalidates wallet keys. Completion additionally calls `clearActiveCart` (cookie and server tags) and `clearActiveCartQueryState` (cancel/remove/set null/invalidate orders). Preserve online checkout, wallet checkout, and top-up completion as separate flows.
 
-Server actions revalidate per-browser cache tags based on `_medusa_cache_id`. The code shown does not create that cookie; Needs verification: confirm where deployment establishes it before relying on tag isolation.
+Enabled dependent queries guard required IDs. Order pagination uses `keepPreviousData`; category listing uses `infiniteQueryOptions`, offset-derived pages, `getNextPageParam`, and a 30-second override. Product option lookup retains previous data. No optimistic `onMutate`/rollback implementation exists; local optimistic quantity UI in an older product card is not a cache convention. Axios accepts `AbortSignal` options and cart line mutations expose it, but general query cancellation is not established.
+
+Server prefetch/dehydrate is verified for product, category, and checkout customer data. Do not add hydration without prefetch merely by analogy. Components must not construct URLs, invent keys, or copy API data into state without an editable-draft reason. Avoid duplicate requests by sharing options/keys and hydrated cache. Payment/cart/order/wallet mutation changes require cache-impact tracing.
+
+`Legacy`: `cart-cache.ts` removes `["fulfillment"]`, the only ad hoc key found. `Needs verification`: the code consumes `_medusa_cache_id` for per-browser Next cache tags but no creator was found; confirm deployment ownership before relying on isolation.
+
+## Repository references inspected
+
+All files in `src/queries`, `src/lib/react-query`, representative route hydration, and commerce mutation callers.

@@ -1,5 +1,7 @@
 # OpenAPI and Swagger
 
+The mandatory API workflow, review checklists, and definition of done are in the [backend API Swagger/OpenAPI policy](api-swagger-policy.md).
+
 `src/api/openapi.ts` scans installed Medusa core routes, loyalty-plugin routes, and `src/api`, then enriches known project operations with schemas/security/descriptions. It is a development aid, not a substitute for reading handlers where schemas are generic.
 
 - JSON: `GET /api-docs`

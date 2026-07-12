@@ -2,14 +2,14 @@
 
 Read the root [agent guide](../../AGENTS.md) first.
 
-- Keep App Router `page.tsx` files thin; put feature composition in `src/views/<feature>` and reusable primitives in `src/components/ui`.
-- Server Components are the default. Add `"use client"` only for hooks, state, effects, browser APIs, or event handlers. Keep cookie/JWT access in `src/lib/data/*` server actions.
-- Use `src/lib/api/services/*` for HTTP shapes, `src/lib/data/*` for authenticated server orchestration/cache tags, and `src/queries/*` for client React Query behavior.
-- Add query keys only in `src/queries/keys.ts`; invalidate the domain prefix after mutations. Preserve cart cleanup in `cart-cache.ts` after completion.
-- Use `convertToLocale` for backend Rial display and explicitly convert Toman input to Rial only at input boundaries.
-- Put visible Persian text in `src/lib/i18n/locales/fa/common.json`. Preserve `<html lang="fa" dir="rtl">`, logical layout, and mobile states.
-- Check `openapidoc.json` and backend implementation before changing an API assumption.
+- Before coding, trace the route, view, components, hook/options, query keys, service/data wrapper, caller, translations, responsive states, tests, and `openapidoc.json`. Inspect backend implementation when contract behavior is unclear.
+- Keep routes server-first and thin. Put `"use client"` at the lowest interactive boundary; keep cookie/JWT helpers and authenticated orchestration server-only.
+- Put endpoint shapes in `src/lib/api/services`, server orchestration/cache tags in `src/lib/data` or an existing feature server service, and client server-state behavior in `src/queries`.
+- Before adding or changing a function under `src/lib/api/services`, inspect the exact endpoint in `openapidoc.json`; verify method, path/query parameters, body, authentication, response schema/statuses, nullability, and monetary units. Follow the [API service guide](docs/api-services.md).
+- Add/reuse keys only in `src/queries/keys.ts`. Trace all affected caches after mutations; preserve server and client active-cart cleanup after completion.
+- Put new static UI copy in `src/lib/i18n/locales/fa/common.json`; preserve Persian, RTL, logical layout, long text, and mobile/desktop states.
+- API/persisted money is Rial (`irr`); display and user top-up input are Toman. Use `convertToLocale` and convert input only at the verified boundary.
+- Do not add a library without explicit user approval. Make the smallest complete change and do not migrate `src/modules` incidentally.
+- Validate with the narrowest verified scripts, then `git diff --check`. There is no storefront test/typecheck script; build ignores TypeScript errors. Report commands/results, manual checks, assumptions, and unchanged critical flows.
 
-Commands: `pnpm --filter @petshop/storefront dev`, `lint`, `build`, and `fetch-openapi`. There is no test or typecheck script; build ignores TypeScript errors.
-
-[Architecture](docs/architecture.md) · [data fetching](docs/data-fetching.md) · [UI](docs/ui-conventions.md) · [routing](docs/routing.md) · [i18n](docs/i18n.md)
+Start with the [documentation index](docs/README.md), especially [task planning](docs/task-planning.md), [patterns](docs/patterns.md), and [definition of done](docs/definition-of-done.md).

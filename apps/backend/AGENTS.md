@@ -10,6 +10,10 @@ Read the root [agent guide](../../AGENTS.md) first.
 - Do not combine online order payment, wallet checkout, or wallet top-up pipelines. No callback creates fulfillment.
 - Models require migrations. Modules require registration and exports following adjacent modules.
 
+## Swagger/OpenAPI requirement
+
+Any change that creates, modifies, or removes a backend API contract is incomplete until its Swagger/OpenAPI definition is updated and the final generated contract is verified in `apps/storefront/openapidoc.json`. Verify path, method, parameters/body, authentication, success/error responses, nullability, dates, and monetary units. Follow [the mandatory API Swagger/OpenAPI policy](docs/api-swagger-policy.md).
+
 Commands: `pnpm --filter @petshop/backend dev`, `build`, `migration`, `test:unit`, `test:integration:modules`, `test:integration:http`, `seed`, and `seed:locations`. There is no backend lint or standalone typecheck script.
 
-[Architecture](docs/architecture.md) · [Medusa conventions](docs/medusa-conventions.md) · [workflows](docs/workflows.md) · [modules](docs/custom-modules.md) · [Swagger](docs/swagger.md)
+[Documentation index](docs/README.md) · [Architecture](docs/architecture.md) · [Medusa conventions](docs/medusa-conventions.md) · [workflows](docs/workflows.md) · [modules](docs/custom-modules.md) · [Swagger setup](docs/swagger.md) · [API Swagger policy](docs/api-swagger-policy.md)

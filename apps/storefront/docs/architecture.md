@@ -1,17 +1,31 @@
 # Storefront architecture
 
-Next 15 App Router route groups live under `src/app`. Root layout initializes Persian translations and wraps the tree in `ReactQueryProvider`; `(main)/layout.tsx` adds navigation, footer, and mobile bottom navigation.
+The Next.js 15 App Router storefront renders a Persian/RTL Medusa shop. Root `src/app/layout.tsx` loads translations, `ReactQueryProvider`, and the toaster; `(main)/layout.tsx` adds navigation, footer, mobile navigation, and `pb-24 md:pb-0` content clearance.
 
-Layers:
+```txt
+Route/Page (server by default)
+  -> View and feature components
+    -> React Query hooks/options or server orchestration
+      -> typed API service / Medusa SDK
+        -> Medusa backend
+```
 
-- `src/app`: route, metadata, redirect, server prefetch, and hydration boundaries.
-- `src/views`: feature pages organized into components/sections/hooks/services/types/utils.
-- `src/components/ui`: current reusable primitives. `src/modules` contains shared/legacy Medusa-derived layout, order, common, shipping, and skeleton pieces.
-- `src/lib/api`: Axios configuration and typed endpoint services.
-- `src/lib/data`: `"use server"` operations, Medusa SDK use, auth headers, cookies, and Next cache-tag revalidation.
-- `src/queries`: React Query options, hooks, keys, invalidation, and cache cleanup.
-- `src/lib/i18n`, `src/lib/util`: translations and domain-neutral utilities.
+This is the dominant dependency direction, but some server routes call `src/lib/data` directly before rendering. `src/app` owns URL interpretation, metadata, redirects/not-found, prefetch, and hydration. `src/views` owns feature composition and interaction. `src/components/ui` owns current cross-domain UI; active older shared code remains in `src/modules`. `src/queries` owns client server-state behavior. `src/lib/api/services` owns HTTP paths and shapes. `src/lib/data` owns server-only cookie/auth headers, SDK/API orchestration, and Next cache tags.
 
-Server Components prefetch authenticated queries where useful (checkout customer, account routes), dehydrate them, and redirect before rendering. Client view roots then use hooks for interactive/loading/refetch state. Never import `server-only` cookie helpers into a Client Component; call a server action or an HTTP service appropriate to the boundary.
+`Canonical`: backend entities remain the source of truth; React Query caches their client representation, and server cookies associate the authenticated customer and active cart. Business sequencing that spans API calls belongs in a server action/data wrapper or focused feature service, not in a primitive, route metadata function, or formatting utility. Views may coordinate UI steps but must not infer payment/order completion.
 
-The storefront has both Axios and Medusa SDK paths. Follow the neighboring feature rather than introducing a third client. Axios automatically sends credentials, locale, and publishable key; server calls add authorization from the HTTP-only JWT cookie.
+The project deliberately has two backend clients. Axios (`src/lib/api/client.ts`) supplies base URL, 10-second timeout, credentials, locale, publishable key, parameter serialization, and normalized errors. `src/lib/config.ts` configures the Medusa SDK and locale. `Common`: server actions add the HTTP-only JWT header and revalidate tags. `Should not be copied`: a third HTTP client or browser access to cookie helpers.
+
+Server prefetch plus `HydrationBoundary` exists for product/category/checkout flows. Some boundaries are present without prefetch (orders), so hydration is not automatically evidence of SSR data ownership. See [server/client boundaries](server-client-boundaries.md) and [data fetching](data-fetching.md).
+
+## Source-of-truth rules
+
+- Medusa/backend owns cart, order, payment, fulfillment, customer, and wallet state.
+- `_medusa_jwt` and `_medusa_cart_id` are HTTP-only server cookies managed by `src/lib/data/cookies.ts`.
+- `openapidoc.json` is the checked-in API contract; backend code resolves unclear behavior.
+- `common.json` owns new static UI text; raw backend content may remain backend-supplied.
+- Raw money remains Rial until the display/input boundary.
+
+## Repository references inspected
+
+`src/app/layout.tsx`, `src/app/(main)/layout.tsx`, representative route entries, `src/lib/api/client.ts`, `src/lib/config.ts`, `src/lib/data/cookies.ts`, and `src/queries/*`.
