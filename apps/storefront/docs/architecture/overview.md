@@ -16,7 +16,7 @@ This is the dominant dependency direction, but some server routes call `src/lib/
 
 The project deliberately has two backend clients. Axios (`src/lib/api/client.ts`) supplies base URL, 10-second timeout, credentials, locale, publishable key, parameter serialization, and normalized errors. `src/lib/config.ts` configures the Medusa SDK and locale. `Common`: server actions add the HTTP-only JWT header and revalidate tags. `Should not be copied`: a third HTTP client or browser access to cookie helpers.
 
-Server prefetch plus `HydrationBoundary` exists for product/category/checkout flows. Some boundaries are present without prefetch (orders), so hydration is not automatically evidence of SSR data ownership. See [server/client boundaries](server-client-boundaries.md) and [data fetching](data-fetching.md).
+Server prefetch plus `HydrationBoundary` exists for product/category/checkout flows. Some boundaries are present without prefetch (orders), so hydration is not automatically evidence of SSR data ownership. See [server/client boundaries](../platform/server-client-boundaries.md) and [data fetching](../data/data-fetching.md).
 
 ## Source-of-truth rules
 

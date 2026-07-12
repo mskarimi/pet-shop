@@ -15,4 +15,4 @@ Zustand is installed but no import was found; do not introduce a global store me
 
 Do not copy React Query data into component state unless it is an intentional editable draft; if so, define synchronization/reset behavior. Do not create global state for a local dialog, store the same entity in unrelated keys without synchronized invalidation, use URL parameters for transient state without navigation value, or treat local storage as authoritative backend state.
 
-Cart, customer, order, wallet, and payment state require impact tracing across both React Query invalidation and server cache/cookie actions. See [data fetching](data-fetching.md).
+Cart, customer, order, wallet, and payment state require impact tracing across both React Query invalidation and server cache/cookie actions. See [data fetching](../data/data-fetching.md).

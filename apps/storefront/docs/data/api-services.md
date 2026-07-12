@@ -2,7 +2,7 @@
 
 Files under `src/lib/api/services` are the frontend boundary for backend API operations. They construct requests, pass contract-valid path/query/body values to the shared client, and return typed API data to React Query hooks, server data wrappers, or another approved consumer.
 
-They do not own query keys, cache policy or invalidation, toasts, translations, navigation, component/UI state, rendering, backend business decisions, guessed response fields, or silent coercion of invalid responses. See [API integration](api-integration.md), [data fetching](data-fetching.md), [error handling](error-handling.md), [money and dates](money-date-formatting.md), [folder structure](folder-structure.md), [patterns](patterns.md), and [testing](testing.md).
+They do not own query keys, cache policy or invalidation, toasts, translations, navigation, component/UI state, rendering, backend business decisions, guessed response fields, or silent coercion of invalid responses. See [API integration](api-integration.md), [data fetching](data-fetching.md), [error handling](error-handling.md), [money](../formatting/money.md), [dates and time](../formatting/dates-and-time.md), [folder structure](../structure/folder-structure.md), [patterns](../patterns/overview.md), and [testing](../quality/testing.md).
 
 ## Mandatory OpenAPI-first workflow
 
@@ -250,4 +250,3 @@ Keys belong in `src/queries/keys.ts`, never service files. Queries import exact 
 - `src/lib/data/{cookies,wallet,orders,cart}.ts` for authenticated server headers and orchestration boundaries.
 - `openapidoc.json`, including representative cart, category, customer, shipping, location, order, product, region, variant, payment, store-credit, and wallet paths and component schemas.
 - Local backend routes/validators for locations, wallet reads/top-up, store-credit cart completion, order cancellation, and payment results.
-
