@@ -1,9 +1,22 @@
 # Shipping and fulfillment
 
-Shipping options and fulfillment state are Medusa-owned. `initial-data-seed.ts` creates manual fulfillment infrastructure and shipping options. The storefront calls core `GET /store/shipping-options?cart_id=...` and attaches a method with `POST /store/carts/{id}/shipping-methods`.
+## Purpose and source of truth
 
-Current checkout does not offer a user choice: if no method exists, `ensureFreeShippingMethod` selects the first option whose `calculated_price.calculated_amount` or `amount` equals zero. If no zero-price option exists, checkout stops. Existing attached methods are retained.
+Medusa owns shipping options, fulfillments, shipment, and delivery. The initial seed configures manual fulfillment; no project carrier/tracking/subscriber integration is documented.
 
-Both online and wallet completion require address and at least one shipping method. Neither creates a fulfillment. Fulfillment/shipment/delivery occurs through Medusa/admin behavior. Cancellation is blocked by fulfillment status, any non-canceled fulfillment, or positive fulfilled/shipped/delivered item quantities.
+## Preconditions and happy path
 
-Needs verification: there are no shipping tests, no checkout call to the custom province/city validation endpoint, and no documented carrier/tracking/subscriber integration.
+1. Storefront reads `GET /store/shipping-options?cart_id=...`.
+2. Existing attached methods remain. Otherwise checkout selects the first option whose calculated or fixed amount is exactly zero and posts it to `/store/carts/{id}/shipping-methods`.
+3. Without a zero-priced option, checkout stops.
+4. Online and wallet completion require address plus a method but create no fulfillment. Fulfillment remains an Admin/Medusa operation.
+
+## Cancellation safety
+
+Cancellation MUST be blocked by active/non-canceled fulfillment, fulfilled/shipped/delivered state, or positive corresponding item quantities. Payment capture/order completion MUST NOT imply fulfillment.
+
+## Needs verification
+
+Shipping tests, use of `/store/locations/validate` during checkout, carrier/tracking behavior, and subscriber integration are not established.
+
+Related: [checkout](checkout.md), [cancellation](order-cancellation.md), [domain rules](../domain-rules.md).

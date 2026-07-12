@@ -1,15 +1,26 @@
 # Order cancellation to wallet
 
-The storefront shows cancellation only for its derived cancelable state, then posts authenticated `/store/orders/{id}/cancel-to-wallet` with `customer_request`. Backend rules are authoritative.
+## Purpose and source of truth
 
-The workflow verifies ownership, not already canceled, no active fulfillment/shipment/fulfilled quantity, and a recognizable non-mixed payment source. Store-credit orders refund the verified original debit (with metadata/credit-line fallbacks); Jibimo orders refund captured less already-refunded amounts. The workflow:
+Authenticated customers may cancel an eligible owned order and receive its refundable captured amount as loyalty store credit. Backend Medusa state and the `order_cancellation` audit are authoritative; frontend visibility is UX only.
 
-1. creates a pending unique cancellation audit,
-2. credits a store-credit account with `reference=order_cancellation` and `reference_id=order_cancellation_refund:{order_id}`,
-3. cancels the Medusa order,
-4. writes refund metadata to the order,
-5. marks the audit completed.
+## Preconditions
 
-Existing completed audits reject repeats. A failed audit that already has a credit transaction blocks retry for manual review. Compensation after later failure marks the audit failed but does not reverse the credit, intentionally preventing silent duplicate refunds.
+Order is owned, not canceled, pre-fulfillment, and has no fulfilled/shipped/delivered quantity or active fulfillment. Payment source is captured Jibimo or store credit; mixed/unknown sources are rejected. Refund destination is always store credit—no gateway refund occurs.
 
-Needs verification: database uniqueness is on `order_id`; migration/schema enforcement and concurrent-create behavior should be tested. No gateway refund is sent for Jibimo—the customer receives store credit.
+## Happy path
+
+1. POST `/store/orders/{id}/cancel-to-wallet` creates a pending unique audit.
+2. Workflow calculates the verified refundable Rial amount and credits with `reference=order_cancellation`, `reference_id=order_cancellation_refund:{order_id}`.
+3. It cancels through Medusa, writes refund metadata, and marks the audit completed.
+
+## Failure, compensation, and idempotency
+
+Completed audits reject repeats. If credit exists but a later step fails, compensation marks the audit failed without reversing credit; retry is blocked for manual review. MUST NOT duplicate credit/refund or cancellation effects. Database uniqueness/concurrent-create enforcement needs automated verification.
+
+## Prohibited
+
+- Direct order status mutation, cancellation after fulfillment, mixed-source refund, or automatic retry after an existing credit.
+- Treating frontend cancelability as authorization.
+
+Related: [shipping](shipping.md), [money](../money-and-currency.md), [workflow guide](../../apps/backend/docs/workflows/overview.md).

@@ -27,4 +27,4 @@ There is no typecheck script. Storefront build ignores TypeScript build errors (
 
 ## References
 
-[Architecture](docs/architecture.md) · [domain rules](docs/domain-rules.md) · [API conventions](docs/api-conventions.md) · [testing](docs/testing-strategy.md) · [task workflow](docs/task-workflow.md)
+[Documentation index](docs/README.md) · [storefront guide](apps/storefront/AGENTS.md) · [backend guide](apps/backend/AGENTS.md)

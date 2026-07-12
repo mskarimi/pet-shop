@@ -1,10 +1,27 @@
 # Wallet top-up
 
-This is independent of order payment: it has its own `wallet_top_up` record, payment purpose, callback, result mode, and no cart/order completion.
+## Purpose and source of truth
 
-1. User enters Toman; storefront multiplies by 10 and posts Rial to authenticated `/store/wallet/top-up/initiate`.
-2. Backend creates a pending top-up with unique `payment_reference`, fixed `irr`/`jibimo`, then creates a mock transaction with `purpose=wallet_top_up` and returns its redirect URL.
-3. `/payment/wallet/jibimo/callback` finds by reference or transaction, moves to processing, verifies success plus exact reference, amount, and currency, then creates/finds a store-credit account and credits it with `reference=wallet_top_up`, `reference_id=top_up.id`.
-4. It records transaction/account IDs and redirects to `/payment-result?type=wallet_top_up&top_up_id=...`; the UI queries the authenticated top-up endpoint and invalidates wallet/top-up queries on success.
+Top-up credits loyalty `store_credit` through its own `wallet_top_up` attempt, purpose, callback, and result mode. It never completes a cart/order and is independent of online and wallet checkout.
 
-Succeeded and terminal-failure callbacks are ignored/redirected without another credit. Needs verification: if store credit succeeds but updating the top-up to `succeeded` fails, a retry may credit again; no transaction lookup/idempotency guard or automated recovery test was found. Only GET is exported for the callback although the handler can parse a body.
+## Preconditions
+
+Authenticated customer and positive safe-integer input. UI accepts Toman, multiplies once by 10, and sends Rial; backend fixes `irr`/`jibimo` and verifies reference, amount, and currency.
+
+## Happy path
+
+1. POST `/store/wallet/top-up/initiate` creates a pending attempt with unique `payment_reference` and returns the mock redirect.
+2. `/payment/wallet/jibimo/callback` finds the attempt, moves it to processing, and verifies terminal success plus exact values.
+3. Backend creates/finds the account and credits with `reference=wallet_top_up`, `reference_id=top_up.id`.
+4. It records transaction/account IDs and redirects with `type=wallet_top_up&top_up_id=...`; UI fetches authenticated status and invalidates wallet/top-up queries on success.
+
+## Failure, compensation, and idempotency
+
+Succeeded and terminal-failure callbacks MUST NOT credit again. A failure after credit but before marking the attempt succeeded may allow a duplicate credit; durable transaction lookup/recovery tests are **Needs verification**. Only GET is exported although the handler can parse a body.
+
+## Prohibited
+
+- Reusing cart/order payment callbacks or completion logic.
+- Sending Toman to the backend or crediting without exact reference/amount/currency checks.
+
+Related: [wallet checkout](wallet.md), [money](../money-and-currency.md), [testing](../testing-strategy.md).

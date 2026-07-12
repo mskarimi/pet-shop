@@ -1,32 +1,20 @@
 # Backend agent guide
 
-Read the root [agent guide](../../AGENTS.md) first.
+Read the root [agent guide](../../AGENTS.md), then use the [task-based backend index](docs/README.md). Read only the task-relevant guides.
 
-- Follow Medusa v2 structure: custom HTTP in `src/api`, validation/auth in `src/api/middlewares.ts`, orchestration in `src/workflows`, persistence in `src/modules`, registrations in `medusa-config.ts`.
-- Use core/loyalty workflows and module services for commerce effects. Never mutate order/payment/store-credit records directly from routes.
-- Keep custom routes thin and authenticated where middleware specifies. Add/update zod validators and `src/api/openapi.ts` metadata with contract changes.
-- Monetary values are integer Rial; currency is lowercase `irr`. Preserve exact amount/currency/reference checks.
-- Preserve idempotency guards in payment callback, wallet checkout, top-up, and cancellation. Treat partial financial failure as a manual-recovery state unless code proves safe retry.
-- Do not combine online order payment, wallet checkout, or wallet top-up pipelines. No callback creates fulfillment.
-- Models require migrations. Modules require registration and exports following adjacent modules.
+## Non-negotiable rules
 
-## Swagger/OpenAPI requirement
+- Follow Medusa v2 boundaries. Before editing, inspect the route, middleware/schema, workflow, module service/model, caller, persistence, and generated contract relevant to the behavior.
+- Keep routes thin. Domain logic belongs in services; multi-step/cross-module orchestration belongs in workflows. NEVER bypass Medusa/core/loyalty workflows with direct order, payment, fulfillment, or store-credit status updates.
+- Preserve module boundaries and use domain-specific identifiers to avoid generated alias collisions. Model changes REQUIRE a new forward migration; NEVER edit applied migration history.
+- Payment, wallet, callback, refund/cancellation, and cart-completion mutations MUST be atomic or compensatable and durably idempotent. Repeated callbacks or requests MUST NOT duplicate orders, debits, credits, captures, or refunds.
+- Online order payment, wallet checkout, and wallet top-up are independent pipelines. Do not merge callbacks or completion logic. Payment completion never implies or creates fulfillment.
+- Persisted/API money is integer Rial; currency is lowercase `irr`. Preserve exact amount, currency, and reference checks.
+- Authentication, authorization/ownership, runtime validation, and safe error behavior are backend responsibilities. Public callbacks MUST validate transaction and verification values.
+- Any API contract change is incomplete until implementation, runtime schema, Swagger/OpenAPI, and `apps/storefront/openapidoc.json` agree. Regenerate only from a running backend; NEVER hand-edit the snapshot. Follow [Swagger/OpenAPI](docs/api/swagger-openapi.md).
 
-Any change that creates, modifies, or removes a backend API contract is incomplete until its Swagger/OpenAPI definition is updated and the final generated contract is verified in `apps/storefront/openapidoc.json`. Verify path, method, parameters/body, authentication, success/error responses, nullability, dates, and monetary units. Follow [the mandatory API Swagger/OpenAPI policy](docs/api/swagger-openapi.md).
+## Validation
 
-Commands: `pnpm --filter @petshop/backend dev`, `build`, `migration`, `test:unit`, `test:integration:modules`, `test:integration:http`, `seed`, and `seed:locations`. There is no backend lint or standalone typecheck script.
+Run the narrowest applicable `build`, `test:unit`, `test:integration:modules`, or `test:integration:http`, plus migration validation when models change, then `git diff --check`. There is no backend lint or standalone typecheck script. Report unavailable checks and missing coverage, especially duplicate/retry and partial-failure cases.
 
-## Backend documentation
-
-Start with the [documentation index](docs/README.md).
-
-Mandatory references:
-
-- Architecture: [overview](docs/architecture/overview.md)
-- Modules: [custom module guide](docs/modules/overview.md)
-- APIs and Swagger/OpenAPI: [contract policy](docs/api/swagger-openapi.md)
-- Workflows: [orchestration overview](docs/workflows/overview.md)
-- Domain flows: [domain flow map](docs/domains/README.md)
-- Data and migrations: [migrations and seeds](docs/data/migrations-and-seeds.md)
-- Testing: [backend testing](docs/engineering/testing.md)
-- Task workflow and definition of done: [backend task workflow](docs/engineering/task-workflow.md)
+Canonical guides: [modules](docs/modules/overview.md), [workflows](docs/workflows/overview.md), [migrations/seeds](docs/data/migrations-and-seeds.md), [domain flows](docs/domains/README.md), [testing](docs/engineering/testing.md), and [task completion](docs/engineering/task-workflow.md).

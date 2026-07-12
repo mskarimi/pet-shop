@@ -1,13 +1,28 @@
-# Wallet and wallet checkout
+# Wallet checkout
 
-Balance/transactions belong to loyalty plugin module `store_credit`; `/store/customers/me/wallet` lists the authenticated customer's accounts and calls `retrieveAccountStats`. The custom response selects the requested/first currency account and exposes raw Rial balance.
+## Purpose and source of truth
 
-Wallet checkout posts `/store/carts/{cart_id}/complete-with-store-credit`. It is intentionally independent of the Jibimo order-payment callback:
+Loyalty `store_credit` owns balance/transactions. `/store/customers/me/wallet` exposes authenticated raw Rial balance. Full-payment wallet checkout uses `/store/carts/{cart_id}/complete-with-store-credit` and is independent of Jibimo payment and top-up.
 
-1. Authenticate and verify cart ownership, currency, items, address, shipping method, and usable email (phone OTP customers may receive a `@phone.local` placeholder).
-2. Find the same-currency store-credit account, calculate payable Rial, reject insufficient balance or a pre-existing matching debit on an incomplete cart.
-3. Remove stale credit lines when needed, add store credit for full coverage, and require remaining payable total to be zero.
-4. Complete the cart, find the created order, ensure a zero/payment collection is marked paid, verify the debit (`reference=cart`, `reference_id=cart_id`, exact amount), and persist debit/account metadata on the order.
-5. Return the order and wallet; storefront redirects to `/payment-result?wallet_success=1&order_id=...` and clears cart state.
+## Preconditions
 
-Completed-cart retries return `already_completed: true` when an order exists and repair missing payment metadata. An incomplete cart with an existing debit is deliberately blocked for manual support to prevent a double debit.
+Owned checkout-ready cart, items, address, shipping method, usable email, matching `irr` account, and balance covering the full payable total. Backend repeats all UI checks.
+
+## Happy path
+
+1. Authenticate and verify ownership, currency, cart state, address, shipping, and email.
+2. Reject insufficient balance or a matching debit on an incomplete cart; remove stale credit lines and apply exact full coverage.
+3. Require remaining payable total zero, complete through Medusa, locate the order, and mark its zero/payment collection paid.
+4. Verify one exact debit (`reference=cart`, `reference_id=cart_id`) and persist payment metadata.
+5. Return order/wallet; UI clears cart state and redirects to the wallet result.
+
+## Failure, compensation, and idempotency
+
+Completed-cart retry returns the existing order and may repair missing payment metadata. An incomplete cart with an existing debit is blocked for manual support. MUST NOT duplicate debit, order, or paid effects.
+
+## Prohibited
+
+- Partial wallet payment, direct balance/status mutation, Jibimo callback reuse, or inferred fulfillment.
+- Trusting frontend balance/ownership checks as authoritative.
+
+Related: [checkout](checkout.md), [top-up](wallet-topup.md), [money](../money-and-currency.md).

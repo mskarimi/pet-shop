@@ -1,34 +1,22 @@
 # Storefront agent guide
 
-Read the root [agent guide](../../AGENTS.md) first. Prefer the smallest complete change and do not migrate legacy code incidentally.
+Read the root [agent guide](../../AGENTS.md), then use the [task-based documentation index](docs/README.md). Read only the guides required for the task.
 
-## Mandatory operating rules
+## Non-negotiable rules
 
-- Trace the route, view, components, hook/options, query keys, service/data wrapper, caller, translations, responsive states, tests, and `openapidoc.json` before changing behavior. Inspect backend implementation when contract behavior is unclear.
-- Before adding or changing `src/lib/api/services`, verify the exact endpoint in `openapidoc.json`: method, path/query parameters, body, authentication, response schema/statuses, nullability, and monetary units.
-- Keep routes server-first and thin. Put `"use client"` at the lowest interactive boundary; keep cookie/JWT helpers and authenticated orchestration server-only.
-- Put endpoint shapes in `src/lib/api/services`, server orchestration/cache tags in `src/lib/data` or an existing feature server service, client server-state behavior in `src/queries`, and query keys only in `src/queries/keys.ts`. Trace every affected cache after mutations.
-- Put new static UI copy in `src/lib/i18n/locales/fa/common.json`; preserve i18next, Persian, RTL, logical layout, long text, and mobile/desktop states.
-- API and persisted money is Rial (`irr`); display and user top-up input are Toman. Use `convertToLocale` and convert input only at the verified boundary.
-- Keep online payment, wallet checkout, and wallet top-up callbacks and completion logic independent.
-- Do not add a UI or other library without explicit approval. Validate with the narrowest verified scripts and `git diff --check`; report unavailable checks and unchanged critical flows.
+- Inspect the route, view/component, query hook/options and keys, service/data wrapper, callers, translations, responsive states, and relevant tests before changing behavior.
+- Before adding or changing `src/lib/api/services`, verify the exact operation in `openapidoc.json`: method, path/query, body, auth, statuses, response/nullability, and units. Inspect backend route/schema/workflow when unclear; do not guess.
+- Use the shared API client. Components MUST NOT construct backend URLs when a service exists. Services MUST NOT own React Query cache, UI feedback, translation, or navigation.
+- Query hooks own keys, caching, retries, and invalidation. Keys belong only in `src/queries/keys.ts`; trace every affected client key and server cache tag after mutations.
+- Keep Next.js routes server-first and thin. Place `"use client"` at the lowest interactive boundary; cookie/JWT helpers and authenticated orchestration remain server-only.
+- New static UI text MUST use `src/lib/i18n/locales/fa/common.json`. Preserve Persian, `dir="rtl"`, logical alignment, long text, accessibility, and phone/desktop behavior, including the `md` transition where applicable.
+- Persisted/API amounts are integer Rial (`irr`); display and user-entered top-up are Toman. Use centralized formatting and convert input only at the verified boundary.
+- Frontend authentication/authorization guards are UX only; backend authentication, ownership, payment, order, wallet, and fulfillment state are authoritative.
+- Keep online payment, wallet checkout, and wallet top-up completion/result logic independent.
+- Reuse existing components and structure. Do not add a new UI library—or form, state, or HTTP library—without explicit approval; do not migrate legacy code incidentally.
 
-## Frontend documentation
+## Validation
 
-Start with the [documentation index](docs/README.md).
+Run `pnpm --filter @petshop/storefront lint` for frontend code and `build` when route/config/build behavior changes, then `git diff --check`. There is no storefront test or standalone typecheck script; build ignores TypeScript errors. Manually verify loading/error/empty states, accessibility, Persian/RTL, responsive behavior, and cache effects relevant to the change. Report checks that could not run.
 
-Mandatory references:
-
-- [Architecture](docs/architecture/overview.md)
-- [Folder structure](docs/structure/folder-structure.md)
-- [Conventions](docs/engineering/conventions.md)
-- [Patterns](docs/patterns/overview.md)
-- [API services](docs/data/api-services.md)
-- [Data fetching and React Query](docs/data/data-fetching.md)
-- [Server/client boundaries](docs/platform/server-client-boundaries.md)
-- [Styling and responsive behavior](docs/ui/styling-and-responsive.md)
-- [i18n and RTL](docs/ui/i18n-and-rtl.md)
-- [Money formatting](docs/formatting/money.md) and [dates and time](docs/formatting/dates-and-time.md)
-- [Testing](docs/quality/testing.md)
-- [Task planning](docs/engineering/task-planning.md)
-- [Definition of done](docs/engineering/definition-of-done.md)
+Canonical guides: [API services](docs/data/api-services.md), [React Query](docs/data/data-fetching.md), [server/client boundaries](docs/platform/server-client-boundaries.md), [i18n/RTL](docs/ui/i18n-and-rtl.md), [money](docs/formatting/money.md), and [definition of done](docs/engineering/definition-of-done.md).

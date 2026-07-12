@@ -1,13 +1,28 @@
-# Checkout flow
+# Checkout
 
-Entry: `/account/checkout` (`apps/storefront/src/app/(main)/account/@dashboard/checkout/page.tsx`). The Server Component prefetches `customers/me`, redirects anonymous users, dehydrates React Query, and renders client-driven `TwoStepCheckout`.
+## Purpose and source of truth
 
-1. Client queries hydrate customer, cart, Iran region, and wallet.
-2. Address step selects a saved address. `applyCheckoutAddress` posts it as both shipping and billing plus customer email.
-3. Review supports debounced quantity edits/deletion.
-4. On payment, checkout reapplies the address, retrieves the cart, and `ensureFreeShippingMethod` selects the first available option whose calculated or fixed amount is exactly `0` if none is already attached.
-5. The selected payment method branches to [online payment](online-payment.md) or [wallet checkout](wallet.md).
+`/account/checkout` prepares an authenticated Medusa cart, then branches to [online payment](online-payment.md) or [wallet checkout](wallet.md). Medusa cart state is authoritative; HTTP-only `_medusa_cart_id` only associates the browser.
 
-The cart is authoritative in Medusa; `_medusa_cart_id` only points to it. Completed/missing/unusable carts clear the cookie and cache tags. React Query cart mutations invalidate `queryKeys.carts.all`.
+## Preconditions
 
-Failure handling is user-facing and localized. Address/shipping/payment preparation must finish before redirect. Needs verification: there is no protection against a stale debounced quantity mutation racing the payment click beyond disabling while the mutation reports pending.
+Owned nonempty cart, authenticated customer, saved address, shipping method, usable email, and positive payable Rial total.
+
+## Happy path
+
+1. Server Component prefetches the customer, redirects anonymous users, dehydrates React Query, and renders client checkout.
+2. Client loads customer, cart, Iran region, and wallet; selected saved address is sent as shipping and billing with email.
+3. Review supports debounced line updates/removal.
+4. Payment reapplies address, retrieves the cart, and attaches the first exactly zero-priced shipping option when none exists.
+5. The selected method enters its independent completion flow.
+
+## Failure and cache behavior
+
+Address, shipping, and payment preparation MUST finish before redirect. Missing/completed/unusable carts clear cookie and cache tags; cart mutations invalidate `queryKeys.carts.all`. Errors and loading/empty states are localized. A stale debounced quantity update racing payment remains **Needs verification**.
+
+## Prohibited
+
+- Completing from frontend state, bypassing backend ownership/validation, or merging payment flows.
+- Assuming address location validation: checkout currently does not call `/store/locations/validate`.
+
+Related: [shipping](shipping.md), [money](../money-and-currency.md), [React Query](../../apps/storefront/docs/data/data-fetching.md).
