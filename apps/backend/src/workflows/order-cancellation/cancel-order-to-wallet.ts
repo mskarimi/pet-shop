@@ -1,4 +1,5 @@
 import { MedusaError, MathBN } from "@medusajs/framework/utils"
+import type { IStoreCreditModuleService, ModuleAccountTransaction } from "@medusajs/loyalty-plugin/types"
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { cancelOrdersStep, updateOrdersStep } from "@medusajs/medusa/core-flows"
 
@@ -80,29 +81,33 @@ const resolvePaymentSource = (order: any): PaymentSource => {
   return getPaidRefundableAmount(order) > 0 ? "jibimo" : "unknown"
 }
 
-const findStoreCreditDebit = async (query: any, order: any, customerId: string) => {
+type StoreCreditTransaction = Pick<ModuleAccountTransaction, "id" | "account_id" | "amount" | "type" | "reference" | "reference_id">
+
+const findStoreCreditDebit = async (container: any, order: any, customerId: string) => {
   const metadata = order?.metadata ?? {}
   const metadataTxId = metadataValue(metadata, "store_credit_debit_transaction_id")
   const accountId = metadataValue(metadata, "store_credit_account_id")
-  const { data } = await query.graph({
-    entity: "store_credit_account_transaction",
-    fields: ["id", "amount", "type", "reference", "reference_id", "note", "metadata", "account.id", "account.customer_id", "account.currency_code"],
-    filters: metadataTxId ? { id: metadataTxId } : { reference: "order", reference_id: order.id },
-    options: { throwIfKeyNotFound: false },
-  })
-  const txs = (data ?? []).filter((tx: any) => {
-    const amount = toSafeNumber(tx?.amount)
+  if (!accountId && !metadataTxId) return undefined
+
+  const storeCreditModule = container.resolve(STORE_CREDIT_MODULE) as IStoreCreditModuleService
+  const transactions = await storeCreditModule.listAccountTransactions(metadataTxId ? { id: metadataTxId } : { account_id: accountId })
+  const reference = metadataValue(metadata, "store_credit_reference") ?? "cart"
+  const referenceId = metadataValue(metadata, "store_credit_reference_id")
+  const txs = (transactions as StoreCreditTransaction[]).filter((tx) => {
     const type = String(tx?.type ?? "").toLowerCase()
-    const isDebit = type === "debit" || amount < 0
-    return isDebit && (!accountId || tx?.account?.id === accountId) && (!tx?.account?.customer_id || tx.account.customer_id === customerId)
+    const isDebit = type === "debit"
+    return isDebit
+      && (!accountId || tx.account_id === accountId)
+      && (!metadataTxId || tx.id === metadataTxId)
+      && (!referenceId || (tx.reference === reference && tx.reference_id === referenceId))
   })
   return txs[0]
 }
 
-const resolveRefundAmount = async (query: any, order: any, paymentSource: PaymentSource, customerId: string) => {
+const resolveRefundAmount = async (container: any, order: any, paymentSource: PaymentSource, customerId: string) => {
   if (paymentSource === "store_credit") {
-    const debit = await findStoreCreditDebit(query, order, customerId)
-    if (debit) return { amount: Math.abs(toNumber(debit.amount)), debit_transaction_id: debit.id, account_id: debit.account?.id }
+    const debit = await findStoreCreditDebit(container, order, customerId)
+    if (debit) return { amount: Math.abs(toNumber(debit.amount)), debit_transaction_id: debit.id, account_id: debit.account_id }
     const metadataAmount = toSafeNumber(order?.metadata?.store_credit_amount)
     if (metadataAmount > 0) return { amount: metadataAmount, debit_transaction_id: order?.metadata?.store_credit_debit_transaction_id, account_id: order?.metadata?.store_credit_account_id }
     const creditLineTotal = Math.abs(sumAmounts((order.credit_lines ?? []).filter((line: any) => line?.reference === "store-credit"), "amount"))
@@ -178,7 +183,7 @@ const validateAndCreditStep = createStep(
     if (paymentSource === "mixed") throw new MedusaError(MedusaError.Types.INVALID_DATA, "لغو سفارش‌های دارای پرداخت ترکیبی در حال حاضر پشتیبانی نمی‌شود.")
     if (paymentSource === "unknown") throw new MedusaError(MedusaError.Types.INVALID_DATA, "منبع پرداخت سفارش قابل تشخیص نیست.")
 
-    const refund = await resolveRefundAmount(query, order, paymentSource, input.customer_id)
+    const refund = await resolveRefundAmount(container, order, paymentSource, input.customer_id)
     const amount = refund.amount
     if (amount <= 0) throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل بازگشت برای این سفارش وجود ندارد.")
     const idempotency_key = `${CANCELLATION_REFUND_PURPOSE}:${input.order_id}`
