@@ -387,4 +387,4 @@ The following are evidence, not module-specific templates:
 - `src/workflows/`, especially `src/workflows/order-cancellation/cancel-order-to-wallet.ts`: actual workflow/step naming, container resolution, core-flow delegation, compensation, and idempotency patterns, including legacy typing that should not be copied.
 - `src/modules/payment-result/`, `src/modules/wallet-top-up/`, and `src/modules/order-cancellation/`: corroborating single-model module, table, index, migration, token, and service patterns.
 - `src/links/README.md`, `src/subscribers/README.md`, and `src/jobs/README.md`: template-only evidence confirming that no project implementation establishes those conventions yet.
-- `package.json`, `apps/backend/package.json`, `docs/testing-strategy.md`, and `apps/backend/docs/swagger.md`: verified commands, coverage limits, and OpenAPI workflow.
+- `package.json`, `apps/backend/package.json`, `docs/testing-strategy.md`, and `apps/backend/docs/api/swagger-openapi.md`: verified commands, coverage limits, and OpenAPI workflow.

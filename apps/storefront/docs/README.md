@@ -22,6 +22,6 @@ This directory is the operational source of truth for changes to `apps/storefron
 | Handle commerce values | [Money and dates](money-date-formatting.md), [security](security.md) |
 | Configure or validate | [Environment and config](environment-and-config.md), [testing](testing.md) |
 
-Repository-wide references: [root architecture](../../../docs/architecture.md), [API conventions](../../../docs/api-conventions.md), [domain rules](../../../docs/domain-rules.md), [money rules](../../../docs/money-and-currency.md), [testing strategy](../../../docs/testing-strategy.md), and [task workflow](../../../docs/task-workflow.md). For backend behavior, start with the [backend architecture](../../backend/docs/architecture.md), nearest backend `AGENTS.md`, and implementation.
+Repository-wide references: [root architecture](../../../docs/architecture.md), [API conventions](../../../docs/api-conventions.md), [domain rules](../../../docs/domain-rules.md), [money rules](../../../docs/money-and-currency.md), [testing strategy](../../../docs/testing-strategy.md), and [task workflow](../../../docs/task-workflow.md). For backend behavior, start with the [backend documentation index](../../backend/docs/README.md), [backend architecture](../../backend/docs/architecture/overview.md), nearest backend `AGENTS.md`, and implementation.
 
 When architecture changes, update the owning detailed document, its links here, and concise enforceable rules in `../AGENTS.md` only if agent behavior must change. Do not duplicate the explanation across documents.

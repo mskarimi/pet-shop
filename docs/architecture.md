@@ -5,7 +5,7 @@ The workspace list is `apps/**` except `apps/backend/.medusa/**`. The root uses 
 ## Applications
 
 - `apps/storefront`: Next.js App Router UI. Route files in `apps/storefront/src/app` remain thin and compose feature views in `apps/storefront/src/views`; shared UI is in `apps/storefront/src/components/ui` and older Medusa-derived pieces in `apps/storefront/src/modules`. Read [storefront architecture](../apps/storefront/docs/architecture.md).
-- `apps/backend`: Medusa 2.16.0. Core commerce data stays in Medusa modules; project modules, routes, and workflows extend it. Read [backend architecture](../apps/backend/docs/architecture.md).
+- `apps/backend`: Medusa 2.16.0. Core commerce data stays in Medusa modules; project modules, routes, and workflows extend it. Read [backend architecture](../apps/backend/docs/architecture/overview.md).
 - `apps/cms`: Strapi workspace. It was inventoried for workspace command accuracy but is outside the requested storefront/backend guidance.
 
 ## Sources of truth

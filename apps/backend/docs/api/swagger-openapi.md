@@ -18,7 +18,9 @@ This applies even when runtime works, no frontend consumes the endpoint, or it i
 - **Needs verification:** no standalone OpenAPI validation or Markdown lint command exists in inspected package scripts.
 - **Needs verification:** no runtime import of the snapshot was found; confirm external CI/code-generation consumers before relocating it.
 
-See [Swagger technical setup](swagger.md). This document owns the mandatory workflow and review policy.
+This document owns both the technical setup and the mandatory workflow and review policy.
+
+Generated filesystem path parameters preserve their route names: project routes may use descriptive names such as `{cart_id}`, while Medusa core routes commonly use `{id}`. Do not normalize one to the other without changing and verifying the actual contract.
 
 ## Scope of API contract changes
 
@@ -145,7 +147,7 @@ Document public, customer, Admin, publishable-key, cookie/session, bearer, callb
 
 ### Monetary values
 
-- Backend persisted/API monetary values are integer Rial (`irr`) unless the exact endpoint proves otherwise; storefront display/user-entered top-up is Toman. Follow [money rules](../../../docs/money-and-currency.md).
+- Backend persisted/API monetary values are integer Rial (`irr`) unless the exact endpoint proves otherwise; storefront display/user-entered top-up is Toman. Follow [money rules](../../../../docs/money-and-currency.md).
 - Swagger must not imply Toman for Rial values.
 - Custom financial request/response units must be explicit.
 - Wallet, payment, refund, top-up, cancellation, and order contracts require unit verification.

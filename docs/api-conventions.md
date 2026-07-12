@@ -1,6 +1,6 @@
 # API conventions
 
-Backend API changes must follow the [mandatory Swagger/OpenAPI policy](../apps/backend/docs/api-swagger-policy.md).
+Backend API changes must follow the [mandatory Swagger/OpenAPI policy](../apps/backend/docs/api/swagger-openapi.md).
 
 ## Contract workflow
 

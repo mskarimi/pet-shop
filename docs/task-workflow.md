@@ -1,6 +1,6 @@
 # Agent task workflow
 
-For backend API contract changes, the [backend API Swagger/OpenAPI policy](../apps/backend/docs/api-swagger-policy.md) is part of the definition of done.
+For backend API contract changes, the [backend API Swagger/OpenAPI policy](../apps/backend/docs/api/swagger-openapi.md) is part of the definition of done.
 
 1. Read the nearest `AGENTS.md` and inspect `git status`; preserve unrelated user changes.
 2. Trace from UI/route to query hook, data/service wrapper, API contract, backend middleware/route, workflow/module, and persisted model.
