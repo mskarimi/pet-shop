@@ -1,0 +1,30 @@
+# Agent operating guide
+
+This pnpm 10 monorepo contains the Medusa backend, Next.js storefront, and a Strapi CMS. For storefront or backend work, read that app's `AGENTS.md` before editing.
+
+## Required workflow
+
+1. Inspect the relevant route, service/data wrapper, query hook, model/module, workflow, and caller before changing behavior.
+2. Check `apps/storefront/openapidoc.json` before assuming an API path, method, auth mode, request, or response. Regenerate it only from a running backend with `pnpm --filter @petshop/storefront fetch-openapi`.
+3. Preserve monetary units: persisted/API values are Rial (`irr`); UI display and user-entered top-up values are Toman. See [money rules](docs/money-and-currency.md).
+4. Keep online payment, wallet checkout, and wallet top-up independent. Do not merge their callbacks or completion logic.
+5. Make the smallest scoped change. Do not bypass Medusa workflows, React Query invalidation, server-only auth headers, RTL, or i18next.
+6. Run the narrowest existing checks, then `git diff --check`. Record checks that cannot run.
+
+## Commands
+
+- Install: `pnpm install`
+- All dev scripts: `pnpm dev`
+- All builds: `pnpm build`
+- Start built workspaces through Turbo: `pnpm start`
+- Root lint/test orchestration: `pnpm lint`, `pnpm test` (some workspaces lack these scripts; prefer app commands below)
+- Storefront: `pnpm --filter @petshop/storefront dev`, `pnpm --filter @petshop/storefront start`, `pnpm --filter @petshop/storefront lint`, `pnpm --filter @petshop/storefront build`
+- Backend: `pnpm --filter @petshop/backend dev`, `pnpm --filter @petshop/backend start`, `pnpm --filter @petshop/backend build`, `pnpm --filter @petshop/backend migration`, and the three test scripts in [testing strategy](docs/testing-strategy.md)
+- Seeds: `pnpm --filter @petshop/backend seed`, `pnpm --filter @petshop/backend seed:locations`
+- CMS (when in scope): `pnpm --filter cms dev`, `pnpm --filter cms start`, `pnpm --filter cms build`, `pnpm --filter cms seed:example`
+
+There is no typecheck script. Storefront build ignores TypeScript build errors (`next.config.js`), so lint/build is not equivalent to a dedicated typecheck. Root `backend:dev` and `storefront:dev` target nonexistent `@dtc/*` package names; root seed scripts correctly target `@petshop/backend`.
+
+## References
+
+[Architecture](docs/architecture.md) · [domain rules](docs/domain-rules.md) · [API conventions](docs/api-conventions.md) · [testing](docs/testing-strategy.md) · [task workflow](docs/task-workflow.md)
