@@ -42,6 +42,9 @@ import {
   updateTaxRatesWorkflow,
 } from "@medusajs/medusa/core-flows";
 
+import { seedIranLocations } from "../modules/location/seed";
+import { seedDogAndCatProductCategories } from "./product-category-seed";
+
 const IRAN_COUNTRY_CODE = "ir";
 const IRR_CURRENCY_CODE = "irr";
 const IRAN_REGION_NAME = "ایران";
@@ -1184,4 +1187,12 @@ export default async function initialDataSeed({
   logger.info(
     `[initial-data-seed] Payment provider IDs: ${paymentProviderIds.join(", ")}`,
   );
+
+  logger.info("[initial-data-seed] Running Iran location seed...");
+  await seedIranLocations(container);
+  logger.info("[initial-data-seed] Iran location seed completed.");
+
+  logger.info("[initial-data-seed] Running product category seed...");
+  await seedDogAndCatProductCategories(container);
+  logger.info("[initial-data-seed] Product category seed completed.");
 }
