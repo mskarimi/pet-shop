@@ -17,9 +17,11 @@ Create `reference/` or `domains/` only for substantial reusable content. Small c
 
 ## Writing rules
 
+- **Mandatory:** all created or updated Markdown is compact, information-dense, and optimized for low token use while preserving actionable technical information. Do not create or update Markdown without following these rules.
 - One topic and one canonical source per rule; other documents use one enforceable summary plus a relative link.
-- Put the summary first. Use short paragraphs, tables for comparisons, and checklists for procedures.
-- Do not duplicate stack descriptions or definitions, narrate documentation generation/task history, add speculative recommendations, retain empty sections, or include generic “best practice” unrelated to this repository.
+- Put the actionable summary first. Prefer short direct sentences, compact bullets, tables, key/value lines, and procedural checklists when they use fewer tokens; use minimal heading depth.
+- Do not repeat context, stack descriptions, or definitions; narrate documentation generation/task history; add speculative recommendations; retain empty introductions/conclusions/sections; or include generic “best practice” unrelated to this repository. Include examples only when needed to remove ambiguity.
+- Document non-obvious contracts, constraints, architecture decisions, business rules, commands, APIs, dependencies, edge cases, security, operations, and compatibility. Do not document obvious source-readable implementation details.
 - Keep code samples minimal and repository-specific; link to verified code when clearer.
 - Use lowercase kebab-case filenames and shallow topic folders. No ticket/person/version suffixes or vague `notes`, `misc`, `new`, or `final` names.
 - Preserve `Canonical`, `Common`, `Acceptable variation`, `Legacy`, `Needs verification`, `Should not be copied`, and `Deprecated`. Never convert uncertainty into a rule.
@@ -38,7 +40,9 @@ One-paragraph purpose.
 ## Related
 ```
 
-Do not force empty template sections. Merge overlapping ownership; split only independently maintained concerns. Remove superseded content only after unique rules, warnings, commands, paths, and **Needs verification** items are preserved canonically.
+Do not force empty template sections. Merge overlapping ownership; split only independently maintained concerns. Reference the canonical path instead of duplicating content (for example, `See: docs/data/api-services.md`). When updating, replace obsolete content and remove duplication; preserve unique rules, warnings, commands, paths, and **Needs verification** items canonically.
+
+Core principle: minimum tokens, maximum actionable information. Token reduction never removes architecture constraints, business rules, API contracts, security requirements, important edge cases, commands, operations, compatibility constraints, or non-obvious decisions.
 
 ## Validate
 

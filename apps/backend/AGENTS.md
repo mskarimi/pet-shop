@@ -4,6 +4,7 @@ Read the root [agent guide](../../AGENTS.md), then use the [task-based backend i
 
 ## Non-negotiable rules
 
+- **Documentation is mandatory:** before creating or updating any `*.md`, inspect the docs structure and canonical topic location; check for existing coverage; then read and follow [documentation standards](docs/governance/documentation-standards.md). Do not create duplicate docs. For updates, read the file, retain valid constraints, replace obsolete content, remove duplication, and keep it compact. Do not change Markdown for trivial code changes with no architecture, contract, business-rule, API, operational, security, edge-case, or maintainability-critical impact.
 - Follow Medusa v2 boundaries. Before editing, inspect the route, middleware/schema, workflow, module service/model, caller, persistence, and generated contract relevant to the behavior.
 - Keep routes thin. Domain logic belongs in services; multi-step/cross-module orchestration belongs in workflows. NEVER bypass Medusa/core/loyalty workflows with direct order, payment, fulfillment, or store-credit status updates.
 - Preserve module boundaries and use domain-specific identifiers to avoid generated alias collisions. Model changes REQUIRE a new forward migration; NEVER edit applied migration history.
