@@ -2,6 +2,17 @@
 
 Read the root [agent guide](../../AGENTS.md), then use the [task-based documentation index](docs/README.md). Read only the guides required for the task.
 
+## Project skills
+
+Skills live in `.codex/skills/` and apply only to this storefront. Use the matching skill in addition to these always-on rules:
+
+| Skill | Purpose and when to apply |
+| --- | --- |
+| `next-best-practices` | Next.js 15 App Router routes, layouts, rendering, caching, metadata, server/client boundaries, or hydration. |
+| `react-best-practices` | React 19 components, hooks, client data flows, composition, or rendering performance. |
+| `typescript-best-practices` | TypeScript contracts, props, hooks, API data, nullable values, or type validation. |
+| `code-review` | Mandatory after every storefront implementation/refactor and before reporting completion. |
+
 ## Non-negotiable rules
 
 - **Documentation is mandatory:** before creating or updating any `*.md`, inspect the docs structure and canonical topic location; check for existing coverage; then read and follow [documentation standards](docs/governance/documentation-standards.md). Do not create duplicate docs. For updates, read the file, retain valid constraints, replace obsolete content, remove duplication, and keep it compact. Do not change Markdown for trivial code changes with no architecture, contract, business-rule, API, operational, security, edge-case, or maintainability-critical impact.

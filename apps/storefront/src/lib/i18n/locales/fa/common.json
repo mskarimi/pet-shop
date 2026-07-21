@@ -63,6 +63,8 @@
     "home": "خانه",
     "searchPlaceholder": "جستجوی محصولات",
     "categories": "محصولات",
+    "categorySubcategories": "زیردسته‌های {{category}}",
+    "viewCategory": "مشاهده {{category}}",
     "loginRegister": "ورود / ثبت‌نام",
     "bottomMenu": "ناوبری اصلی موبایل"
   },
@@ -397,6 +399,9 @@
     },
     "sidebar": {
       "ariaLabel": "ناوبری دسته‌بندی محصولات",
+      "searchLabel": "جستجوی دسته‌بندی",
+      "searchPlaceholder": "جستجوی دسته‌بندی...",
+      "noSearchResults": "دسته‌بندی‌ای پیدا نشد.",
       "sortLabel": "مرتب‌سازی نتایج",
       "mobileTrigger": "انتخاب دسته‌بندی و مرتب‌سازی",
       "childCount": "{{count}} زیرشاخه"

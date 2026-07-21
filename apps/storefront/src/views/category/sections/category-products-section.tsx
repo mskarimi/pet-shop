@@ -2,7 +2,7 @@ import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { getPrefetchedCategoryProducts } from "../services"
 import type { CategoryTemplateProps } from "../types"
-import { flattenCategories, getDescendants } from "../utils"
+import { flattenCategories, getCategoryTree, getDescendants } from "../utils"
 import CategoryProductGrid from "../components/category-product-grid"
 import CategorySidebar from "../components/category-sidebar"
 
@@ -19,9 +19,16 @@ export async function CategoryProductsSection({
   sortBy,
   isCrawler,
 }: CategoryProductsSectionProps) {
-  const descendants = category
-    ? getDescendants(category)
-    : flattenCategories(categories)
+  const categoryTree = getCategoryTree(
+    categories.length ? categories : category ? [category] : [],
+  )
+  const allCategories = flattenCategories(categoryTree)
+  const currentCategory = category
+    ? (allCategories.find((item) => item.id === category.id) ?? category)
+    : undefined
+  const descendants = currentCategory
+    ? getDescendants(currentCategory)
+    : allCategories
   const selectedCategory = selectedCategoryHandle
     ? descendants.find((child) => child.handle === selectedCategoryHandle)
     : undefined

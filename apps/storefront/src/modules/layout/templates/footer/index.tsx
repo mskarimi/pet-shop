@@ -1,6 +1,4 @@
 import { t } from "@lib/i18n"
-import { listCategories } from "@lib/data/categories"
-import type { StoreProductCategory } from "@lib/data/categories"
 import FastDelivery from "@modules/common/icons/fast-delivery"
 import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
@@ -8,18 +6,6 @@ import Refresh from "@modules/common/icons/refresh"
 import { Text, clx } from "@modules/common/components/ui"
 
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-
-const FOOTER_LINK_LIMIT = 6
-
-const getFooterCategories = async () => {
-  return listCategories({ limit: 12 })
-    .then((categories) =>
-      categories
-        .filter((category) => !category.parent_category)
-        .slice(0, FOOTER_LINK_LIMIT),
-    )
-    .catch(() => [] as StoreProductCategory[])
-}
 
 type FooterLink = {
   href: string
@@ -117,8 +103,6 @@ const ServiceHighlights = () => {
 }
 
 export default async function Footer() {
-  const productCategories = await getFooterCategories()
-
   const companyLinks: FooterLink[] = [
     { href: "/", label: t("footer.links.company.home") },
     { href: "/categories", label: t("footer.links.company.categories") },
@@ -149,13 +133,6 @@ export default async function Footer() {
     },
   ]
 
-  const categoryLinks: FooterLink[] = productCategories.length
-    ? productCategories.map((category) => ({
-        href: `/categories/${category.handle}`,
-        label: category.name,
-      }))
-    : [{ href: "/categories", label: t("footer.links.categories.allProducts") }]
-
   const sections: FooterSection[] = [
     {
       title: t("footer.company"),
@@ -164,11 +141,6 @@ export default async function Footer() {
     {
       title: t("footer.help"),
       links: supportLinks,
-    },
-    {
-      title: t("footer.categories"),
-      links: categoryLinks,
-      testId: "footer-categories",
     },
   ]
 

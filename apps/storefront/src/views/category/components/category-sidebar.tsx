@@ -9,15 +9,17 @@ import {
   BottomSheetTitle,
   BottomSheetTrigger,
   Button,
+  Input,
 } from "@components/ui"
 import { cn } from "@lib/utils"
+import Fuse from "fuse.js"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { useSearchParams } from "next/navigation"
-import { useMemo } from "react"
+import { useDeferredValue, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { CategoryNodeProps, CategorySidebarProps } from "../types"
-import { getTopLevelCategories } from "../utils"
+import { flattenCategories, getCategoryHref, getCategoryTree } from "../utils"
 import SidebarSortFilter from "./sidebar-sort-filter"
 
 type CategoryLinkState = {
@@ -52,23 +54,17 @@ const getCategoryLinkState = ({
 }: Omit<CategoryNodeProps, "depth"> & {
   searchParams: URLSearchParams
 }): CategoryLinkState => {
-  const params = new URLSearchParams(searchParams.toString())
   const isRoot = category.handle === rootHandle
   const hasActiveChild = hasSelectedDescendant(category, selectedCategoryHandle)
   const isActive = isRoot
     ? currentCategoryHandle === category.handle && !selectedCategoryHandle
     : selectedCategoryHandle === category.handle
 
-  if (isRoot) {
-    params.delete("category")
-  } else if (category.handle) {
-    params.set("category", category.handle)
-  }
-
-  params.delete("page")
-  const href = `/categories/${rootHandle}${
-    params.toString() ? `?${params.toString()}` : ""
-  }`
+  const href = getCategoryHref({
+    rootHandle,
+    categoryHandle: isRoot ? undefined : category.handle,
+    searchParams,
+  })
 
   return { href, isActive, hasActiveChild }
 }
@@ -92,7 +88,7 @@ const CategoryNode = ({
   const childCount = category.category_children?.length ?? 0
 
   return (
-    <li className={cn(depth > 0 && "relative")}>
+    <li className="relative">
       <LocalizedClientLink
         href={href}
         aria-current={isActive ? "page" : undefined}
@@ -106,6 +102,7 @@ const CategoryNode = ({
             "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950":
               !isActive && !hasActiveChild,
           },
+          childCount > 0 && "pl-11 small:pl-2.5",
         )}
         style={{ paddingRight: `${0.625 + depth * 0.7}rem` }}
       >
@@ -155,15 +152,35 @@ const SidebarContent = ({
   sortBy,
 }: CategorySidebarProps) => {
   const { t } = useTranslation()
+  const [searchQuery, setSearchQuery] = useState("")
+  const deferredSearchQuery = useDeferredValue(searchQuery)
   const searchParams = useSearchParams()
   const allCategoriesParams = new URLSearchParams(searchParams.toString())
   allCategoriesParams.delete("category")
   allCategoriesParams.delete("page")
 
-  const topLevelCategories = useMemo(
-    () => getTopLevelCategories(categories),
-    [categories],
+  const categoryTree = useMemo(() => getCategoryTree(categories), [categories])
+  const categorySearch = useMemo(
+    () =>
+      new Fuse(flattenCategories(categoryTree), {
+        keys: ["name"],
+        threshold: 0.3,
+      }),
+    [categoryTree],
   )
+  const visibleCategories = useMemo(() => {
+    const query = deferredSearchQuery.trim()
+
+    if (!query) {
+      return categoryTree
+    }
+
+    return categorySearch.search(query).map(({ item }) => ({
+      ...item,
+      category_children: [],
+    }))
+  }, [categorySearch, categoryTree, deferredSearchQuery])
+  const isSearching = Boolean(deferredSearchQuery.trim())
 
   const allCategoriesHref = `/categories${
     allCategoriesParams.toString() ? `?${allCategoriesParams.toString()}` : ""
@@ -173,6 +190,14 @@ const SidebarContent = ({
   return (
     <div className="space-y-4 text-right" dir="rtl">
       <nav aria-label={t("category.sidebar.ariaLabel")}>
+        <Input
+          type="search"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+          placeholder={t("category.sidebar.searchPlaceholder")}
+          aria-label={t("category.sidebar.searchLabel")}
+          className="mb-3 border-slate-200 text-right placeholder:text-slate-400 focus:ring-emerald-500"
+        />
         <ul className="space-y-1">
           <li>
             <LocalizedClientLink
@@ -197,7 +222,7 @@ const SidebarContent = ({
               ) : null}
             </LocalizedClientLink>
           </li>
-          {topLevelCategories.map((category) => (
+          {visibleCategories.map((category) => (
             <CategoryNode
               key={category.id}
               category={category}
@@ -207,6 +232,11 @@ const SidebarContent = ({
             />
           ))}
         </ul>
+        {isSearching && visibleCategories.length === 0 ? (
+          <p className="py-3 text-center text-sm text-slate-500" role="status">
+            {t("category.sidebar.noSearchResults")}
+          </p>
+        ) : null}
       </nav>
 
       <div className="border-t border-slate-200 pt-4">

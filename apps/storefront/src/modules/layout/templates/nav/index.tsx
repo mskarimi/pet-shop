@@ -3,49 +3,15 @@ import { listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import HeaderAccount from "@modules/layout/components/header-account"
+import { getCategoryTree } from "@views/category/utils"
 
-import CategoryNavigationLink from "./category-navigation-link"
+import CategoryNavigation from "./category-navigation"
 import CartDropdown from "@modules/layout/components/cart-dropdown"
 
-const NAV_CATEGORY_LIMIT = 6
-
 const getNavbarCategories = async () => {
-  return listCategories({ limit: NAV_CATEGORY_LIMIT })
-    .then((categories) =>
-      categories
-        .filter((category) => !category.parent_category)
-        .slice(0, NAV_CATEGORY_LIMIT),
-    )
+  return listCategories()
+    .then(getCategoryTree)
     .catch(() => [] as StoreProductCategory[])
-}
-
-const CategoryNavigation = ({
-  categories,
-}: {
-  categories: StoreProductCategory[]
-}) => {
-  if (!categories.length) {
-    return (
-      <CategoryNavigationLink href="/categories" testId="nav-categories-link">
-        {t("navigation.categories")}
-      </CategoryNavigationLink>
-    )
-  }
-
-  return (
-    <ul className="flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap no-scrollbar">
-      {categories.map((category) => (
-        <li key={category.id}>
-          <CategoryNavigationLink
-            href={`/categories/${category.handle}`}
-            testId="nav-category-link"
-          >
-            {category.name}
-          </CategoryNavigationLink>
-        </li>
-      ))}
-    </ul>
-  )
 }
 
 export default async function Nav() {
@@ -53,7 +19,7 @@ export default async function Nav() {
 
   return (
     <div className="sticky inset-x-0 top-0 z-50 group md:pt-3 md:px-4">
-      <header className="relative mx-auto h-16 max-w-[1440px] overflow-hidden md:rounded-[1.75rem] md:border border-ui-border-base bg-white/95 shadow-[0_12px_30px_rgba(15,23,42,0.08)] backdrop-blur supports-[backdrop-filter]:bg-white/85">
+      <header className="relative mx-auto h-16 max-w-[1440px] overflow-visible border-ui-border-base bg-white/95 shadow-[0_12px_30px_rgba(15,23,42,0.08)] backdrop-blur md:rounded-[1.75rem] md:border supports-[backdrop-filter]:bg-white/85">
         <nav
           aria-label={t("navigation.menu")}
           className="flex h-full w-full items-center justify-between gap-x-4 px-4 text-small-regular text-slate-500 md:px-5"
