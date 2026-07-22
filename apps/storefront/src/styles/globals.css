@@ -2,6 +2,12 @@
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
+@layer base {
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
 @layer utilities {
   /* Chrome, Safari and Opera */
   .no-scrollbar::-webkit-scrollbar {
@@ -42,9 +48,9 @@
   select:-webkit-autofill,
   select:-webkit-autofill:hover,
   select:-webkit-autofill:focus {
-    border: 1px solid #212121;
-    -webkit-text-fill-color: #212121;
-    -webkit-box-shadow: 0 0 0px 1000px #fff inset;
+    border: 1px solid theme("colors.input");
+    -webkit-text-fill-color: theme("colors.foreground");
+    -webkit-box-shadow: 0 0 0px 1000px theme("colors.card.DEFAULT") inset;
     transition: background-color 5000s ease-in-out 0s;
   }
 

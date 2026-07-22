@@ -80,12 +80,12 @@ const CategoryBranch = ({
   const isActive = selectedCategoryHandle === category.handle
   const hasActiveChild = hasSelectedDescendant(category, selectedCategoryHandle)
   const linkClassName = cn(
-    "block truncate rounded-lg px-2 py-1.5 text-sm leading-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
+    "block truncate rounded-lg px-2 py-1.5 text-sm leading-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
     isActive
-      ? "bg-slate-950 font-semibold text-white hover:bg-slate-900"
+      ? "bg-primary font-semibold text-primary-foreground hover:bg-primary-hover"
       : hasActiveChild
-        ? "bg-emerald-50 font-semibold text-emerald-800 hover:bg-emerald-100"
-        : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-800",
+        ? "bg-muted font-semibold text-primary hover:bg-accent"
+        : "text-muted-foreground hover:bg-muted hover:text-primary",
   )
 
   if (!children.length) {
@@ -112,12 +112,12 @@ const CategoryBranch = ({
           aria-current={isActive ? "page" : undefined}
           className={cn(
             linkClassName,
-            !isActive && "font-semibold text-slate-800",
+            !isActive && "font-semibold text-foreground",
           )}
         >
           {category.name}
         </LocalizedClientLink>
-        <ul className="mr-2 border-r border-slate-100 pr-2">
+          <ul className="mr-2 border-r border-border pr-2">
           {children.map((child) => (
             <CategoryBranch
               key={child.id}
@@ -146,7 +146,7 @@ const CategoryBranch = ({
         </LocalizedClientLink>
         <details className="group shrink-0">
           <summary
-            className="flex size-8 cursor-pointer list-none items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 [&::-webkit-details-marker]:hidden"
+            className="flex size-8 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
             aria-label={t("navigation.categorySubcategories", {
               category: category.name,
             })}
@@ -158,7 +158,7 @@ const CategoryBranch = ({
               ⌄
             </span>
           </summary>
-          <ul className="mr-3 border-r border-slate-100 pr-2">
+          <ul className="mr-3 border-r border-border pr-2">
             {children.map((child) => (
               <CategoryBranch
                 key={child.id}
@@ -203,24 +203,24 @@ const MegaMenuPanel = ({
       id={panelId}
       aria-hidden={!isOpen}
       className={cn(
-        "absolute inset-x-0 top-full z-[60] mt-3 max-h-[min(34rem,calc(100vh-6rem))] overflow-y-auto rounded-[1.5rem] border border-slate-200 bg-white p-5 text-right shadow-[0_24px_60px_rgba(15,23,42,0.16)] transition-[opacity,transform,visibility] duration-150",
+        "absolute inset-x-0 top-full z-[60] mt-3 max-h-[min(34rem,calc(100vh-6rem))] overflow-y-auto rounded-[1.5rem] border border-border bg-card p-5 text-right shadow-lg transition-[opacity,transform,visibility] duration-150",
         isOpen
           ? "visible translate-y-0 opacity-100"
           : "invisible pointer-events-none -translate-y-1 opacity-0",
       )}
     >
-      <div className="mb-4 flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="mb-4 flex items-center justify-between gap-4 border-b border-border pb-4">
         <LocalizedClientLink
           href={getCategoryHref({ rootHandle: category.handle })}
           onClick={() => onNavigate()}
           aria-current={isRootActive ? "page" : undefined}
           className={cn(
-            "min-w-0 truncate rounded-lg text-base font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
+            "min-w-0 truncate rounded-lg text-base font-black transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
             isRootActive
-              ? "bg-slate-950 px-2 py-1 text-white hover:bg-slate-900"
+              ? "bg-primary px-2 py-1 text-primary-foreground hover:bg-primary-hover"
               : hasActiveChild
-                ? "px-2 py-1 text-emerald-800 hover:bg-emerald-50"
-                : "text-slate-950 hover:text-emerald-700",
+                ? "px-2 py-1 text-primary hover:bg-muted"
+                : "text-foreground hover:text-primary",
           )}
         >
           {category.name}
@@ -228,7 +228,7 @@ const MegaMenuPanel = ({
         <LocalizedClientLink
           href={getCategoryHref({ rootHandle: category.handle })}
           onClick={() => onNavigate()}
-          className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           {t("common.viewAll")}
         </LocalizedClientLink>
@@ -361,7 +361,7 @@ export default function CategoryNavigation({
     return (
       <LocalizedClientLink
         href="/categories"
-        className="inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+        className="inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         data-testid="nav-categories-link"
       >
         {t("navigation.categories")}
@@ -405,12 +405,12 @@ export default function CategoryNavigation({
                 }
                 onClick={() => handleNavigate()}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-1 rounded-2xl px-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
+                  "inline-flex min-h-10 items-center gap-1 rounded-2xl px-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                   isOpen || isRootActive
-                    ? "bg-emerald-50 text-emerald-700"
+                    ? "bg-muted text-primary"
                     : hasActiveChild
-                      ? "bg-slate-100 text-slate-950"
-                      : "text-slate-500 hover:bg-slate-50 hover:text-slate-950",
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 <span className="max-w-36 truncate">{category.name}</span>

@@ -4,6 +4,7 @@ import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import Refresh from "@modules/common/icons/refresh"
 import { Text, clx } from "@modules/common/components/ui"
+import BrandLogo from "@modules/common/components/logo"
 
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 
@@ -145,7 +146,7 @@ export default async function Footer() {
   ]
 
   return (
-    <footer className="w-full border-t border-ui-border-base bg-ui-bg-subtle/40">
+    <footer className="w-full border-t border-border bg-muted/50">
       <div className="content-container flex w-full flex-col">
         <ServiceHighlights />
 
@@ -153,16 +154,10 @@ export default async function Footer() {
           <div className="flex flex-col gap-y-5">
             <LocalizedClientLink
               href="/"
-              className="text-lg leading-5 font-medium flex items-center gap-x-3 text-ui-fg-base transition-colors hover:text-ui-fg-subtle"
+              className="flex items-center transition-colors hover:text-primary"
               aria-label={t("brand.name")}
             >
-              <span
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-ui-bg-base text-2xl shadow-sm"
-                aria-hidden="true"
-              >
-                🐾
-              </span>
-              <span className="uppercase">{t("brand.name")}</span>
+              <BrandLogo label={t("brand.name")} className="w-[132px]" />
             </LocalizedClientLink>
 
             <Text className="max-w-md text-base-regular text-ui-fg-subtle">

@@ -22,6 +22,57 @@ const config: Config = {
         padding: "padding-top padding-right padding-bottom padding-left",
       },
       colors: {
+        brand: {
+          sage: "#C4D7CD",
+          orange: "#E3622B",
+          cream: "#F2DFB6",
+          olive: "#6D6E3D",
+          mustard: "#A69E3E",
+        },
+        background: "#FBFAF6",
+        foreground: "#243326",
+        primary: {
+          DEFAULT: "#6D6E3D",
+          foreground: "#FFFFFF",
+          hover: "#5A5B32",
+          active: "#4A4B29",
+        },
+        secondary: {
+          DEFAULT: "#E3622B",
+          foreground: "#FFFFFF",
+          hover: "#C95020",
+        },
+        accent: {
+          DEFAULT: "#F2DFB6",
+          foreground: "#4A4B29",
+        },
+        card: {
+          DEFAULT: "#FFFDF8",
+          foreground: "#243326",
+        },
+        muted: {
+          DEFAULT: "#EEF1E6",
+          foreground: "#647060",
+        },
+        border: "#E5E4DB",
+        input: "#D9DAD0",
+        ring: "#A69E3E",
+        success: {
+          DEFAULT: "#6D6E3D",
+          foreground: "#FFFFFF",
+        },
+        warning: {
+          DEFAULT: "#A69E3E",
+          foreground: "#243326",
+        },
+        destructive: {
+          DEFAULT: "#C94F45",
+          foreground: "#FFFFFF",
+        },
+        disabled: {
+          DEFAULT: "#E9E9E0",
+          foreground: "#8A9283",
+        },
         grey: {
           0: "#FFFFFF",
           5: "#F9FAFB",

@@ -20,14 +20,14 @@ export type ButtonProps = ComponentPropsWithRef<"button"> & {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700 focus-visible:ring-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none",
+    "bg-primary text-primary-foreground shadow-sm hover:bg-primary-hover active:bg-primary-active focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground disabled:shadow-none",
   secondary:
-    "bg-slate-950 text-white shadow-sm hover:bg-slate-800 focus-visible:ring-slate-950 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none",
+    "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary-hover focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground disabled:shadow-none",
   outline:
-    "border border-slate-200 bg-white text-slate-900 hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 focus-visible:ring-emerald-600 disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400",
+    "border border-border bg-card text-card-foreground hover:border-primary hover:bg-muted hover:text-primary focus-visible:ring-ring disabled:border-border disabled:bg-disabled disabled:text-disabled-foreground",
   ghost:
-    "text-slate-700 hover:bg-slate-100 hover:text-slate-950 focus-visible:ring-slate-400 disabled:bg-transparent disabled:text-slate-400",
-  soft: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus-visible:ring-emerald-600 disabled:bg-slate-100 disabled:text-slate-400",
+    "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring disabled:bg-transparent disabled:text-disabled-foreground",
+  soft: "bg-muted text-primary hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring disabled:bg-disabled disabled:text-disabled-foreground",
 }
 
 const sizeClasses: Record<ButtonSize, string> = {

@@ -26,7 +26,7 @@ const getCustomerDisplayName = (customer: HttpTypes.StoreCustomer) => {
 export const GuestAccountLink = () => {
   return (
     <LocalizedClientLink
-      className="inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+      className="inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       href="/account"
       data-testid="nav-account-link"
     >

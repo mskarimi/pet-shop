@@ -6,11 +6,16 @@ import "@styles/globals.css"
 import "@styles/fonts.css"
 import TranslationsProvider from "@lib/i18n/TranslationsProvider"
 import AppToaster from "@modules/common/components/toaster"
+import { t } from "@lib/i18n"
 import { initTranslations } from "@lib/i18n/server"
 import { i18nConfig } from "@lib/i18n/i18n.config"
 
 export const metadata: Metadata = {
   metadataBase: new URL(getBaseURL()),
+  applicationName: t("brand.name"),
+  openGraph: {
+    siteName: t("brand.name"),
+  },
 }
 
 export default async function RootLayout(props: { children: ReactNode }) {

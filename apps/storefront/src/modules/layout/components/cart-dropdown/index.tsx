@@ -40,12 +40,12 @@ const CartDropdown = () => {
     <div className="z-50 h-full">
       <Popover open={cartDropdownOpen} onOpenChange={setCartDropdownOpen}>
         <PopoverTrigger
-          className="inline-flex min-h-10 items-center gap-2 rounded-2xl px-4 text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          className="inline-flex min-h-10 items-center gap-2 rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           data-testid="nav-cart-link"
         >
           <span>{t("navigation.cart")}</span>
           {totalItems > 0 ? (
-            <span className="grid min-w-5 place-items-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-black leading-5 text-white shadow-sm">
+            <span className="grid min-w-5 place-items-center rounded-full bg-secondary px-1.5 text-[10px] font-black leading-5 text-secondary-foreground shadow-sm">
               {totalItems}
             </span>
           ) : null}
@@ -53,15 +53,15 @@ const CartDropdown = () => {
         <PopoverContent
           align="end"
           sideOffset={12}
-          className="w-[calc(100vw-2rem)] max-w-[440px] overflow-hidden rounded-[2rem] p-0 ring-1 ring-slate-100"
+          className="w-[calc(100vw-2rem)] max-w-[440px] overflow-hidden rounded-[2rem] border border-border bg-card p-0 shadow-lg"
           data-testid="nav-cart-dropdown"
         >
           {isLoading ? (
-            <div className="p-6 text-center text-sm font-bold text-slate-500">
+            <div className="p-6 text-center text-sm font-bold text-muted-foreground">
               {t("cart.loading")}
             </div>
           ) : isError ? (
-            <div className="p-6 text-center text-sm font-bold text-red-600">
+            <div className="p-6 text-center text-sm font-bold text-destructive">
               {t("cart.loadError")}
             </div>
           ) : cartState && previewItems.length ? (
@@ -70,20 +70,20 @@ const CartDropdown = () => {
                 <div className="flex flex-col gap-3">
                   {previewItems.map((item) => (
                     <article
-                      className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 rounded-3xl border border-slate-100 bg-white p-3"
+                      className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 rounded-3xl border border-border bg-card p-3"
                       key={item.id}
                       data-testid="cart-item"
                     >
                       <LocalizedClientLink
                         href={`/products/${item.product_handle}`}
-                        className="block overflow-hidden rounded-2xl bg-slate-50"
+                        className="block overflow-hidden rounded-2xl bg-muted"
                         onClick={close}
                       >
                         <Thumbnail
                           thumbnail={item.thumbnail}
                           images={item.variant?.product?.images}
                           size="square"
-                          className="!w-full !rounded-2xl !bg-slate-50 !p-0 shadow-none"
+                          className="!w-full !rounded-2xl !bg-muted !p-0 shadow-none"
                         />
                       </LocalizedClientLink>
 
@@ -95,7 +95,7 @@ const CartDropdown = () => {
                               data-testid="product-link"
                               onClick={close}
                             >
-                              <h4 className="line-clamp-2 text-sm font-black leading-6 text-slate-950 hover:text-emerald-700">
+                              <h4 className="line-clamp-2 text-sm font-black leading-6 text-card-foreground hover:text-primary">
                                 {item.product_title}
                               </h4>
                             </LocalizedClientLink>
@@ -114,9 +114,9 @@ const CartDropdown = () => {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-muted px-3 py-2">
                           <span
-                            className="text-xs font-bold text-slate-500"
+                            className="text-xs font-bold text-muted-foreground"
                             data-testid="cart-item-quantity"
                             data-value={item.quantity}
                           >
@@ -138,15 +138,15 @@ const CartDropdown = () => {
                 </div>
 
                 {remainingItemsCount > 0 && (
-                  <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-center text-xs font-black text-emerald-700">
+                  <p className="mt-3 rounded-2xl bg-muted px-4 py-3 text-center text-xs font-black text-primary">
                     {t("cart.moreItems", { count: remainingItemsCount })}
                   </p>
                 )}
               </div>
 
-              <div className="border-t border-slate-100 bg-slate-50 p-4">
-                <div className="mb-4 space-y-2 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
-                  <div className="flex items-center justify-between gap-3 text-sm font-bold text-slate-500">
+              <div className="border-t border-border bg-muted/50 p-4">
+                <div className="mb-4 space-y-2 rounded-3xl bg-card p-4 shadow-sm ring-1 ring-border">
+                  <div className="flex items-center justify-between gap-3 text-sm font-bold text-muted-foreground">
                     <span>{t("cart.subtotal")}</span>
                     <span data-testid="cart-subtotal" data-value={subtotal}>
                       {convertToLocale({
@@ -155,7 +155,7 @@ const CartDropdown = () => {
                       })}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-base font-black text-slate-950">
+                  <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-base font-black text-card-foreground">
                     <span>{t("cart.total")}</span>
                     <span data-testid="cart-total" data-value={total}>
                       {convertToLocale({
@@ -196,13 +196,13 @@ const CartDropdown = () => {
           ) : (
             <div className="grid place-items-center p-6 text-center">
               <div className="max-w-xs">
-                <div className="mx-auto mb-4 grid size-20 place-items-center rounded-full bg-emerald-50 text-4xl">
+                <div className="mx-auto mb-4 grid size-20 place-items-center rounded-full bg-muted text-4xl">
                   🛒
                 </div>
-                <h3 className="text-xl font-black tracking-tight text-slate-950">
+                <h3 className="text-xl font-black tracking-tight text-card-foreground">
                   {t("cart.empty")}
                 </h3>
-                <p className="mt-3 text-sm font-medium leading-7 text-slate-500">
+                <p className="mt-3 text-sm font-medium leading-7 text-muted-foreground">
                   {t("cart.emptyDescription")}
                 </p>
                 <Button asChild size="md" className="mt-5 w-full">

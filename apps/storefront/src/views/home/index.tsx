@@ -20,7 +20,7 @@ export async function HomeView({
   const { popularProducts, bestSellerProducts } = await getHomeProducts(region)
 
   return (
-    <main className="min-h-screen bg-slate-50 pb-20 small:pb-0">
+    <main className="min-h-screen bg-background pb-20 small:pb-0">
       <HeroSection countryCode={countryCode} />
       <CategoryShortcuts countryCode={countryCode} />
       <ProductShowcase

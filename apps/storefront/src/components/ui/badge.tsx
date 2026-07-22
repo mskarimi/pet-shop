@@ -6,11 +6,11 @@ export type BadgeProps = ComponentPropsWithRef<"span"> & {
 }
 
 const variants: Record<NonNullable<BadgeProps["variant"]>, string> = {
-  emerald: "bg-emerald-100 text-emerald-700",
-  amber: "bg-amber-100 text-amber-800",
-  rose: "bg-rose-100 text-rose-700",
-  slate: "bg-slate-100 text-slate-700",
-  white: "bg-white/90 text-slate-900 shadow-sm ring-1 ring-slate-200/70",
+  emerald: "bg-muted text-primary",
+  amber: "bg-accent text-accent-foreground",
+  rose: "bg-destructive text-destructive-foreground",
+  slate: "bg-muted text-muted-foreground",
+  white: "bg-card text-card-foreground shadow-sm ring-1 ring-border",
 }
 
 export function Badge({

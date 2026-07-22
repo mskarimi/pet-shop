@@ -92,12 +92,12 @@ function QuantityCounter({
 }: QuantityCounterProps) {
   return (
     <div
-      className="h-8 mt-2 flex w-full items-center justify-between rounded-full border border-slate-200 bg-white p-1"
+      className="h-8 mt-2 flex w-full items-center justify-between rounded-full border border-border bg-card p-1"
       aria-label={labels.quantity}
     >
       <button
         type="button"
-        className="flex size-6 items-center justify-center rounded-full bg-slate-100 text-base font-bold text-slate-700 transition hover:bg-slate-200 disabled:pointer-events-none disabled:opacity-40"
+        className="flex size-6 items-center justify-center rounded-full bg-muted text-base font-bold text-primary transition hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
         disabled={disabled || value >= max}
         onClick={onIncrement}
         aria-label={labels.increase}
@@ -105,14 +105,14 @@ function QuantityCounter({
         <Plus className="size-3" />
       </button>
       <span
-        className="min-w-10 text-center text-sm font-bold text-slate-950"
+        className="min-w-10 text-center text-sm font-bold text-foreground"
         aria-live="polite"
       >
         {value}
       </span>
       <button
         type="button"
-        className="flex size-6 items-center justify-center rounded-full bg-slate-100 text-base font-bold text-slate-700 transition hover:bg-slate-200 disabled:pointer-events-none disabled:opacity-40"
+        className="flex size-6 items-center justify-center rounded-full bg-muted text-base font-bold text-primary transition hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
         disabled={disabled}
         onClick={onDecrement}
         aria-label={labels.decrease}
@@ -290,13 +290,13 @@ export default function ProductCard({ product }: ProductCardProps) {
   }
 
   return (
-    <article className="group flex h-full flex-col rounded-large border border-ui-border-base bg-white p-3 shadow-sm transition-colors duration-200 hover:border-ui-border-strong">
+    <article className="group flex h-full flex-col rounded-large border border-border bg-card p-3 shadow-sm transition-colors duration-200 hover:border-primary">
       <LocalizedClientLink
         href={`/products/${product.handle}`}
         className="flex flex-1 flex-col"
         aria-label={product.title}
       >
-        <div className="relative aspect-[3/2] overflow-hidden rounded-large bg-ui-bg-subtle">
+        <div className="relative aspect-[3/2] overflow-hidden rounded-large bg-muted">
           {image ? (
             <Image
               src={image}
@@ -316,7 +316,7 @@ export default function ProductCard({ product }: ProductCardProps) {
               {badges.map((badge) => (
                 <span
                   key={badge}
-                  className="rounded-full bg-emerald-600 px-2 py-1 text-[11px] font-semibold text-white shadow-sm"
+                  className="rounded-full bg-primary px-2 py-1 text-[11px] font-semibold text-primary-foreground shadow-sm"
                 >
                   {badge}
                 </span>
@@ -326,7 +326,7 @@ export default function ProductCard({ product }: ProductCardProps) {
         </div>
 
         <div className="flex flex-1 flex-col gap-2 pt-3 text-right">
-          <h3 className="line-clamp-2 min-h-[44px] text-sm font-semibold leading-6 text-ui-fg-base transition-colors group-hover:text-emerald-700">
+          <h3 className="line-clamp-2 min-h-[44px] text-sm font-semibold leading-6 text-card-foreground transition-colors group-hover:text-primary">
             {product.title}
           </h3>
 
@@ -334,7 +334,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             <div className="flex items-center justify-end gap-1 text-xs text-ui-fg-muted">
               {reviewCount ? <span>({reviewCount})</span> : null}
               {rating ? <span>{rating.toFixed(1)}</span> : null}
-              <span className="text-amber-400" aria-hidden="true">
+              <span className="text-warning" aria-hidden="true">
                 ★★★★★
               </span>
             </div>
@@ -350,7 +350,7 @@ export default function ProductCard({ product }: ProductCardProps) {
                 )}
                 <span
                   className={cn("text-lg font-bold", {
-                    "text-emerald-700": selectedPrice.price_type === "sale",
+                    "text-secondary": selectedPrice.price_type === "sale",
                     "text-ui-fg-base": selectedPrice.price_type !== "sale",
                   })}
                 >
@@ -364,7 +364,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             )}
 
             {discountText && (
-              <span className="text-right text-xs font-semibold text-rose-600">
+              <span className="text-right text-xs font-semibold text-destructive">
                 {discountText}
               </span>
             )}

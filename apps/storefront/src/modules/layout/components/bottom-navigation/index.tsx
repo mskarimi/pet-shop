@@ -66,7 +66,7 @@ export default function BottomNavigation() {
   return (
     <nav
       aria-label={t("navigation.bottomMenu")}
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-ui-border-base bg-white/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 shadow-[0_-12px_30px_rgba(15,23,42,0.08)] backdrop-blur supports-[backdrop-filter]:bg-white/85 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/85 md:hidden"
       data-testid="bottom-navigation"
     >
       <ul className="mx-auto grid max-w-md grid-cols-4 gap-1" dir="rtl">
@@ -80,17 +80,17 @@ export default function BottomNavigation() {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
+                  "flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[11px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                   isActive
-                    ? "bg-emerald-50 text-emerald-700"
-                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-900",
+                    ? "bg-muted text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
                 data-testid={item.testId}
               >
                 <span className="relative flex size-6 items-center justify-center">
                   <Icon className="size-5" aria-hidden="true" />
                   {item.badge ? (
-                    <span className="absolute -right-2 -top-2 flex min-w-5 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-black leading-5 text-white" aria-label={t("navigation.cartWithCount", { count: item.badge })}>
+                    <span className="absolute -right-2 -top-2 flex min-w-5 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-black leading-5 text-secondary-foreground" aria-label={t("navigation.cartWithCount", { count: item.badge })}>
                       {item.badge}
                     </span>
                   ) : null}
