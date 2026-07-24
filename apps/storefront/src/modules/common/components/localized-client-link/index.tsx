@@ -3,18 +3,15 @@
 import Link from "next/link"
 import React from "react"
 
+type LocalizedClientLinkProps = Omit<React.ComponentProps<typeof Link>, "href"> & {
+  href: string
+}
+
 const LocalizedClientLink = ({
   children,
   href,
   ...props
-}: {
-  children?: React.ReactNode
-  href: string
-  className?: string
-  onClick?: () => void
-  passHref?: true
-  [x: string]: unknown
-}) => {
+}: LocalizedClientLinkProps) => {
   return (
     <Link href={href} prefetch={false} {...props}>
       {children}
