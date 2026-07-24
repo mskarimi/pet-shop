@@ -1,13 +1,39 @@
-import {
-  ImageGallery,
-  type ImageGalleryImage,
-} from "@components/image-gallery"
+import { ImageGallery, type ImageGalleryImage } from "@components/image-gallery"
 import { t } from "@lib/i18n"
+import {
+  ArrowsPointingOut,
+  CubeSolid,
+  Globe,
+  InformationCircle,
+  Tag,
+} from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import ProductActions from "../components/product-actions"
 import ProductOnboardingCta from "../components/product-onboarding-cta"
 import { RatingSummary } from "../components/rating-summary"
-import { ProductReviewSummary } from "../types"
+import { ProductDetailItem, ProductReviewSummary } from "../types"
+
+const getDetailIcon = (label: string) => {
+  const iconClassName = "size-4"
+
+  if (label === t("product.material") || label === t("product.type")) {
+    return <Tag className={iconClassName} aria-hidden="true" />
+  }
+
+  if (label === t("product.originCountry")) {
+    return <Globe className={iconClassName} aria-hidden="true" />
+  }
+
+  if (label === t("product.weight")) {
+    return <CubeSolid className={iconClassName} aria-hidden="true" />
+  }
+
+  if (label === t("product.dimensions")) {
+    return <ArrowsPointingOut className={iconClassName} aria-hidden="true" />
+  }
+
+  return <InformationCircle className={iconClassName} aria-hidden="true" />
+}
 
 export function ProductMainSection({
   handle,
@@ -15,12 +41,14 @@ export function ProductMainSection({
   region,
   images,
   reviewSummary,
+  details,
 }: {
   handle: string
   product: HttpTypes.StoreProduct
   region: HttpTypes.StoreRegion
   images: HttpTypes.StoreProductImage[]
   reviewSummary: ProductReviewSummary | null
+  details: ProductDetailItem[]
 }) {
   const galleryImages: ImageGalleryImage[] = images.flatMap((image) =>
     image.url
@@ -93,6 +121,49 @@ export function ProductMainSection({
                 </p>
               )}
             </div>
+
+            {details.length > 0 && (
+              <section aria-labelledby="product-details-heading">
+                <div className="mb-3 flex items-center gap-2">
+                  <span
+                    className="flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"
+                    aria-hidden="true"
+                  >
+                    <InformationCircle className="size-4" />
+                  </span>
+                  <h2
+                    id="product-details-heading"
+                    className="text-base-semi text-slate-900"
+                  >
+                    {t("product.details")}
+                  </h2>
+                </div>
+
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  {details.map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex min-w-0 items-center gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3"
+                    >
+                      <span
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm ring-1 ring-slate-950/[0.03]"
+                        aria-hidden="true"
+                      >
+                        {getDetailIcon(item.label)}
+                      </span>
+                      <div className="min-w-0">
+                        <dt className="text-xs font-medium text-slate-500">
+                          {item.label}
+                        </dt>
+                        <dd className="break-words text-small-semi text-slate-900">
+                          {item.value}
+                        </dd>
+                      </div>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
 
             <div className="h-px bg-slate-100" />
 

@@ -251,7 +251,7 @@ export default async function initialDataSeed({
       input: {
         stores: [
           {
-            name: "فروشگاه پت",
+            name: "فروشگاه سرزمین پنجه ها",
             supported_currencies: [
               { currency_code: IRR_CURRENCY_CODE, is_default: true },
             ],
@@ -264,7 +264,7 @@ export default async function initialDataSeed({
   } else {
     const storeCurrencies = store.supported_currencies ?? [];
     const storeNeedsInitialUpdate =
-      store.name !== "فروشگاه پت" ||
+      store.name !== "فروشگاه سرزمین پنجه ها" ||
       storeCurrencies.length !== 1 ||
       storeCurrencies[0]?.currency_code !== IRR_CURRENCY_CODE ||
       !storeCurrencies[0]?.is_default;
@@ -274,7 +274,7 @@ export default async function initialDataSeed({
         input: {
           selector: { id: store.id },
           update: {
-            name: "فروشگاه پت",
+            name: "فروشگاه سرزمین پنجه ها",
             supported_currencies: [
               { currency_code: IRR_CURRENCY_CODE, is_default: true },
             ],
@@ -959,7 +959,7 @@ export default async function initialDataSeed({
       input: {
         selector: { id: store.id },
         update: {
-          name: "فروشگاه پت",
+          name: "فروشگاه سرزمین پنجه ها",
           supported_currencies: [
             { currency_code: IRR_CURRENCY_CODE, is_default: true },
           ],
@@ -1056,7 +1056,7 @@ export default async function initialDataSeed({
     orderService,
   );
 
-  assertInvariant(finalStore.name === "فروشگاه پت", "store name is incorrect");
+  assertInvariant(finalStore.name === "فروشگاه سرزمین پنجه ها", "store name is incorrect");
   assertInvariant(
     finalStore.supported_currencies?.length === 1 &&
       finalStore.supported_currencies[0]?.currency_code === IRR_CURRENCY_CODE &&

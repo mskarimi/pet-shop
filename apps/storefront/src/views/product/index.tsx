@@ -35,8 +35,9 @@ export function Product({
         region={region}
         images={images}
         reviewSummary={reviewSummary}
+        details={details}
       />
-      <ProductDetailsSection product={product} details={details} />
+      <ProductDetailsSection product={product} />
       <ProductReviewsSection reviews={reviews} />
 
       <div
