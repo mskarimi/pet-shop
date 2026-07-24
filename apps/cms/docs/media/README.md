@@ -1,9 +1,12 @@
 # Media
 
-- Provider: Strapi Upload default local provider; `config/plugins.ts` has no upload override.
-- Runtime storage: `public/uploads/`; repository preserves only `.gitkeep`. Example source assets live in `data/uploads/` and are imported by `seed:example`.
+- Provider: official `@strapi/provider-upload-aws-s3` configured for MinIO in `config/plugins.ts`.
+- Ownership: CMS writes originals and derivatives only to `pet-shop-strapi`; the Medusa bucket is never shared.
+- URLs: `MINIO_STRAPI_FILE_URL` is the public base URL. `MINIO_ENDPOINT` is the S3 API endpoint; path-style requests are required.
+- Access: browsers require anonymous object GET/HEAD. Configure this with the documented MinIO `download` policy; never grant anonymous write or bucket administration.
+- Legacy: existing `public/uploads/` files and `/uploads/...` records are not moved, deleted, or rewritten. The checked `files` table has no records; plan any future migration separately.
+- Seed source assets remain in `data/uploads/`; `seed:example` uploads them through the configured provider.
 - Supported schema fields allow images/files/videos except `shared.slider.files` and `shared.seo.shareImage`, which allow images only.
-- Seed uploads reuse a file with the same upload-library name; it does not delete obsolete media.
-- Media URLs and derivatives are deployment assets. Persistent/shared storage is required when instances are ephemeral or scaled; document provider, URL, size, and cleanup contracts before changing them.
+- Lifecycle: upload, replace, and delete use the provider; delete must remove the corresponding MinIO objects. Confirm Media Library preview and returned API URLs after deployment.
 
 Update for provider/config, upload constraints, lifecycle/cleanup, public URL, or consumer changes.

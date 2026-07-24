@@ -17,10 +17,21 @@ Node requirement: `>=20.0.0 <=24.x.x`; use pnpm 10. No CMS lint, test, or standa
 - Copy names from `.env.example`; keep values out of docs and source control.
 - Required security material: `APP_KEYS`, `API_TOKEN_SALT`, `ADMIN_JWT_SECRET`, `TRANSFER_TOKEN_SALT`, `JWT_SECRET`, `ENCRYPTION_KEY`.
 - Runtime: `HOST`, `PORT`; database settings are documented in [database](../database/README.md).
-- Production requires a persistent database and media strategy; local `public/uploads` is not sufficient for ephemeral/scaled deployment without a shared volume or provider.
+- Media: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_STRAPI_BUCKET=pet-shop-strapi`, `MINIO_REGION=us-east-1`, and `MINIO_STRAPI_FILE_URL=http://localhost:9100/pet-shop-strapi`. Keep credentials in ignored env files.
+
+## MinIO policy
+
+Configure public object reads outside application startup:
+
+```sh
+mc alias set pet-shop-minio http://localhost:9100 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"
+mc anonymous set download pet-shop-minio/pet-shop-strapi
+```
+
+`download` permits anonymous GET/HEAD only. Application credentials still need bucket-scoped list/get/put/delete permissions. See [media](../media/README.md) for lifecycle and legacy-file rules.
 
 ## Verify
 
 - Build succeeds for admin/runtime changes.
-- Confirm target database connection, admin secrets, intended role permissions, and persistent media before deployment.
+- Confirm target database connection, admin secrets, intended role permissions, provider initialization, Media Library upload/preview/API URL/replace/delete, and anonymous GET/HEAD before deployment. Verify anonymous write/delete fails and `public/uploads/` has no new assets.
 - Run the example seed only on an approved disposable/empty database; see [seed safety](../database/README.md).
