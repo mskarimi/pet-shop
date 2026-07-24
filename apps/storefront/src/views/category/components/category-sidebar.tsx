@@ -15,7 +15,12 @@ import { cn } from "@lib/utils"
 import Fuse from "fuse.js"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { useSearchParams } from "next/navigation"
-import { useDeferredValue, useMemo, useState } from "react"
+import {
+  useDeferredValue,
+  useMemo,
+  useState,
+  type MouseEventHandler,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 import type { CategoryNodeProps, CategorySidebarProps } from "../types"
@@ -75,7 +80,8 @@ const CategoryNode = ({
   depth = 0,
   rootHandle,
   selectedCategoryHandle,
-}: CategoryNodeProps) => {
+  onCategorySelect,
+}: CategoryNodeProps & { onCategorySelect?: MouseEventHandler<HTMLAnchorElement> }) => {
   const searchParams = useSearchParams()
   const { t } = useTranslation()
   const { href, isActive, hasActiveChild } = getCategoryLinkState({
@@ -91,6 +97,7 @@ const CategoryNode = ({
     <li className="relative">
       <LocalizedClientLink
         href={href}
+        onClick={onCategorySelect}
         aria-current={isActive ? "page" : undefined}
         className={cn(
           "group flex min-h-9 items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
@@ -137,6 +144,7 @@ const CategoryNode = ({
               depth={depth + 1}
               rootHandle={rootHandle}
               selectedCategoryHandle={selectedCategoryHandle}
+              onCategorySelect={onCategorySelect}
             />
           ))}
         </ul>
@@ -150,7 +158,10 @@ const SidebarContent = ({
   currentCategoryHandle,
   selectedCategoryHandle,
   sortBy,
-}: CategorySidebarProps) => {
+  onCategorySelect,
+}: CategorySidebarProps & {
+  onCategorySelect?: MouseEventHandler<HTMLAnchorElement>
+}) => {
   const { t } = useTranslation()
   const [searchQuery, setSearchQuery] = useState("")
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -202,6 +213,7 @@ const SidebarContent = ({
           <li>
             <LocalizedClientLink
               href={allCategoriesHref}
+              onClick={onCategorySelect}
               aria-current={isAllActive ? "page" : undefined}
               className={cn(
                 "flex min-h-9 items-center justify-between rounded-lg border px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2",
@@ -229,6 +241,7 @@ const SidebarContent = ({
               currentCategoryHandle={currentCategoryHandle}
               rootHandle={category.handle}
               selectedCategoryHandle={selectedCategoryHandle}
+              onCategorySelect={onCategorySelect}
             />
           ))}
         </ul>
@@ -248,6 +261,7 @@ const SidebarContent = ({
 
 export default function CategorySidebar(props: CategorySidebarProps) {
   const { t } = useTranslation()
+  const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false)
 
   return (
     <>
@@ -258,7 +272,10 @@ export default function CategorySidebar(props: CategorySidebarProps) {
       </aside>
 
       <div className="sticky top-20 z-40 small:hidden">
-        <BottomSheet>
+        <BottomSheet
+          open={isBottomSheetOpen}
+          onOpenChange={setIsBottomSheetOpen}
+        >
           <BottomSheetTrigger asChild>
             <Button
               variant="outline"
@@ -279,7 +296,20 @@ export default function CategorySidebar(props: CategorySidebarProps) {
             <BottomSheetTitle className="sr-only">
               {t("category.sidebar.mobileTrigger")}
             </BottomSheetTitle>
-            <SidebarContent {...props} />
+            <SidebarContent
+              {...props}
+              onCategorySelect={(event) => {
+                if (
+                  event.button === 0 &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
+                  setIsBottomSheetOpen(false)
+                }
+              }}
+            />
             <BottomSheetClose asChild>
               <button
                 type="button"
