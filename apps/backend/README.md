@@ -73,3 +73,6 @@ http://localhost:9000/api-docs
 The `/swagger` UI and `/api-docs` OpenAPI JSON endpoint are enabled when `NODE_ENV` is `development`, `local`, or `test`. They can be explicitly enabled with `ENABLE_API_DOCS=true`, but they are not enabled in production by default.
 
 For project contract rules and snapshot regeneration, follow [Swagger/OpenAPI](docs/api/swagger-openapi.md). Generated core schemas can be incomplete; verify runtime behavior and the installed Medusa version rather than guessing.
+
+admin@test.com
+admin
