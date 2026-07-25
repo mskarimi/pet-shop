@@ -50,7 +50,7 @@ export function HeroSection({
             </div>
             <BrandLogo
               label={t("brand.name")}
-              className="hidden w-48 rounded-large bg-card/95 p-5 small:block"
+              className="hidden min-w-64 rounded-large bg-card/95 p-5 small:block"
               sizes="192px"
             />
           </div>
