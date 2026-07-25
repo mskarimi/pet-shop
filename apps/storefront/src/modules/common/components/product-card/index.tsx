@@ -46,16 +46,6 @@ function getMetadataString(
   }
 }
 
-function getMetadataNumber(
-  metadata: HttpTypes.StoreProduct["metadata"],
-  keys: string[],
-) {
-  const value = getMetadataString(metadata, keys)
-  const numberValue = value ? Number(value) : Number.NaN
-
-  return Number.isFinite(numberValue) ? numberValue : undefined
-}
-
 function getBadges(product: HttpTypes.StoreProduct, hasSalePrice: boolean) {
   const metadataBadge = getMetadataString(product.metadata, [
     "badge",
@@ -157,15 +147,6 @@ export default function ProductCard({ product }: ProductCardProps) {
   }, [cart?.items, selectedVariant?.id])
   const cartQuantity = cartItem?.quantity ?? 0
   const [optimisticQuantity, setOptimisticQuantity] = useState(cartQuantity)
-  const rating = getMetadataNumber(product.metadata, [
-    "rating",
-    "average_rating",
-  ])
-  const reviewCount = getMetadataNumber(product.metadata, [
-    "reviews",
-    "review_count",
-    "reviews_count",
-  ])
   const badges = getBadges(product, selectedPrice?.price_type === "sale")
   const discountText =
     selectedPrice?.price_type === "sale" &&
@@ -329,16 +310,6 @@ export default function ProductCard({ product }: ProductCardProps) {
           <h3 className="line-clamp-2 min-h-[44px] text-sm font-semibold leading-6 text-card-foreground transition-colors group-hover:text-primary">
             {product.title}
           </h3>
-
-          {(rating || reviewCount) && (
-            <div className="flex items-center justify-end gap-1 text-xs text-ui-fg-muted">
-              {reviewCount ? <span>({reviewCount})</span> : null}
-              {rating ? <span>{rating.toFixed(1)}</span> : null}
-              <span className="text-warning" aria-hidden="true">
-                ★★★★★
-              </span>
-            </div>
-          )}
 
           <div className="mt-auto flex flex-col gap-1">
             {selectedPrice ? (

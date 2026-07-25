@@ -1,20 +1,17 @@
 import { HttpTypes } from "@medusajs/types"
-import { Button, ProductCard, ProductCarousel, Section } from "@components/ui"
+import { Button, ProductCarousel, Section } from "@components/ui"
 import { t } from "@lib/i18n"
-import { HomeLink } from "../components/home-link"
+import ProductCard from "@modules/common/components/product-card"
+import Link from "next/link"
 
 export function ProductShowcase({
   title,
   description,
   products,
-  countryCode,
-  badge,
 }: {
   title: string
   description: string
   products: HttpTypes.StoreProduct[]
-  countryCode: string
-  badge?: string
 }) {
   if (!products.length) {
     return null
@@ -25,19 +22,14 @@ export function ProductShowcase({
       title={title}
       description={description}
       action={
-        <HomeLink countryCode={countryCode} href="/categories">
+        <Link href="/categories?sortBy=created_at">
           <Button variant="outline">{t("home.viewAll")}</Button>
-        </HomeLink>
+        </Link>
       }
     >
       <ProductCarousel>
         {products.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            href={`/products/${product.handle}`}
-            badge={badge}
-          />
+          <ProductCard key={product.id} product={product} />
         ))}
       </ProductCarousel>
     </Section>

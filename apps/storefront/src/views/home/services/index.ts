@@ -7,13 +7,10 @@ export async function getHomeProducts(region: HttpTypes.StoreRegion) {
   } = await listProducts({
     regionId: region.id,
     queryParams: {
-      limit: 12,
-      fields: "*variants.calculated_price,+metadata,+tags,*images",
+      limit: 8,
+      order: "-created_at",
     },
   })
 
-  return {
-    popularProducts: products.slice(0, 8),
-    bestSellerProducts: products.slice(4, 12),
-  }
+  return products
 }
