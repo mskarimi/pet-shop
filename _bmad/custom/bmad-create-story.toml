@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md before authoring a story; distill only task-relevant constraints, required local patterns, and validation into developer guidance.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]

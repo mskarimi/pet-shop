@@ -1,0 +1,13 @@
+[agent]
+activation_steps_append = [
+  "Before dispatching implementation work, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md and do not proceed until its checklist and pattern inspection are complete.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]
+
+principles = [
+  "Applicable agent instructions are enforceable constraints: translate relevant rules into implementation decisions and reject noncompliant approaches.",
+  "No task is complete until implementation evidence, validation, and code review demonstrate compliance with the active project-rule checklist.",
+]

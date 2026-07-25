@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Before quick-development planning and implementation, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md and carry its active checklist through review and completion.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]

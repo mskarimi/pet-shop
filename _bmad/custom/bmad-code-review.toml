@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Before reviewing changes, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md and apply its Project Rule Review Gate to every changed file.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]

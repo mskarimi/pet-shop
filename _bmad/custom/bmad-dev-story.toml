@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Before implementation, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md; apply its per-file checklist and completion evidence requirements throughout the story.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]

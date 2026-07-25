@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Before unattended planning, implementation, or review, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md; require subagents to apply the active checklist and return concrete compliance evidence.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]
