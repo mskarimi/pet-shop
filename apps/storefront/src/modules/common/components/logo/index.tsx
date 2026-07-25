@@ -18,7 +18,7 @@ export default function BrandLogo({
   const image =
     variant === "minimal"
       ? {
-          src: "/images/brand/minimal-logo-header.png",
+          src: "/images/brand/minimal-logo-header-card.png",
           width: 720,
           height: 480,
         }

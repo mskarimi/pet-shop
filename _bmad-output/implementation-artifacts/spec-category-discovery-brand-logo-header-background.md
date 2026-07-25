@@ -10,11 +10,14 @@ route: 'one-shot'
 
 ## Intent
 
-**Problem:** The category discovery logo did not declare the same background token as its header.
+**Problem:** The minimal logo image had a white background that did not match the storefront header.
 
-**Approach:** Apply the header's `bg-muted` token directly to the existing minimal `BrandLogo` instance.
+**Approach:** Use a new opaque `#FFFDF8` header-background image variant for the minimal `BrandLogo`.
 
 ## Suggested Review Order
 
-- Keeps the logo surface aligned with its containing category header.
-  [`category-discovery.tsx:76`](../../apps/storefront/src/views/home/sections/category-discovery.tsx#L76)
+- Selects the baked header-background image for every minimal-logo use.
+  [`index.tsx:21`](../../apps/storefront/src/modules/common/components/logo/index.tsx#L21)
+
+- Provides the exact header-background logo while preserving the original mark and dimensions.
+  [`minimal-logo-header-card.png`](../../apps/storefront/public/images/brand/minimal-logo-header-card.png)

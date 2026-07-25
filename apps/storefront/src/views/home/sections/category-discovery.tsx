@@ -73,7 +73,7 @@ export function CategoryDiscovery({
                   <BrandLogo
                     label={t("brand.name")}
                     variant="minimal"
-                    className="w-16 bg-muted opacity-75"
+                    className="w-16"
                     sizes="64px"
                   />
                 </div>
