@@ -14,6 +14,8 @@ export const queryKeys = {
   },
   products: {
     all: ["products"] as const,
+    homeNewest: (regionId: string) =>
+      ["products", "home", "newest", regionId] as const,
     list: (params?: HttpTypes.StoreProductListParams & HttpTypes.FindParams) =>
       ["products", "list", params] as const,
     detail: (handle: string, regionId?: string) =>
@@ -32,6 +34,7 @@ export const queryKeys = {
   },
   categories: {
     all: ["categories"] as const,
+    home: ["categories", "home"] as const,
     list: (params?: Record<string, unknown>) =>
       ["categories", "list", params] as const,
     handle: (handle: string[]) =>
