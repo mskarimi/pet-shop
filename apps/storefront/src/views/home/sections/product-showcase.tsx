@@ -27,7 +27,7 @@ export function ProductShowcase({
         </Link>
       }
     >
-      <ProductCarousel>
+      <ProductCarousel viewportClassName='pb-3'>
         {products.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
