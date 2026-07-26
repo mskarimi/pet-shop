@@ -15,6 +15,9 @@ import {
 import CategoryTemplate from "@views/category"
 import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
+export const revalidate = 3600
+export const dynamicParams = false
+
 type Props = {
   params: Promise<{ category: string }>
   searchParams: Promise<{
