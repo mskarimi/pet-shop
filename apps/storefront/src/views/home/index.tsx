@@ -9,6 +9,8 @@ import {
 } from "@queries/home"
 
 import { HomeContent } from "./home-content"
+import { CheckoutCapabilities } from "./sections/checkout-capabilities"
+import { HomeFaqSection } from "./sections/home-faq-section"
 
 export async function HomeView({
   countryCode: _countryCode,
@@ -28,8 +30,12 @@ export async function HomeView({
   ])
 
   return (
-    <HydrationBoundary state={dehydrate(queryClient)}>
-      <HomeContent regionId={region.id} />
-    </HydrationBoundary>
+    <div className="min-h-screen bg-background pb-20 small:pb-0">
+      <HydrationBoundary state={dehydrate(queryClient)}>
+        <HomeContent regionId={region.id} />
+      </HydrationBoundary>
+      <HomeFaqSection />
+      <CheckoutCapabilities />
+    </div>
   )
 }

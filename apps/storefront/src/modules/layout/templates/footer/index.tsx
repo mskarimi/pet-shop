@@ -29,14 +29,12 @@ export default async function Footer() {
       isPlaceholder: true,
     },
     {
-      href: "#footer-todo-shipping",
+      href: "/shipping",
       label: t("footer.links.support.shippingPlaceholder"),
-      isPlaceholder: true,
     },
     {
-      href: "#footer-todo-returns",
+      href: "/returned",
       label: t("footer.links.support.returnsPlaceholder"),
-      isPlaceholder: true,
     },
   ]
 
