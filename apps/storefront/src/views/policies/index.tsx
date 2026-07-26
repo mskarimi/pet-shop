@@ -1,4 +1,5 @@
-import { Container } from "@components/ui"
+import { Breadcrumb, type BreadcrumbItem, Container } from "@components/ui"
+import { t } from "@lib/i18n"
 import { ArrowLeft, CheckCircle, InformationCircle } from "@medusajs/icons"
 import Link from "next/link"
 
@@ -20,7 +21,7 @@ type PolicyPageProps = {
   steps: string[]
   notes: Array<{ title: string; description: string }>
   related: { href: string; label: string; description: string }
-  breadcrumbs: { home: string; current: string }
+  breadcrumbs: BreadcrumbItem[]
 }
 
 const Section = ({ title, description, items }: PolicyListSection) => (
@@ -65,25 +66,11 @@ export function PolicyPage({
   return (
     <article className="pb-12 pt-6 small:pb-20 small:pt-10">
       <Container>
-        <nav
-          aria-label={breadcrumbs.current}
-          className="mb-6 text-small-regular text-muted-foreground"
-        >
-          <ol className="flex flex-wrap items-center gap-2" role="list">
-            <li>
-              <Link
-                href="/"
-                className="rounded-base hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                {breadcrumbs.home}
-              </Link>
-            </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="text-foreground">
-              {currentLabel}
-            </li>
-          </ol>
-        </nav>
+        <Breadcrumb
+          items={breadcrumbs}
+          ariaLabel={t("breadcrumb.ariaLabel")}
+          className="mb-6"
+        />
 
         <header className="rounded-large border border-primary/20 bg-muted px-5 py-8 small:px-10 small:py-12">
           <p className="text-small-semi text-primary">{eyebrow}</p>

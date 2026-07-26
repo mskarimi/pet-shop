@@ -2,6 +2,9 @@
   "brand": {
     "name": "سرزمین پنجه ها"
   },
+  "breadcrumb": {
+    "ariaLabel": "مسیر راهنما"
+  },
   "metadata": {
     "returnPolicy": {
       "title": "شرایط بازگشت کالا | سرزمین پنجه‌ها",

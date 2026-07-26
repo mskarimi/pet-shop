@@ -40,7 +40,7 @@ export const useProductDetail = ({
         handle,
         region_id: regionId,
         fields:
-          "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,",
+          "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,*categories",
       })
 
       return response.products[0] ?? null

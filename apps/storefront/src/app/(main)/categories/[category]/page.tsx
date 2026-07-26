@@ -5,8 +5,13 @@ import { notFound } from "next/navigation"
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
 import { getCategoryByHandle, listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
+import { createQueryClient } from "@lib/react-query"
 import { isCrawlerRequest } from "@lib/server/is-crawler"
 import { HttpTypes } from "@medusajs/types"
+import {
+  categoryByHandleQueryOptions,
+  categoryHierarchyQueryOptions,
+} from "@queries/categories"
 import CategoryTemplate from "@views/category"
 import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
@@ -75,10 +80,11 @@ export default async function CategoryPage(props: Props) {
   const params = await props.params
   const { sortBy, category: selectedCategoryHandle } = searchParams
 
+  const queryClient = createQueryClient()
   const [productCategory, productCategories, requestHeaders] =
     await Promise.all([
-      getCategoryByHandle([params.category]),
-      listCategories(),
+      queryClient.fetchQuery(categoryByHandleQueryOptions(params.category)),
+      queryClient.fetchQuery(categoryHierarchyQueryOptions()),
       headers(),
     ])
   const isCrawler = isCrawlerRequest(requestHeaders)

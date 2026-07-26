@@ -6,7 +6,10 @@ import { flattenCategories, getCategoryTree, getDescendants } from "../utils"
 import CategoryProductGrid from "../components/category-product-grid"
 import CategorySidebar from "../components/category-sidebar"
 
-type CategoryProductsSectionProps = Omit<CategoryTemplateProps, "countryCode"> & {
+type CategoryProductsSectionProps = Omit<
+  CategoryTemplateProps,
+  "countryCode"
+> & {
   countryCode: string
   sortBy: NonNullable<CategoryTemplateProps["sortBy"]>
 }
@@ -61,6 +64,7 @@ export async function CategoryProductsSection({
       <section className="min-w-0 flex-1">
         <HydrationBoundary state={dehydrate(prefetchedProducts.queryClient)}>
           <CategoryProductGrid
+            key={`${activeCategory?.id ?? "all"}-${sortBy}`}
             categoryId={activeCategory?.id}
             regionId={prefetchedProducts.region.id}
             sortBy={sortBy}

@@ -35,6 +35,7 @@ export const queryKeys = {
   categories: {
     all: ["categories"] as const,
     home: ["categories", "home"] as const,
+    hierarchy: ["categories", "hierarchy"] as const,
     list: (params?: Record<string, unknown>) =>
       ["categories", "list", params] as const,
     handle: (handle: string[]) =>

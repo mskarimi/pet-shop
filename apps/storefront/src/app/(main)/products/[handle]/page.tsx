@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
+import { listCategories } from "@lib/data/categories"
 import { listProducts } from "@lib/data/products"
 import { createQueryClient } from "@lib/react-query"
 import { queryKeys } from "@queries/keys"
@@ -77,7 +78,11 @@ export default async function ProductPage(props: Props) {
     queryFn: () =>
       listProducts({
         countryCode: IRAN_COUNTRY_CODE,
-        queryParams: { handle: params.handle },
+        queryParams: {
+          handle: params.handle,
+          fields:
+            "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,*categories",
+        },
       }).then(({ response }) => response.products[0] ?? null),
   })
 
@@ -85,11 +90,14 @@ export default async function ProductPage(props: Props) {
     notFound()
   }
 
+  const categories = await listCategories()
+
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
       <Product
         handle={params.handle}
         product={product}
+        categories={categories}
         region={region}
         countryCode={IRAN_COUNTRY_CODE}
         images={product.images ?? []}

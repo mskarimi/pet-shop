@@ -1,6 +1,7 @@
 export * from "./accordion"
 export * from "./badge"
 export * from "./banner"
+export * from "./breadcrumb"
 export * from "./bottom-sheet"
 export * from "./button"
 export * from "./category-card"

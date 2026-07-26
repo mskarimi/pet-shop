@@ -2,9 +2,10 @@ import { Metadata } from "next"
 import { headers } from "next/headers"
 
 import { IRAN_COUNTRY_CODE } from "@lib/constants"
-import { listCategories } from "@lib/data/categories"
 import { t } from "@lib/i18n"
+import { createQueryClient } from "@lib/react-query"
 import { isCrawlerRequest } from "@lib/server/is-crawler"
+import { categoryHierarchyQueryOptions } from "@queries/categories"
 import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 import CategoryTemplate from "@views/category"
 
@@ -25,8 +26,9 @@ type Props = {
 export default async function CategoriesPage(props: Props) {
   const searchParams = await props.searchParams
   const { sortBy } = searchParams
+  const queryClient = createQueryClient()
   const [productCategories, requestHeaders] = await Promise.all([
-    listCategories(),
+    queryClient.fetchQuery(categoryHierarchyQueryOptions()),
     headers(),
   ])
   const isCrawler = isCrawlerRequest(requestHeaders)

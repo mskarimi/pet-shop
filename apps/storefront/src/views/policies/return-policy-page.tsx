@@ -13,10 +13,10 @@ export function ReturnPolicyPage() {
       description={t(`${prefix}.description`)}
       introductionTitle={t(`${prefix}.introduction.title`)}
       introduction={t(`${prefix}.introduction.description`)}
-      breadcrumbs={{
-        home: t("navigation.home"),
-        current: t(`${prefix}.title`),
-      }}
+      breadcrumbs={[
+        { label: t("navigation.home"), href: "/" },
+        { label: t(`${prefix}.title`), current: true },
+      ]}
       sections={[
         {
           title: t(`${prefix}.eligibility.title`),

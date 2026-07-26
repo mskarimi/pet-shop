@@ -3,6 +3,7 @@ import { HttpTypes } from "@medusajs/types"
 export type ProductViewProps = {
   handle: string
   product: HttpTypes.StoreProduct
+  categories: HttpTypes.StoreProductCategory[]
   region: HttpTypes.StoreRegion
   countryCode: string
   images: HttpTypes.StoreProductImage[]
