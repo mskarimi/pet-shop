@@ -1,8 +1,12 @@
-import { Breadcrumb, Container, Heading } from "@components/ui"
+import { Breadcrumb, Container } from "@components/ui"
 import { categoryJsonLd } from "@lib/blog/structured-data"
 import type { ArticleCategory, Paginated, Article } from "@lib/strapi/types"
-import { ArticleCard } from "./components/article-card"
 import { JsonLd } from "./components/json-ld"
+import {
+  BlogArticleGrid,
+  BlogEmptyState,
+  BlogListingHeader,
+} from "./components/listing"
 import { BlogPagination } from "./components/pagination"
 
 export function BlogCategory({
@@ -14,6 +18,9 @@ export function BlogCategory({
   articles: Paginated<Article>
   labels: Record<
     | "blog"
+    | "articles"
+    | "emptyTitle"
+    | "emptyAction"
     | "empty"
     | "readMore"
     | "minute"
@@ -34,24 +41,26 @@ export function BlogCategory({
           { label: category.name, current: true },
         ]}
       />
-      <header className="mt-7 max-w-2xl">
-        <Heading level="h1">{category.name}</Heading>
-        {category.description ? (
-          <p className="mt-4 leading-8 text-muted-foreground">
-            {category.description}
-          </p>
-        ) : null}
-      </header>
+      <div className="mt-5">
+        <BlogListingHeader
+          title={category.name}
+          description={category.description}
+        />
+      </div>
       {articles.data.length ? (
-        <section className="mt-10 grid gap-5 xsmall:grid-cols-2 small:grid-cols-3">
-          {articles.data.map((article) => (
-            <ArticleCard key={article.id} article={article} labels={labels} />
-          ))}
+        <section aria-labelledby="category-articles-heading" className="mt-10 small:mt-12">
+          <h2 id="category-articles-heading" className="text-xl font-black text-foreground small:text-2xl">
+            {labels.articles}
+          </h2>
+          <BlogArticleGrid articles={articles.data} labels={labels} />
         </section>
       ) : (
-        <p className="mt-10 rounded-large border border-border bg-muted p-6 text-muted-foreground">
-          {labels.empty}
-        </p>
+        <BlogEmptyState
+          title={labels.emptyTitle}
+          description={labels.empty}
+          actionLabel={labels.emptyAction}
+          showAllArticlesLink
+        />
       )}
       <BlogPagination
         pagination={articles.pagination}

@@ -23,6 +23,13 @@
 - A detail-page client leaf calls the controlled, shared-secret view endpoint once per browser session (`blog:viewed:<articleId>`) through its feature service and React Query mutation. It is approximate page views, not unique-visitor analytics; listing, metadata, sitemap, and SSR never increment it.
 - `navigation.blog` is a standalone desktop/mobile primary link. It is active only for `/blog` and `/blog/*`, never part of the category mega menu. Homepage labels are `home.blog.{title,description,viewAll}`.
 
+## Listing presentation
+
+- `src/views/blog` composes the server-supplied `/blog` and category-listing props into a compact editorial header, existing breadcrumb (category only), article grid, and existing URL pagination. It must not refetch, reorder, filter, or map listing data.
+- Main-listing categories are crawlable links styled as horizontally scrollable chips on phones and wrapping chips from `small` (1024px). The category route intentionally has no global chip strip because it receives no category collection.
+- Listing cards use the `ArticleCard` `listing` variant only; the default card presentation remains for homepage and related-article consumers. The grid is one column below `xsmall` (512px), two columns at `xsmall`, and three at `small`.
+- Route loading mirrors its route’s header/card geometry and pagination footprint. Empty and error states retain their existing conditions and recovery behavior; category empty state may link back to `/blog`.
+
 ## Validation
 
 Verify public role permissions, webhook secret rejection, CMS outage/error boundary, draft exclusion, invalid slugs, RTL mobile/desktop, missing media, external Markdown links, metadata/JSON-LD/sitemap, and page links. Run storefront lint/build and `git diff --check`; no storefront test runner exists.

@@ -13,6 +13,9 @@ type Props = {
 }
 const labels = () => ({
   blog: t("blog.title"),
+  articles: t("blog.articles"),
+  emptyTitle: t("blog.emptyCategoryTitle"),
+  emptyAction: t("blog.emptyAction"),
   empty: t("blog.emptyCategory"),
   readMore: t("blog.readMore"),
   minute: t("blog.minute"),

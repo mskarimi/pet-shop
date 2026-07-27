@@ -10,6 +10,11 @@ type Props = { searchParams: Promise<{ page?: string }> }
 const labels = () => ({
   title: t("blog.title"),
   description: t("blog.description"),
+  listingTitle: t("blog.listingTitle"),
+  listingDescription: t("blog.listingDescription"),
+  allArticles: t("blog.allArticles"),
+  articles: t("blog.articles"),
+  emptyTitle: t("blog.emptyTitle"),
   empty: t("blog.empty"),
   readMore: t("blog.readMore"),
   minute: t("blog.minute"),
