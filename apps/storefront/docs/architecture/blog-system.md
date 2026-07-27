@@ -5,7 +5,7 @@
 ## Contract and rendering
 
 - `STRAPI_API_URL` is server-only; optional `STRAPI_API_TOKEN` must be read-only. Fetch only `status=published`, use explicit relation/component population, and map Strapi 5 payloads once. Never expose author email, raw wire shapes, tokens, or drafts.
-- Article blocks are Strapi Markdown/media/quote/slider components. The renderer accepts a small Markdown subset, treats raw HTML as text, validates link schemes, and gives external links `noopener noreferrer`. Do not introduce `dangerouslySetInnerHTML` for editorial content.
+- Article blocks are Strapi Markdown/media/quote/slider components. `react-markdown` plus `remark-gfm` renders CommonMark/GFM; raw HTML is skipped, link schemes are validated, and external links receive `noopener noreferrer`. Do not introduce `dangerouslySetInnerHTML` for editorial content.
 - Relative and absolute media URLs normalize in `src/lib/strapi/media.ts`; `next.config.js` permits the configured Strapi host. Covers are optional.
 - Listing metadata does not fetch article blocks. Detail metadata/page calls share React request memoization. ISR is one hour with `strapi:*` tags.
 
