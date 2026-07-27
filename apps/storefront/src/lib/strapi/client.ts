@@ -6,7 +6,9 @@ import { mapArticle, mapCategory } from "./mappers"
 import type { Article, ArticleCategory, Paginated, Pagination } from "./types"
 
 export const STRAPI_REVALIDATE_SECONDS = 3600
+export const HOMEPAGE_ARTICLES_REVALIDATE_SECONDS = 600
 const PAGE_SIZE = 12
+const HOMEPAGE_CANDIDATE_COUNT = 8
 
 const apiUrl = () => {
   const value = process.env.STRAPI_API_URL?.replace(/\/$/, "")
@@ -14,12 +16,16 @@ const apiUrl = () => {
   return value
 }
 
-const request = async <T>(path: string, tags: string[]): Promise<T> => {
+const request = async <T>(
+  path: string,
+  tags: string[],
+  revalidate = STRAPI_REVALIDATE_SECONDS,
+): Promise<T> => {
   const token = process.env.STRAPI_API_TOKEN
   const response = await fetch(`${apiUrl()}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal: AbortSignal.timeout(10_000),
-    next: { revalidate: STRAPI_REVALIDATE_SECONDS, tags },
+    next: { revalidate, tags },
   })
   if (!response.ok)
     throw new Error(`Strapi request failed (${response.status})`)
@@ -54,8 +60,9 @@ const list = async <T>(
   path: string,
   mapper: (value: unknown) => T,
   tags: string[],
+  revalidate?: number,
 ): Promise<Paginated<T>> => {
-  const raw = await request<RawList>(path, tags)
+  const raw = await request<RawList>(path, tags, revalidate)
   if (!Array.isArray(raw.data)) throw new Error("Invalid Strapi response")
   return { data: raw.data.map(mapper), pagination: pagination(raw.meta) }
 }
@@ -113,6 +120,28 @@ export const listArticles = cache(
       (value) => mapArticle(value),
       ["strapi:articles", `strapi:articles:${page}`],
     ),
+)
+export const listNewestHomepageArticles = cache(
+  async (): Promise<Article[]> =>
+    (
+      await list(
+        `/api/articles${query({ status: "published", "pagination[pageSize]": HOMEPAGE_CANDIDATE_COUNT, "sort[0]": "publishedAt:desc", "sort[1]": "createdAt:desc", ...cardPopulate })}`,
+        mapArticle,
+        ["strapi:articles", "strapi:homepage-articles", "strapi:homepage-newest"],
+        HOMEPAGE_ARTICLES_REVALIDATE_SECONDS,
+      )
+    ).data,
+)
+export const listMostViewedHomepageArticles = cache(
+  async (): Promise<Article[]> =>
+    (
+      await list(
+        `/api/articles${query({ status: "published", "pagination[pageSize]": HOMEPAGE_CANDIDATE_COUNT, "sort[0]": "viewCount:desc", "sort[1]": "publishedAt:desc", "sort[2]": "createdAt:desc", ...cardPopulate })}`,
+        mapArticle,
+        ["strapi:articles", "strapi:homepage-articles", "strapi:homepage-popular"],
+        HOMEPAGE_ARTICLES_REVALIDATE_SECONDS,
+      )
+    ).data,
 )
 export const listCategories = cache(
   async (): Promise<ArticleCategory[]> =>

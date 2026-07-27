@@ -17,8 +17,10 @@ export async function POST(request: Request) {
   const categorySlug =
     typeof record.categorySlug === "string" ? record.categorySlug : null
   revalidateTag("strapi:articles")
+  revalidateTag("strapi:homepage-articles")
   revalidateTag("strapi:categories")
   revalidatePath("/blog")
+  revalidatePath("/")
   revalidatePath("/sitemap.xml")
   if (slug) revalidatePath(`/blog/${slug}`)
   if (categorySlug) revalidatePath(`/blog/category/${categorySlug}`)

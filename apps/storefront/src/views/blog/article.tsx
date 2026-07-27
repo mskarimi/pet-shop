@@ -8,6 +8,7 @@ import type { Article } from "@lib/strapi/types"
 import { ArticleBody } from "./components/article-body"
 import { ArticleCard } from "./components/article-card"
 import { JsonLd } from "./components/json-ld"
+import { ArticleViewTracker } from "./components/article-view-tracker"
 
 export function BlogArticle({
   article,
@@ -24,6 +25,7 @@ export function BlogArticle({
   const date = formatBlogDate(article.publishedAt)
   return (
     <Container size="narrow" className="py-8 small:py-12">
+      <ArticleViewTracker articleId={article.id} />
       <JsonLd data={articleJsonLd(article)} />
       <JsonLd
         data={breadcrumbJsonLd([

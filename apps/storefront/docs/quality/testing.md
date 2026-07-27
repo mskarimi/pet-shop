@@ -26,3 +26,5 @@ git diff --check
 | Money formatting | Rial-to-Toman, Toman-to-Rial boundary, null/zero/invalid/large values |
 
 Critical missing coverage includes cart lifecycle, checkout preparation/completion, payment results, wallet checkout/top-up, cancellation, orders, server/client boundaries, query invalidation, i18n/RTL, and accessibility. Until tooling is explicitly added, report focused manual verification; do not invent a test command.
+
+`Homepage blog`: no test runner is installed. `node --experimental-strip-types scripts/test-homepage-articles.ts` is a dependency-free merge harness for overlap, stable order, backfill, target limit, title collisions, empty sources, and input immutability. Add runner coverage for mapped identifier fallback, detail-session tracking, no listing increments, CMS draft rejection, and `/blog` versus `/blogger` activation.

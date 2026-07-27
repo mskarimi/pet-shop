@@ -477,6 +477,11 @@
     "viewAllCategories": "همه دسته‌بندی‌ها",
     "newArrivalsTitle": "محصولات جدید",
     "newArrivalsDescription": "محصولات به‌ترتیب تاریخ ثبت در فروشگاه نمایش داده می‌شوند.",
+    "blog": {
+      "title": "مطالب خواندنی وبلاگ",
+      "description": "جدیدترین و محبوب‌ترین مطالب سرزمین پنجه‌ها",
+      "viewAll": "مشاهده همه مقالات"
+    },
     "shoppingLinksTitle": "خریدتان را ادامه دهید",
     "shoppingLinksDescription": "سبد خرید و حساب کاربری خود را در یک مسیر ساده مدیریت کنید.",
     "faq": {

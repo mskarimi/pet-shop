@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "@lib/utils"
-import { GridLayout, House, ShoppingCart, User } from "@medusajs/icons"
+import { BookOpen, GridLayout, House, ShoppingCart, User } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { useCurrentCartQuery } from "@queries/cart"
@@ -47,6 +47,13 @@ export default function BottomNavigation() {
       testId: "bottom-nav-categories-link",
     },
     {
+      href: "/blog",
+      icon: BookOpen,
+      isActive: (path) => path === "/blog" || path.startsWith("/blog/"),
+      label: t("navigation.blog"),
+      testId: "bottom-nav-blog-link",
+    },
+    {
       href: accountHref,
       icon: User,
       isActive: (path) => path === "/account" || path.startsWith("/account/"),
@@ -69,7 +76,7 @@ export default function BottomNavigation() {
       className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card/95 px-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/85 md:hidden"
       data-testid="bottom-navigation"
     >
-      <ul className="mx-auto grid max-w-md grid-cols-4 gap-1" dir="rtl">
+      <ul className="mx-auto grid max-w-md grid-cols-5 gap-1" dir="rtl">
         {items.map((item) => {
           const Icon = item.icon
           const isActive = item.isActive(activePathname)

@@ -16,6 +16,13 @@
 - Preview is deliberately out of scope. Drafts are never fetched by storefront routes and must not be indexed.
 - Sitemap includes published blog/category/article URLs and omits SEO `noIndex`. Pagination URLs are canonical to their own `?page=N` URL; malformed page input becomes page one.
 
+## Homepage and views
+
+- Homepage loads eight published card candidates each for newest (`publishedAt`, then `createdAt` descending) and popular (`viewCount`, then `publishedAt` descending). It renders one server-side section after commerce discovery: up to five cards, newest-first, with a 3/2 newest/popular quota.
+- `mergeHomepageArticles` uses mapped `Article.id` (Strapi `documentId`, numeric-id fallback) rather than title, preserves source order, then backfills remaining newest and popular candidates. Empty or failed CMS requests omit only this section. Homepage ranking fetches revalidate every 10 minutes; editorial webhooks also invalidate `/`, while view writes wait for that interval.
+- A detail-page client leaf calls the controlled, shared-secret view endpoint once per browser session (`blog:viewed:<articleId>`). It is approximate page views, not unique-visitor analytics; listing, metadata, sitemap, and SSR never increment it.
+- `navigation.blog` is a standalone desktop/mobile primary link. It is active only for `/blog` and `/blog/*`, never part of the category mega menu. Homepage labels are `home.blog.{title,description,viewAll}`.
+
 ## Validation
 
 Verify public role permissions, webhook secret rejection, CMS outage/error boundary, draft exclusion, invalid slugs, RTL mobile/desktop, missing media, external Markdown links, metadata/JSON-LD/sitemap, and page links. Run storefront lint/build and `git diff --check`; no storefront test runner exists.

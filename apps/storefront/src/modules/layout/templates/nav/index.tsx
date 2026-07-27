@@ -7,6 +7,7 @@ import { getCategoryTree } from "@views/category/utils"
 import BrandLogo from "@modules/common/components/logo"
 
 import CategoryNavigation from "./category-navigation"
+import CategoryNavigationLink from "./category-navigation-link"
 import CartDropdown from "@modules/layout/components/cart-dropdown"
 
 const getNavbarCategories = async () => {
@@ -43,6 +44,9 @@ export default async function Nav() {
 
             <div className="hidden min-w-0 items-center h-full md:flex">
               <CategoryNavigation categories={categories} />
+              <CategoryNavigationLink href="/blog" testId="nav-blog-link">
+                {t("navigation.blog")}
+              </CategoryNavigationLink>
             </div>
           </div>
 

@@ -6,7 +6,7 @@ Schemas in `src/api/*/content-types/*/schema.json` and `src/components/shared/*.
 
 | Type | Kind | Contract |
 | --- | --- | --- |
-| `article` | collection | Draft/publish. Required `title`, max-80 `description`, title-derived UID `slug`, `category`, and `blocks`; optional image-only `cover`, `author`, `seo`, `featured=false`. |
+| `article` | collection | Draft/publish. Required `title`, max-80 `description`, title-derived UID `slug`, `category`, `blocks`, and `viewCount` (integer, default `0`, min `0`); optional image-only `cover`, `author`, `seo`, `featured=false`. |
 | `author` | collection | Public representation is `name` and optional `avatar`; stored `email` is private; inverse articles. |
 | `category` | collection | Flat, non-draft taxonomy. Required `name` and name-derived UID `slug`; optional `description`, image-only `image`, and `seo`; inverse articles. |
 | `global` | single | Required `siteName`, `siteDescription`; optional favicon and `defaultSeo`. |
@@ -31,6 +31,7 @@ Schemas in `src/api/*/content-types/*/schema.json` and `src/components/shared/*.
 - Publish only complete articles: a category and at least one Markdown/block section are required. `publishedAt` is Strapi's publication field; never add a duplicate date field.
 - Article URLs use the globally unique article UID (`/blog/[slug]`), so moving an article between categories does not change its URL.
 - Keep categories flat and non-draft. `featured` is editorial-only; storefronts must not infer feature/popularity from other fields.
+- `viewCount` is an approximate detail-page popularity metric. It is written only by the controlled endpoint, never by public Article updates; existing records need a safe `0` backfill before enforcing requiredness in production.
 - Markdown in `shared.rich-text.body` is content, not trusted HTML. Consumers must disable raw HTML and render only supported Markdown/block types.
 - Use `seo.noIndex` for pages that must be excluded from indexing. SEO is optional on article/category records; consumers provide data-backed fallbacks.
 

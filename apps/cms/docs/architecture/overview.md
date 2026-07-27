@@ -4,13 +4,13 @@
 
 - Strapi `5.46.1` content service in `apps/cms`; not a Medusa commerce service or Next.js UI.
 - Owns editorial content, global settings, uploaded assets, admin access, and its REST API.
-- No verified backend/storefront CMS consumer or synchronization exists. Do not create an integration contract until a caller exists; then document it here without copying the consumer's docs.
+- The storefront consumes published blog content through its server-only Strapi boundary; the cross-app contract is documented in the [API guide](../api/README.md).
 
 ## Layout
 
 | Path | Responsibility |
 | --- | --- |
-| `src/api` | Five content types; all use Strapi core routes/controllers/services. |
+| `src/api` | Five content types; Article adds one controlled atomic view-increment route/service while other behavior uses core APIs. |
 | `src/components/shared` | Reusable dynamic-zone and SEO components. |
 | `config` | Server, admin secrets, REST limits, database, middleware, plugin configuration. |
 | `scripts/seed.js`, `data/` | Example content/media importer. |
@@ -20,7 +20,7 @@
 
 - `src/extensions` has no implementation; no custom admin/plugin extension is active.
 - `config/plugins.ts` is empty. Cloud and Users & Permissions are installed; only Users & Permissions behavior is used by the seed.
-- Default middleware stack is Strapi standard. No project custom middleware or policies exists.
+- Default middleware stack is Strapi standard. No custom middleware or policies exists; the Article route is intentionally public but bodyless and published-only.
 - REST defaults: limit `25`, maximum `100`, count enabled. See [API](../api/README.md).
 
 ## Configuration

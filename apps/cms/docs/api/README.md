@@ -1,6 +1,6 @@
 # CMS API
 
-All application types use Strapi core routers/controllers/services; no custom routes, controllers, services, policies, or generated OpenAPI document exists.
+Application types use Strapi core routers/controllers/services. Article adds one controlled custom write route; no generated OpenAPI document exists.
 
 ## REST contract
 
@@ -12,6 +12,10 @@ All application types use Strapi core routers/controllers/services; no custom ro
 - Do not expose `/api/authors` publicly: article consumers may populate only `author.name` and `author.avatar`; `author.email` is private regardless.
 - `shared.rich-text.body` is Markdown. It is a typed dynamic-zone value, not an HTML contract.
 - Exact generated response shape, filters, population syntax, status behavior, and auth are Strapi-version dependent; verify against the running CMS and schemas before changing a consumer.
+
+## Article view increment
+
+`POST /api/articles/:documentId/view` accepts no update body and returns `204`. It requires the server-only `x-strapi-view-increment-secret`, then atomically increments `view_count` only where the Strapi 5 document ID exists and `published_at` is non-null; unknown and draft records return not-found-equivalent responses. It returns no article data and is not a general Article update API.
 
 ## Compatibility
 

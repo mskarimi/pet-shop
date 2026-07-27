@@ -17,6 +17,8 @@
 
 The blog contract makes article `title`, `description`, `slug`, `category`, and `blocks`, plus category `name`/`slug`, required. Before deploying schema changes, query a safe copy for null/empty values and duplicate UIDs, backfill approved values, and verify draft and published records separately. Backup before rollout; rollback is restoring the prior schema/database backup, not deleting editorial records. New optional SEO/image/featured fields require no backfill.
 
+`database/migrations/20260727000000-backfill-article-view-count.js` adds/backfills `article.viewCount` to `0` before production enforcement. Test it on a safe copy and retain a backup for rollback. The view endpoint uses one Knex `increment` filtered by `document_id` and `published_at`; retain this atomicity for PostgreSQL/SQLite/MySQL and do not replace it with read-modify-write.
+
 ## Example seed
 
 - Command: `pnpm --filter cms seed:example`.
