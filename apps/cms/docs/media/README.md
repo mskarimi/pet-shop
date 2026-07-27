@@ -6,7 +6,7 @@
 - Access: browsers require anonymous object GET/HEAD. Configure this with the documented MinIO `download` policy; never grant anonymous write or bucket administration.
 - Legacy: existing `public/uploads/` files and `/uploads/...` records are not moved, deleted, or rewritten. The checked `files` table has no records; plan any future migration separately.
 - Seed source assets remain in `data/uploads/`; `seed:example` uploads them through the configured provider.
-- Supported schema fields allow images/files/videos except `shared.slider.files` and `shared.seo.shareImage`, which allow images only.
+- `article.cover`, `category.image`, `shared.slider.files`, and `shared.seo.shareImage` allow images only. Dynamic `shared.media.file` and author avatar retain their existing broader media contracts.
 - Lifecycle: upload, replace, and delete use the provider; delete must remove the corresponding MinIO objects. Confirm Media Library preview and returned API URLs after deployment.
 
 Update for provider/config, upload constraints, lifecycle/cleanup, public URL, or consumer changes.

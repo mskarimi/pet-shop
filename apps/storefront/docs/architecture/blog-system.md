@@ -1,0 +1,21 @@
+# Blog system
+
+`/blog`, `/blog/category/[categorySlug]`, and `/blog/[articleSlug]` are server routes over the existing Strapi article/category models. Article slugs are global and do not include the category. Route pages own metadata/not-found; `src/views/blog` owns composition; `src/lib/strapi` is the only Strapi wire boundary.
+
+## Contract and rendering
+
+- `STRAPI_API_URL` is server-only; optional `STRAPI_API_TOKEN` must be read-only. Fetch only `status=published`, use explicit relation/component population, and map Strapi 5 payloads once. Never expose author email, raw wire shapes, tokens, or drafts.
+- Article blocks are Strapi Markdown/media/quote/slider components. The renderer accepts a small Markdown subset, treats raw HTML as text, validates link schemes, and gives external links `noopener noreferrer`. Do not introduce `dangerouslySetInnerHTML` for editorial content.
+- Relative and absolute media URLs normalize in `src/lib/strapi/media.ts`; `next.config.js` permits the configured Strapi host. Covers are optional.
+- Listing metadata does not fetch article blocks. Detail metadata/page calls share React request memoization. ISR is one hour with `strapi:*` tags.
+
+## Publishing and operations
+
+- Public Strapi role: published `find`/`findOne` for article/category only; no author route or write action. See [CMS permissions](../../cms/docs/auth-permissions/README.md).
+- Configure Strapi publish/unpublish webhooks to `POST /api/strapi/revalidate` with `x-strapi-revalidate-secret`. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
+- Preview is deliberately out of scope. Drafts are never fetched by storefront routes and must not be indexed.
+- Sitemap includes published blog/category/article URLs and omits SEO `noIndex`. Pagination URLs are canonical to their own `?page=N` URL; malformed page input becomes page one.
+
+## Validation
+
+Verify public role permissions, webhook secret rejection, CMS outage/error boundary, draft exclusion, invalid slugs, RTL mobile/desktop, missing media, external Markdown links, metadata/JSON-LD/sitemap, and page links. Run storefront lint/build and `git diff --check`; no storefront test runner exists.

@@ -1,0 +1,176 @@
+import "server-only"
+
+import { cache } from "react"
+
+import { mapArticle, mapCategory } from "./mappers"
+import type { Article, ArticleCategory, Paginated, Pagination } from "./types"
+
+export const STRAPI_REVALIDATE_SECONDS = 3600
+const PAGE_SIZE = 12
+
+const apiUrl = () => {
+  const value = process.env.STRAPI_API_URL?.replace(/\/$/, "")
+  if (!value) throw new Error("STRAPI_API_URL is not configured")
+  return value
+}
+
+const request = async <T>(path: string, tags: string[]): Promise<T> => {
+  const token = process.env.STRAPI_API_TOKEN
+  const response = await fetch(`${apiUrl()}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    signal: AbortSignal.timeout(10_000),
+    next: { revalidate: STRAPI_REVALIDATE_SECONDS, tags },
+  })
+  if (!response.ok)
+    throw new Error(`Strapi request failed (${response.status})`)
+  return response.json() as Promise<T>
+}
+
+type RawList = { data?: unknown; meta?: { pagination?: Partial<Pagination> } }
+const pagination = (value: RawList["meta"]): Pagination => {
+  const result = value?.pagination
+  if (
+    !result ||
+    ![result.page, result.pageSize, result.pageCount, result.total].every(
+      (item) =>
+        typeof item === "number" && Number.isSafeInteger(item) && item >= 0,
+    )
+  )
+    throw new Error("Invalid Strapi pagination")
+  return {
+    page: result.page as number,
+    pageSize: result.pageSize as number,
+    pageCount: result.pageCount as number,
+    total: result.total as number,
+  }
+}
+const query = (entries: Record<string, string | number | undefined>) =>
+  `?${new URLSearchParams(
+    Object.entries(entries)
+      .filter((entry): entry is [string, string] => entry[1] !== undefined)
+      .map(([key, value]) => [key, String(value)]),
+  ).toString()}`
+const list = async <T>(
+  path: string,
+  mapper: (value: unknown) => T,
+  tags: string[],
+): Promise<Paginated<T>> => {
+  const raw = await request<RawList>(path, tags)
+  if (!Array.isArray(raw.data)) throw new Error("Invalid Strapi response")
+  return { data: raw.data.map(mapper), pagination: pagination(raw.meta) }
+}
+
+const articleFields = {
+  "fields[0]": "title",
+  "fields[1]": "slug",
+  "fields[2]": "description",
+  "fields[3]": "featured",
+  "fields[4]": "publishedAt",
+  "fields[5]": "updatedAt",
+}
+const cardPopulate = {
+  ...articleFields,
+  "populate[category][fields][0]": "name",
+  "populate[category][fields][1]": "slug",
+  "populate[cover][fields][0]": "url",
+  "populate[cover][fields][1]": "alternativeText",
+  "populate[cover][fields][2]": "width",
+  "populate[cover][fields][3]": "height",
+}
+const seoPopulate = {
+  "populate[seo][fields][0]": "metaTitle",
+  "populate[seo][fields][1]": "metaDescription",
+  "populate[seo][fields][2]": "canonicalUrl",
+  "populate[seo][fields][3]": "noIndex",
+  "populate[seo][populate][shareImage][fields][0]": "url",
+}
+const articlePopulate = {
+  ...cardPopulate,
+  ...seoPopulate,
+  "populate[author][fields][0]": "name",
+  "populate[author][populate][avatar][fields][0]": "url",
+  "populate[author][populate][avatar][fields][1]": "alternativeText",
+  "populate[blocks][on][shared.rich-text][fields][0]": "body",
+  "populate[blocks][on][shared.quote][fields][0]": "title",
+  "populate[blocks][on][shared.quote][fields][1]": "body",
+  "populate[blocks][on][shared.media][populate][file][fields][0]": "url",
+  "populate[blocks][on][shared.media][populate][file][fields][1]":
+    "alternativeText",
+  "populate[blocks][on][shared.media][populate][file][fields][2]": "mime",
+  "populate[blocks][on][shared.media][populate][file][fields][3]": "width",
+  "populate[blocks][on][shared.media][populate][file][fields][4]": "height",
+  "populate[blocks][on][shared.slider][populate][files][fields][0]": "url",
+  "populate[blocks][on][shared.slider][populate][files][fields][1]":
+    "alternativeText",
+  "populate[blocks][on][shared.slider][populate][files][fields][2]": "width",
+  "populate[blocks][on][shared.slider][populate][files][fields][3]": "height",
+}
+
+export const listArticles = cache(
+  async (page = 1): Promise<Paginated<Article>> =>
+    list(
+      `/api/articles${query({ status: "published", "pagination[page]": page, "pagination[pageSize]": PAGE_SIZE, "sort[0]": "publishedAt:desc", ...cardPopulate })}`,
+      (value) => mapArticle(value),
+      ["strapi:articles", `strapi:articles:${page}`],
+    ),
+)
+export const listCategories = cache(
+  async (): Promise<ArticleCategory[]> =>
+    (
+      await list(
+        `/api/categories${query({ "sort[0]": "name:asc", "pagination[pageSize]": 100, "populate[image][fields][0]": "url", ...seoPopulate })}`,
+        mapCategory,
+        ["strapi:categories"],
+      )
+    ).data,
+)
+export const getCategory = cache(
+  async (slug: string): Promise<ArticleCategory | null> =>
+    (
+      await list(
+        `/api/categories${query({ "filters[slug][$eq]": slug, "pagination[pageSize]": 1, "populate[image][fields][0]": "url", ...seoPopulate })}`,
+        mapCategory,
+        ["strapi:categories", `strapi:category:${slug}`],
+      )
+    ).data[0] ?? null,
+)
+export const listCategoryArticles = cache(
+  async (slug: string, page = 1): Promise<Paginated<Article>> =>
+    list(
+      `/api/articles${query({ status: "published", "filters[category][slug][$eq]": slug, "pagination[page]": page, "pagination[pageSize]": PAGE_SIZE, "sort[0]": "publishedAt:desc", ...cardPopulate })}`,
+      mapArticle,
+      [
+        "strapi:articles",
+        `strapi:category:${slug}`,
+        `strapi:category:${slug}:${page}`,
+      ],
+    ),
+)
+export const getArticle = cache(
+  async (slug: string): Promise<Article | null> =>
+    (
+      await list(
+        `/api/articles${query({ status: "published", "filters[slug][$eq]": slug, "pagination[pageSize]": 1, ...articlePopulate })}`,
+        (value) => mapArticle(value, true),
+        ["strapi:articles", `strapi:article:${slug}`],
+      )
+    ).data[0] ?? null,
+)
+export const relatedArticles = cache(
+  async (article: Article): Promise<Article[]> =>
+    (
+      await list(
+        `/api/articles${query({ status: "published", "filters[category][slug][$eq]": article.category.slug, "filters[slug][$ne]": article.slug, "pagination[pageSize]": 3, "sort[0]": "publishedAt:desc", ...cardPopulate })}`,
+        mapArticle,
+        ["strapi:articles", `strapi:category:${article.category.slug}`],
+      )
+    ).data,
+)
+export const listSitemapArticles = cache(
+  async (page = 1): Promise<Paginated<Article>> =>
+    list(
+      `/api/articles${query({ status: "published", "pagination[page]": page, "pagination[pageSize]": 100, "sort[0]": "updatedAt:desc", ...cardPopulate, ...seoPopulate })}`,
+      mapArticle,
+      ["strapi:articles", "strapi:sitemap", `strapi:sitemap:${page}`],
+    ),
+)

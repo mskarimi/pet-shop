@@ -10,6 +10,7 @@ This pnpm 10 monorepo contains the Medusa backend, Next.js storefront, and a Str
 4. Keep online payment, wallet checkout, and wallet top-up independent. Do not merge their callbacks or completion logic.
 5. Make the smallest scoped change. Do not bypass Medusa workflows, React Query invalidation, server-only auth headers, RTL, or i18next.
 6. Run the narrowest existing checks, then `git diff --check`. Record checks that cannot run.
+7. Blog delivery uses Strapi only: map Strapi payloads once in the storefront server boundary, fetch published content only, render Markdown without raw HTML, and keep tokens/webhook secrets server-only. See `apps/storefront/docs/architecture/blog-system.md`.
 
 ## Commands
 

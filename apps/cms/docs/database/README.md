@@ -13,10 +13,14 @@
 3. Test on a safe database copy; protect production backups and never edit data blindly.
 4. Add and document a project migration when data transformation is required.
 
+## Blog schema rollout
+
+The blog contract makes article `title`, `description`, `slug`, `category`, and `blocks`, plus category `name`/`slug`, required. Before deploying schema changes, query a safe copy for null/empty values and duplicate UIDs, backfill approved values, and verify draft and published records separately. Backup before rollout; rollback is restoring the prior schema/database backup, not deleting editorial records. New optional SEO/image/featured fields require no backfill.
+
 ## Example seed
 
 - Command: `pnpm --filter cms seed:example`.
-- Imports `data/data.json` and `data/uploads/`, creates public read permissions, and records `setup.initHasRun` in Strapi's store before import.
+- Imports `data/data.json` and `data/uploads/`, creates public Article/Category/Global/About read permissions, and records `setup.initHasRun` in Strapi's store before import. It does not expose author routes.
 - It is intentionally one-time; after success or failure it will not rerun unless the database/store state is cleared. Clearing a database is destructive—use only an approved disposable environment.
 
 Update for engines, migration scripts/process, bootstrap, seed semantics, or destructive-change safeguards.

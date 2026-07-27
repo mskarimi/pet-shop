@@ -2,8 +2,15 @@
 
 - Strapi admin authentication uses `ADMIN_JWT_SECRET`; admin/API/transfer/encryption secrets are configured in `config/admin.ts` and must remain environment-only.
 - `@strapi/plugin-users-permissions` is installed. No custom policy or route-level override exists in source.
-- `seed:example` grants the **public** role `find` and `findOne` for article, author, category, global, and about. It creates these permissions only on its first run; do not treat the seed as a general permission synchronizer.
+- `seed:example` grants the **public** role `find` and `findOne` for article, category, global, and about. It creates these permissions only on its first run; do not treat the seed as a general permission synchronizer.
 - Public access is a content-delivery decision. Apply least privilege; review role permissions when adding a type/endpoint or exposing drafts, relations, media, or user data.
 - Do not infer upload permissions or API-token access from the seeded content permissions. Verify the role/API-token configuration in the target environment.
+
+## Blog least privilege
+
+- Enable only Article/Category `find` and `findOne` for the public role. Strapi's draft/publish behavior must return published articles only; verify this with a draft and an unpublished entry after deployment.
+- Keep Author public routes disabled. Article relation population is limited to public `name`/`avatar`; `email` is schema-private and must never be selected by a consumer.
+- Public roles never receive article/category/author write actions, upload actions, API tokens, preview credentials, or admin-user data. Configure any server-to-server token as a least-privilege Strapi API token and keep it outside browser environment variables.
+- Changing an existing role is an environment operation: review and revoke legacy Author public permissions manually because the one-time seed does not reconcile permissions.
 
 Update this file for role, policy, sensitive-route, token, or authentication changes.

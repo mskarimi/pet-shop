@@ -18,7 +18,7 @@ Read [`../AGENTS.md`](../AGENTS.md) first. This index enables selective reading;
 
 ## Document map
 
-- Architecture: [overview](architecture/overview.md), [folder structure](structure/folder-structure.md), [state ownership](state/state-management.md).
+- Architecture: [overview](architecture/overview.md), [blog system](architecture/blog-system.md), [folder structure](structure/folder-structure.md), [state ownership](state/state-management.md).
 - Engineering: [conventions](engineering/conventions.md), [anti-patterns](engineering/anti-patterns.md), [pattern catalog](patterns/overview.md), [component patterns](patterns/component-patterns.md).
 - Data: [API integration](data/api-integration.md), [API services](data/api-services.md), [React Query](data/data-fetching.md), [errors](data/error-handling.md).
 - Platform: [routing](platform/routing.md), [server/client boundaries](platform/server-client-boundaries.md), [environment/config](platform/environment-and-config.md).

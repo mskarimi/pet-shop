@@ -10,6 +10,10 @@ The committed template is `.env.template`; `.env.local` exists locally and is ig
 | `NEXT_PUBLIC_STRIPE_KEY` | Public optional Stripe key; verify feature use before relying on it. |
 | `MEDUSA_CLOUD_S3_HOSTNAME`, `MEDUSA_CLOUD_S3_PATHNAME` | Server/build config for allowed remote image patterns. |
 | `NODE_ENV` | Framework/runtime mode. |
+| `STRAPI_API_URL` | Server-only Strapi REST/media base for blog delivery. |
+| `STRAPI_MEDIA_URL` | Optional server-only public media base for relative legacy URLs/MinIO. |
+| `STRAPI_API_TOKEN` | Optional server-only read-only Strapi token; never public. |
+| `STRAPI_REVALIDATE_SECRET` | Server-only webhook shared secret. |
 
 Public variables are bundled and are never secrets. `Needs verification`: runtime validation of backend/base URLs; only the publishable key is checked.
 

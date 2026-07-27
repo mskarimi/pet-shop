@@ -241,7 +241,6 @@ async function importSeedData() {
   await setPublicPermissions({
     article: ['find', 'findOne'],
     category: ['find', 'findOne'],
-    author: ['find', 'findOne'],
     global: ['find', 'findOne'],
     about: ['find', 'findOne'],
   });

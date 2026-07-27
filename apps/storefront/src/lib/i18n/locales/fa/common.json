@@ -25,6 +25,12 @@
       "title": "{{title}} | سرزمین پنجه ها",
       "description": "دسته‌بندی {{title}}"
     },
+    "blog": {
+      "title": "وبلاگ | سرزمین پنجه ها",
+      "description": "راهنماها و مقاله‌های کاربردی برای نگهداری بهتر حیوانات خانگی.",
+      "categoryTitle": "{{title}} | وبلاگ سرزمین پنجه ها",
+      "categoryDescription": "مقاله‌های {{title}} در وبلاگ سرزمین پنجه ها"
+    },
     "notFound": {
       "title": "۴۰۴",
       "description": "صفحه موردنظر پیدا نشد."
@@ -175,6 +181,7 @@
     "home": "خانه",
     "searchPlaceholder": "جستجوی محصولات",
     "categories": "محصولات",
+    "blog": "وبلاگ",
     "categorySubcategories": "زیردسته‌های {{category}}",
     "viewCategory": "مشاهده {{category}}",
     "loginRegister": "ورود / ثبت‌نام",
@@ -198,6 +205,24 @@
     "viewAll": "مشاهده همه",
     "sortBy": "مرتب‌سازی",
     "allCategories": "همه محصولات"
+  },
+  "blog": {
+    "title": "وبلاگ",
+    "description": "راهنماها و مقاله‌های کاربردی برای نگهداری بهتر حیوانات خانگی.",
+    "empty": "هنوز مقاله منتشرشده‌ای وجود ندارد.",
+    "emptyCategory": "هنوز مقاله منتشرشده‌ای در این دسته وجود ندارد.",
+    "readMore": "ادامه مطلب",
+    "minute": "دقیقه مطالعه",
+    "previous": "صفحه قبل",
+    "next": "صفحه بعد",
+    "page": "صفحه",
+    "of": "از",
+    "related": "مقاله‌های مرتبط",
+    "back": "بازگشت به وبلاگ",
+    "by": "نویسنده:",
+    "errorTitle": "دریافت مقاله‌ها با مشکل روبه‌رو شد",
+    "errorDescription": "لطفاً چند لحظه دیگر دوباره تلاش کنید.",
+    "retry": "تلاش دوباره"
   },
   "notFound": {
     "eyebrow": "راهنمای مسیر",
@@ -417,6 +442,7 @@
       "company": {
         "home": "خانه",
         "account": "حساب کاربری",
+        "blog": "وبلاگ",
         "aboutPlaceholder": "درباره ما (TODO)",
         "categories": "محصولات"
       },

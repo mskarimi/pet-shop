@@ -21,6 +21,14 @@
       "multiple": false,
       "required": false,
       "allowedTypes": ["images"]
+    },
+    "canonicalUrl": {
+      "type": "string",
+      "required": false
+    },
+    "noIndex": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

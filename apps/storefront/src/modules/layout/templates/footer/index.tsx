@@ -13,6 +13,7 @@ export default async function Footer() {
   const companyLinks: FooterLink[] = [
     { href: "/", label: t("footer.links.company.home") },
     { href: "/categories", label: t("footer.links.company.categories") },
+    { href: "/blog", label: t("footer.links.company.blog") },
     { href: "/account", label: t("footer.links.company.account") },
     {
       href: "#footer-todo-about",

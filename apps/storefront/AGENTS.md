@@ -25,6 +25,7 @@ Skills live in `.codex/skills/` and apply only to this storefront. Use the match
 - Persisted/API amounts are integer Rial (`irr`); display and user-entered top-up are Toman. Use centralized formatting and convert input only at the verified boundary.
 - Frontend authentication/authorization guards are UX only; backend authentication, ownership, payment, order, wallet, and fulfillment state are authoritative.
 - Keep online payment, wallet checkout, and wallet top-up completion/result logic independent.
+- Blog content is server-rendered from `src/lib/strapi`; retain narrow published-only queries, one boundary mapper/media normalizer, safe no-HTML Markdown rendering, and server-only CMS/webhook secrets. See [blog system](docs/architecture/blog-system.md).
 - Reuse existing components and structure. Do not add a new UI library—or form, state, or HTTP library—without explicit approval; do not migrate legacy code incidentally.
 
 ## Validation
