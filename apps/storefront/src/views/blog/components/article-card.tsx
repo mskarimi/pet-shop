@@ -51,7 +51,9 @@ export function ArticleCard({
           )}
         </div>
         <div className={isListing ? "flex flex-1 flex-col p-5" : "p-5"}>
-          <Badge variant="emerald">{article.category.name}</Badge>
+          <div>
+            <Badge variant="emerald">{article.category.name}</Badge>
+          </div>
           {isListing ? (
             <h3 className="mt-3 line-clamp-2 text-lg font-black leading-8 text-foreground small:text-xl">
               {article.title}
@@ -74,7 +76,9 @@ export function ArticleCard({
             >
               {isListing ? (
                 date ? (
-                  <time dateTime={article.publishedAt || undefined}>{date}</time>
+                  <time dateTime={article.publishedAt || undefined}>
+                    {date}
+                  </time>
                 ) : null
               ) : (
                 <span>{date}</span>
