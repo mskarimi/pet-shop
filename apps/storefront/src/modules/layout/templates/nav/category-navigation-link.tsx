@@ -27,10 +27,10 @@ const CategoryNavigationLink = ({
   return (
     <LocalizedClientLink
       className={cn(
-        "inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2",
+        "inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         isActive
-          ? "bg-emerald-50 text-emerald-700"
-          : "text-slate-500 hover:bg-slate-50 hover:text-slate-950",
+          ? "bg-muted text-primary"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
       href={href}
       aria-current={isActive ? "page" : undefined}
