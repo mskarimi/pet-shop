@@ -66,7 +66,7 @@ context:
 - [x] `apps/storefront/src/modules/layout/**` and `common.json` -- added semantic-token blog links, segment-safe active state, fifth mobile item, and homepage labels.
 - [x] `apps/storefront/src/app/api/strapi/revalidate/route.ts` -- editorial webhooks invalidate homepage tag and `/`; increments do not.
 - [x] `apps/storefront/docs/**`, `apps/cms/docs/**`, and this spec -- documented selection, cache, security/rollout, translations, testing, and rule compliance compactly.
-- [x] `apps/storefront/scripts/test-homepage-articles.ts` -- dependency-free harness covers merge overlap, backfill, ordering, limit, title collision, empty sources, fallback, and immutability; no runner was added.
+- [x] `apps/storefront/scripts/test-homepage-articles.mts` -- dependency-free harness covers merge overlap, backfill, ordering, limit, title collision, empty sources, fallback, and immutability; no runner was added.
 
 **Acceptance Criteria:**
 - Given enough published articles, when `/` renders, then it has one RTL blog section with exactly five unique cards ordered newest-first then unique popular and deterministic backfill.
@@ -141,4 +141,4 @@ context:
   [`20260727000000-backfill-article-view-count.js:3`](../../apps/cms/database/migrations/20260727000000-backfill-article-view-count.js#L3)
 
 - Exercises deterministic merge edge cases without adding a test dependency.
-  [`test-homepage-articles.ts:21`](../../apps/storefront/scripts/test-homepage-articles.ts#L21)
+  [`test-homepage-articles.mts:21`](../../apps/storefront/scripts/test-homepage-articles.mts#L21)

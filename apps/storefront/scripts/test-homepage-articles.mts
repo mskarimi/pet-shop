@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import type { Article } from "../src/lib/strapi/types"
 
 const { mergeHomepageArticles } = (await import(
-  new URL("../src/lib/blog/homepage-articles.ts", import.meta.url).href
+  new URL("../src/lib/blog/homepage-articles.ts", import.meta.url).href,
 )) as typeof import("../src/lib/blog/homepage-articles")
 
 const article = (id: string, title = id): Article =>
