@@ -1,14 +1,14 @@
+"use client"
+
 import Link from "next/link"
 
 import { Container, Heading } from "@components/ui"
-import type { Article } from "@lib/strapi/types"
+import { useHomepageBlogQuery } from "@queries/blog"
 import { ArticleCard } from "@views/blog/components/article-card"
 
 export function HomepageBlogSection({
-  articles,
   labels,
 }: {
-  articles: Article[]
   labels: {
     title: string
     description: string
@@ -17,6 +17,8 @@ export function HomepageBlogSection({
     minute: string
   }
 }) {
+  const { data: articles = [] } = useHomepageBlogQuery()
+
   if (!articles.length) return null
 
   return (

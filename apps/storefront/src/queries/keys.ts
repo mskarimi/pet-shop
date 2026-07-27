@@ -2,6 +2,9 @@ import { HttpTypes } from "@medusajs/types"
 import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 export const queryKeys = {
+  blog: {
+    homepage: ["blog", "homepage"] as const,
+  },
   regions: {
     all: ["regions"] as const,
     detail: (id: string) => ["regions", id] as const,
