@@ -7,6 +7,7 @@
 | Development | `pnpm --filter cms dev` |
 | Production build | `pnpm --filter cms build` |
 | Start built CMS | `pnpm --filter cms start` |
+| Run pending database migrations | `pnpm --filter cms migrate` |
 | Example seed | `pnpm --filter cms seed:example` |
 | Strapi console | `pnpm --filter cms console` |
 
@@ -34,4 +35,4 @@ mc anonymous set download pet-shop-minio/pet-shop-strapi
 
 - Build succeeds for admin/runtime changes.
 - Confirm target database connection, admin secrets, intended role permissions, provider initialization, Media Library upload/preview/API URL/replace/delete, and anonymous GET/HEAD before deployment. Verify anonymous write/delete fails and `public/uploads/` has no new assets.
-- Run the example seed only on an approved disposable/empty database; see [seed safety](../database/README.md).
+- Run `migrate` against a backed-up/safe target before deployment; it loads Strapi without listening, applies pending migrations, and synchronizes the schema. Run the example seed only on an approved disposable/empty database; see [seed safety](../database/README.md).
