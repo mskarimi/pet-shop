@@ -10,6 +10,20 @@ const safeUrl = (url?: string) =>
     ? url
     : undefined
 
+const MarkdownImage: NonNullable<Components["img"]> = ({ alt, src }) => {
+  const safeSrc = typeof src === "string" ? isTrustedStrapiMediaUrl(src) : null
+
+  return safeSrc ? (
+    <Image
+      src={safeSrc}
+      alt={alt || ""}
+      width={1200}
+      height={675}
+      className="h-auto w-full rounded-large border border-border object-cover"
+    />
+  ) : null
+}
+
 const components: Components = {
   h1({ children }) {
     return (
@@ -69,27 +83,7 @@ const components: Components = {
       </a>
     )
   },
-  img({ alt, src }) {
-    const safeSrc =
-      typeof src === "string" ? isTrustedStrapiMediaUrl(src) : null
-
-    return safeSrc ? (
-      <figure className="my-8 small:my-10">
-        <Image
-          src={safeSrc}
-          alt={alt || ""}
-          width={1200}
-          height={675}
-          className="h-auto w-full rounded-large border border-border object-cover"
-        />
-        {alt ? (
-          <figcaption className="mt-2 text-center text-xs text-muted-foreground">
-            {alt}
-          </figcaption>
-        ) : null}
-      </figure>
-    ) : null
-  },
+  img: MarkdownImage,
   blockquote({ children }) {
     return (
       <blockquote className="my-8 rounded-large border border-border border-r-4 border-r-primary bg-muted px-5 py-6 text-lg leading-9 text-foreground small:my-10 small:px-7">
