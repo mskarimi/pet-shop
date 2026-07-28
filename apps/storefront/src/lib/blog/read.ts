@@ -1,3 +1,5 @@
+import axios, { type AxiosResponse } from "axios"
+
 import type {
   Article,
   ArticleBlock,
@@ -9,17 +11,17 @@ import type {
   StrapiMedia,
 } from "@lib/strapi/types"
 
-export type BlogListingData = {
+export type BlogListingResponse = {
   articles: Paginated<Article>
   categories: ArticleCategory[]
 }
 
-export type BlogCategoryData = {
+export type BlogCategoryResponse = {
   category: ArticleCategory
   articles: Paginated<Article>
 }
 
-export type BlogArticleData = { article: Article; related: Article[] }
+export type BlogArticleResponse = { article: Article; related: Article[] }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -122,45 +124,59 @@ const isPaginatedArticles = (value: unknown): value is Paginated<Article> =>
   isPagination(value.pagination)
 
 const parseResponse = async <T>(
-  responsePromise: Promise<Response>,
+  responsePromise: Promise<AxiosResponse<T>>,
   guard: (value: unknown) => value is T,
 ): Promise<T> => {
-  const response = await responsePromise
-  if (!response.ok) throw new Error("Unable to load blog content")
-  const payload: unknown = await response.json()
+  let payload: unknown
+
+  try {
+    const response = await responsePromise
+    payload = response.data
+  } catch {
+    throw new Error("Unable to load blog content")
+  }
+
   if (!guard(payload)) throw new Error("Invalid blog response")
   return payload
 }
 
-const pageQuery = (page: number) => `?page=${encodeURIComponent(String(page))}`
-
 export const blogReadService = {
   list: (page: number) =>
-    parseResponse(fetch(`/api/blog/listing${pageQuery(page)}`), isBlogListingData),
+    parseResponse(
+      axios.get<BlogListingResponse>("/api/blog/listing", { params: { page } }),
+      isBlogListingResponse,
+    ),
   category: (slug: string, page: number) =>
     parseResponse(
-      fetch(
-        `/api/blog/categories/${encodeURIComponent(slug)}${pageQuery(page)}`,
+      axios.get<BlogCategoryResponse>(
+        `/api/blog/categories/${encodeURIComponent(slug)}`,
+        { params: { page } },
       ),
-      isBlogCategoryData,
+      isBlogCategoryResponse,
     ),
   article: (slug: string) =>
     parseResponse(
-      fetch(`/api/blog/articles/${encodeURIComponent(slug)}`),
-      isBlogArticleData,
+      axios.get<BlogArticleResponse>(
+        `/api/blog/articles/${encodeURIComponent(slug)}`,
+      ),
+      isBlogArticleResponse,
     ),
 }
 
-const isBlogListingData = (value: unknown): value is BlogListingData =>
+const isBlogListingResponse = (value: unknown): value is BlogListingResponse =>
   isRecord(value) &&
   isPaginatedArticles(value.articles) &&
   Array.isArray(value.categories) &&
   value.categories.every(isCategory)
 
-const isBlogCategoryData = (value: unknown): value is BlogCategoryData =>
-  isRecord(value) && isCategory(value.category) && isPaginatedArticles(value.articles)
+const isBlogCategoryResponse = (
+  value: unknown,
+): value is BlogCategoryResponse =>
+  isRecord(value) &&
+  isCategory(value.category) &&
+  isPaginatedArticles(value.articles)
 
-const isBlogArticleData = (value: unknown): value is BlogArticleData =>
+const isBlogArticleResponse = (value: unknown): value is BlogArticleResponse =>
   isRecord(value) &&
   isArticle(value.article) &&
   Array.isArray(value.related) &&
