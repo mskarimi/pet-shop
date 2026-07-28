@@ -61,10 +61,10 @@ const components: Components = {
     )
   },
   strong({ children }) {
-    return <strong className="font-black text-foreground">{children}</strong>
+    return <strong className="font-bold text-foreground">{children}</strong>
   },
   em({ children }) {
-    return <em className="text-foreground">{children}</em>
+    return <em className="italic text-foreground">{children}</em>
   },
   a({ children, href }) {
     const safeHref = safeUrl(href)
