@@ -4,9 +4,9 @@ const apiUrl = () => process.env.STRAPI_API_URL?.replace(/\/$/, "")
 
 export async function POST(
   request: Request,
-  { params }: { params: Promise<{ articleId: string }> },
+  { params }: { params: Promise<{ article: string }> },
 ) {
-  const { articleId } = await params
+  const { article: articleId } = await params
   const baseUrl = apiUrl()
   const secret = process.env.STRAPI_VIEW_INCREMENT_SECRET
   const origin = request.headers.get("origin")

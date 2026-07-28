@@ -4,10 +4,10 @@ import { getArticle, relatedArticles } from "@lib/strapi/client"
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ articleSlug: string }> },
+  { params }: { params: Promise<{ article: string }> },
 ) {
   try {
-    const { articleSlug } = await params
+    const { article: articleSlug } = await params
     const article = await getArticle(articleSlug)
     if (!article) {
       return NextResponse.json({ message: "Blog article not found" }, { status: 404 })
