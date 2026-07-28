@@ -28,8 +28,15 @@
 - Route pages keep server Strapi reads for metadata/not-found, seed exact React Query keys, and hydrate the matching listing/category/article query. Browser queries call only published-only same-origin `/api/blog` routes, validate mapped payloads, and retain cached data on later refetch failure; they never access Strapi directly.
 - `src/views/blog` composes the hydrated `/blog` and category-listing data into a compact editorial header, existing breadcrumb (category only), article grid, and existing URL pagination. It must not reorder, filter, or map listing data.
 - Main-listing categories are crawlable links styled as horizontally scrollable chips on phones and wrapping chips from `small` (1024px). The category route intentionally has no global chip strip because it receives no category collection.
-- Listing cards use the `ArticleCard` `listing` variant only; the default card presentation remains for homepage and related-article consumers. The grid is one column below `xsmall` (512px), two columns at `xsmall`, and three at `small`.
+- Listing cards use the `ArticleCard` `listing` variant only; homepage uses the default card presentation and article detail uses the `related` variant. The grid is one column below `xsmall` (512px), two columns at `xsmall`, and three at `small`.
 - Route loading mirrors its route’s header/card geometry and pagination footprint. Empty and error states retain their existing conditions and recovery behavior; category empty state may link back to `/blog`.
+
+## Article presentation
+
+- Article routes keep the server-rendered `BlogArticle` composition: the existing breadcrumb/JSON-LD/view tracker and mapped article/related props remain intact. Header and optional cover use the `narrow` container; the reading column is `max-w-3xl` (768px). The cover uses a 16:10 phone / 16:8 desktop surface with `object-contain` so editorial media is never cropped.
+- `ArticleBody`/`Markdown` own long-form styling only. Preserve safe Markdown handling, semantic headings, responsive media/captions, RTL lists/quotes, and local `overflow-x-auto` for tables and LTR code blocks; never add a second content parse for decorative UI.
+- Optional cover, author, date, and related content are omitted cleanly. Related cards use the detail-only `related` variant in a one/two/three-column grid (phone/512px/1024px); its focus ring is inset and hover media honors reduced motion. Table of contents and sharing are absent unless a later feature can derive them without new data/client-wide hydration.
+- Detail loading mirrors header, cover, and reading geometry. Use existing focus styles, semantic article/time/link markup, meaningful media alt text, and logical RTL alignment at phone through desktop widths.
 
 ## Validation
 

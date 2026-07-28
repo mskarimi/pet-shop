@@ -1,7 +1,8 @@
 import Image from "next/image"
 import Link from "next/link"
+import { Calendar, Clock, User } from "@medusajs/icons"
 
-import { Breadcrumb, Container, Heading } from "@components/ui"
+import { Badge, Breadcrumb, Container, Heading } from "@components/ui"
 import { articleJsonLd, breadcrumbJsonLd } from "@lib/blog/structured-data"
 import { formatBlogDate, readingTime } from "@lib/blog/format"
 import type { Article } from "@lib/strapi/types"
@@ -48,50 +49,71 @@ export function BlogArticle({
           { label: article.title, current: true },
         ]}
       />
-      <article className="mt-7">
+      <article className="mt-7 small:mt-9">
         <Link
           href={`/blog/category/${article.category.slug}`}
-          className="text-sm font-bold text-primary underline underline-offset-4"
+          className="inline-flex rounded-full transition-colors hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          {article.category.name}
+          <Badge variant="emerald">{article.category.name}</Badge>
         </Link>
-        <Heading level="h1" className="mt-4">
-          {article.title}
-        </Heading>
-        <p className="mt-4 text-lg leading-8 text-muted-foreground">
-          {article.description}
-        </p>
-        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-          <time dateTime={article.publishedAt || undefined}>{date}</time>
-          <span>
-            {readingTime(article.blocks)} {labels.minute}
-          </span>
-          {article.author ? (
-            <span>
-              {labels.by} {article.author.name}
-            </span>
+        <header className="mt-4 max-w-4xl">
+          <Heading
+            level="h1"
+            className="text-3xl leading-[1.55] small:text-5xl small:leading-[1.45]"
+          >
+            {article.title}
+          </Heading>
+          {article.description ? (
+            <p className="mt-4 max-w-3xl text-base leading-8 text-muted-foreground small:mt-5 small:text-lg small:leading-9">
+              {article.description}
+            </p>
           ) : null}
-        </div>
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground small:mt-6">
+            {date ? (
+              <time
+                dateTime={article.publishedAt || undefined}
+                className="inline-flex items-center gap-1.5"
+              >
+                <Calendar className="size-4 shrink-0" aria-hidden="true" />
+                {date}
+              </time>
+            ) : null}
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="size-4 shrink-0" aria-hidden="true" />
+              {readingTime(article.blocks)} {labels.minute}
+            </span>
+            {article.author ? (
+              <span className="inline-flex items-center gap-1.5">
+                <User className="size-4 shrink-0" aria-hidden="true" />
+                {labels.by} {article.author.name}
+              </span>
+            ) : null}
+          </div>
+        </header>
         {article.cover ? (
-          <Image
-            src={article.cover.url}
-            alt={article.cover.alternativeText || article.title}
-            width={article.cover.width || 1200}
-            height={article.cover.height || 675}
-            priority
-            className="mt-8 h-auto w-full rounded-large object-cover"
-          />
+          <figure className="relative mt-8 aspect-[16/10] overflow-hidden rounded-large border border-border bg-muted shadow-sm small:mt-10 small:aspect-[16/8]">
+            <Image
+              src={article.cover.url}
+              alt={article.cover.alternativeText || article.title}
+              fill
+              priority
+              sizes="(min-width: 1024px) 960px, 100vw"
+              className="object-contain"
+            />
+          </figure>
         ) : null}
-        <div className="mt-8">
+        <div className="mx-auto mt-9 max-w-3xl small:mt-12">
           <ArticleBody blocks={article.blocks || []} />
         </div>
       </article>
-      <Link
-        href="/blog"
-        className="mt-10 inline-block text-sm font-bold text-primary underline underline-offset-4"
-      >
-        {labels.back}
-      </Link>
+      <div className="mx-auto max-w-3xl">
+        <Link
+          href="/blog"
+          className="mt-10 inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-bold text-primary transition-colors hover:border-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 small:mt-12"
+        >
+          {labels.back}
+        </Link>
+      </div>
       <BlogArticleRelatedQueryContent
         slug={article.slug}
         related={related}

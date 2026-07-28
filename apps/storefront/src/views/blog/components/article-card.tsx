@@ -12,10 +12,11 @@ export function ArticleCard({
 }: {
   article: Article
   labels: { readMore: string; minute: string }
-  variant?: "default" | "listing"
+  variant?: "default" | "listing" | "related"
 }) {
   const date = formatBlogDate(article.publishedAt)
   const isListing = variant === "listing"
+  const isRelated = variant === "related"
   const hasMetadata = Boolean(date || article.blocks)
   return (
     <article
@@ -30,7 +31,9 @@ export function ArticleCard({
         className={
           isListing
             ? "flex h-full flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-            : "block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            : isRelated
+              ? "block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              : "block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         }
       >
         <div className="relative aspect-[16/9] bg-muted">
@@ -39,23 +42,39 @@ export function ArticleCard({
               src={article.cover.url}
               alt={article.cover.alternativeText || article.title}
               fill
-              sizes="(min-width: 1024px) 33vw, (min-width: 512px) 50vw, 100vw"
+              sizes={
+                isRelated
+                  ? "(min-width: 1024px) 300px, (min-width: 512px) 50vw, 100vw"
+                  : "(min-width: 1024px) 33vw, (min-width: 512px) 50vw, 100vw"
+              }
               className={
                 isListing
                   ? "object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
-                  : "object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  : isRelated
+                    ? "object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
+                    : "object-cover transition-transform duration-300 group-hover:scale-[1.02]"
               }
             />
           ) : (
             <div aria-hidden="true" className="h-full w-full bg-muted" />
           )}
         </div>
-        <div className={isListing ? "flex flex-1 flex-col p-5" : "p-5"}>
+        <div
+          className={
+            isListing || isRelated ? "flex h-full flex-col p-5" : "p-5"
+          }
+        >
           <div>
             <Badge variant="emerald">{article.category.name}</Badge>
           </div>
-          {isListing ? (
-            <h3 className="mt-3 line-clamp-2 text-lg font-black leading-8 text-foreground small:text-xl">
+          {isListing || isRelated ? (
+            <h3
+              className={
+                isRelated
+                  ? "mt-3 line-clamp-2 text-lg font-black leading-8 text-foreground"
+                  : "mt-3 line-clamp-2 text-lg font-black leading-8 text-foreground small:text-xl"
+              }
+            >
               {article.title}
             </h3>
           ) : (
@@ -92,7 +111,7 @@ export function ArticleCard({
           )}
           <span
             className={
-              isListing
+              isListing || isRelated
                 ? "mt-auto inline-flex items-center pt-5 text-sm font-bold text-primary"
                 : "mt-5 inline-block text-sm font-bold text-primary"
             }

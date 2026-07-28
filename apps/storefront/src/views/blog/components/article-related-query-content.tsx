@@ -21,11 +21,18 @@ export function BlogArticleRelatedQueryContent({
   if (!currentRelated.length) return null
 
   return (
-    <section className="mt-14 border-t border-border pt-10">
-      <Heading level="h2">{labels.related}</Heading>
-      <div className="mt-6 grid gap-5 xsmall:grid-cols-2">
+    <section className="mt-14 border-t border-border pt-10 small:mt-16 small:pt-12">
+      <Heading level="h2" className="text-2xl leading-9 small:text-3xl">
+        {labels.related}
+      </Heading>
+      <div className="mt-6 grid gap-5 xsmall:grid-cols-2 small:grid-cols-3 small:gap-6">
         {currentRelated.map((item) => (
-          <ArticleCard key={item.id} article={item} labels={labels} />
+          <ArticleCard
+            key={item.id}
+            article={item}
+            labels={labels}
+            variant="related"
+          />
         ))}
       </div>
     </section>
