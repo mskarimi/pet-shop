@@ -1,22 +1,14 @@
 import { Container } from "@components/ui"
 import { blogJsonLd } from "@lib/blog/structured-data"
-import type { ArticleCategory, Paginated, Article } from "@lib/strapi/types"
 import { JsonLd } from "./components/json-ld"
-import {
-  BlogArticleGrid,
-  BlogCategoryNavigation,
-  BlogEmptyState,
-  BlogListingHeader,
-} from "./components/listing"
-import { BlogPagination } from "./components/pagination"
+import { BlogListingHeader } from "./components/listing"
+import { BlogListingQueryContent } from "./components/listing-query-content"
 
 export default function Blog({
-  articles,
-  categories,
+  page,
   labels,
 }: {
-  articles: Paginated<Article>
-  categories: ArticleCategory[]
+  page: number
   labels: Record<
     | "title"
     | "description"
@@ -42,28 +34,7 @@ export default function Blog({
         title={labels.listingTitle}
         description={labels.listingDescription}
       />
-      <BlogCategoryNavigation
-        categories={categories}
-        labels={{ title: labels.title, allArticles: labels.allArticles }}
-      />
-      {articles.data.length ? (
-        <section aria-labelledby="blog-articles-heading" className="mt-10 small:mt-12">
-          <h2 id="blog-articles-heading" className="text-xl font-black text-foreground small:text-2xl">
-            {labels.articles}
-          </h2>
-          <BlogArticleGrid articles={articles.data} labels={labels} />
-        </section>
-      ) : (
-        <BlogEmptyState
-          title={labels.emptyTitle}
-          description={labels.empty}
-        />
-      )}
-      <BlogPagination
-        pagination={articles.pagination}
-        pathname="/blog"
-        labels={labels}
-      />
+      <BlogListingQueryContent page={page} labels={labels} />
     </Container>
   )
 }

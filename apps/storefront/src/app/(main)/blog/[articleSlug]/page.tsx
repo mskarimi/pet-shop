@@ -1,7 +1,10 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { getArticle, relatedArticles } from "@lib/strapi/client"
+import { createQueryClient } from "@lib/react-query"
+import { blogArticleQueryOptions } from "@queries/blog"
 import { getBaseURL } from "@lib/util/env"
 import { t } from "@lib/i18n"
 import { BlogArticle } from "@views/blog/article"
@@ -48,5 +51,14 @@ export default async function ArticlePage({ params }: Props) {
   const article = await getArticle(articleSlug)
   if (!article) notFound()
   const related = await relatedArticles(article)
-  return <BlogArticle article={article} related={related} labels={labels()} />
+  const queryClient = createQueryClient()
+  queryClient.setQueryData(blogArticleQueryOptions(article.slug).queryKey, {
+    article,
+    related,
+  })
+  return (
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <BlogArticle article={article} related={related} labels={labels()} />
+    </HydrationBoundary>
+  )
 }

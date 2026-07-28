@@ -4,6 +4,10 @@ import type { SortOptions } from "@views/category/components/sidebar-sort-filter
 export const queryKeys = {
   blog: {
     homepage: ["blog", "homepage"] as const,
+    listing: (page: number) => ["blog", "listing", page] as const,
+    category: (slug: string, page: number) =>
+      ["blog", "category", slug, page] as const,
+    article: (slug: string) => ["blog", "article", slug] as const,
   },
   regions: {
     all: ["regions"] as const,

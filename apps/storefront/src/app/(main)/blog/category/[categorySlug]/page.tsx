@@ -1,8 +1,11 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { normalizePage } from "@lib/blog/format"
+import { createQueryClient } from "@lib/react-query"
 import { getCategory, listCategoryArticles } from "@lib/strapi/client"
+import { blogCategoryQueryOptions } from "@queries/blog"
 import { getBaseURL } from "@lib/util/env"
 import { t } from "@lib/i18n"
 import { BlogCategory } from "@views/blog/category"
@@ -69,11 +72,16 @@ export default async function BlogCategoryPage({
   ])
   const category = await getCategory(categorySlug)
   if (!category) notFound()
-  const articles = await listCategoryArticles(
-    category.slug,
-    normalizePage(rawPage),
-  )
+  const page = normalizePage(rawPage)
+  const articles = await listCategoryArticles(category.slug, page)
+  const queryClient = createQueryClient()
+  queryClient.setQueryData(blogCategoryQueryOptions(category.slug, page).queryKey, {
+    category,
+    articles,
+  })
   return (
-    <BlogCategory category={category} articles={articles} labels={labels()} />
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <BlogCategory category={category} page={page} labels={labels()} />
+    </HydrationBoundary>
   )
 }

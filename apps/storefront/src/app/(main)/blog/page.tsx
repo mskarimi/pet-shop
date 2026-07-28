@@ -1,7 +1,10 @@
 import type { Metadata } from "next"
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { normalizePage } from "@lib/blog/format"
+import { createQueryClient } from "@lib/react-query"
 import { listArticles, listCategories } from "@lib/strapi/client"
+import { blogListingQueryOptions } from "@queries/blog"
 import { getBaseURL } from "@lib/util/env"
 import { t } from "@lib/i18n"
 import Blog from "@views/blog"
@@ -47,5 +50,14 @@ export default async function BlogPage({ searchParams }: Props) {
     listArticles(page),
     listCategories(),
   ])
-  return <Blog articles={articles} categories={categories} labels={labels()} />
+  const queryClient = createQueryClient()
+  queryClient.setQueryData(blogListingQueryOptions(page).queryKey, {
+    articles,
+    categories,
+  })
+  return (
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <Blog page={page} labels={labels()} />
+    </HydrationBoundary>
+  )
 }

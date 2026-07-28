@@ -1,21 +1,17 @@
 import { Breadcrumb, Container } from "@components/ui"
 import { categoryJsonLd } from "@lib/blog/structured-data"
-import type { ArticleCategory, Paginated, Article } from "@lib/strapi/types"
+import type { ArticleCategory } from "@lib/strapi/types"
 import { JsonLd } from "./components/json-ld"
-import {
-  BlogArticleGrid,
-  BlogEmptyState,
-  BlogListingHeader,
-} from "./components/listing"
-import { BlogPagination } from "./components/pagination"
+import { BlogListingHeader } from "./components/listing"
+import { BlogCategoryQueryContent } from "./components/listing-query-content"
 
 export function BlogCategory({
   category,
-  articles,
+  page,
   labels,
 }: {
   category: ArticleCategory
-  articles: Paginated<Article>
+  page: number
   labels: Record<
     | "blog"
     | "articles"
@@ -47,24 +43,9 @@ export function BlogCategory({
           description={category.description}
         />
       </div>
-      {articles.data.length ? (
-        <section aria-labelledby="category-articles-heading" className="mt-10 small:mt-12">
-          <h2 id="category-articles-heading" className="text-xl font-black text-foreground small:text-2xl">
-            {labels.articles}
-          </h2>
-          <BlogArticleGrid articles={articles.data} labels={labels} />
-        </section>
-      ) : (
-        <BlogEmptyState
-          title={labels.emptyTitle}
-          description={labels.empty}
-          actionLabel={labels.emptyAction}
-          showAllArticlesLink
-        />
-      )}
-      <BlogPagination
-        pagination={articles.pagination}
-        pathname={`/blog/category/${category.slug}`}
+      <BlogCategoryQueryContent
+        slug={category.slug}
+        page={page}
         labels={labels}
       />
     </Container>

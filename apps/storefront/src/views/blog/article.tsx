@@ -6,9 +6,9 @@ import { articleJsonLd, breadcrumbJsonLd } from "@lib/blog/structured-data"
 import { formatBlogDate, readingTime } from "@lib/blog/format"
 import type { Article } from "@lib/strapi/types"
 import { ArticleBody } from "./components/article-body"
-import { ArticleCard } from "./components/article-card"
 import { JsonLd } from "./components/json-ld"
 import { ArticleViewTracker } from "./components/article-view-tracker"
+import { BlogArticleRelatedQueryContent } from "./components/article-related-query-content"
 
 export function BlogArticle({
   article,
@@ -92,16 +92,11 @@ export function BlogArticle({
       >
         {labels.back}
       </Link>
-      {related.length ? (
-        <section className="mt-14 border-t border-border pt-10">
-          <Heading level="h2">{labels.related}</Heading>
-          <div className="mt-6 grid gap-5 xsmall:grid-cols-2">
-            {related.map((item) => (
-              <ArticleCard key={item.id} article={item} labels={labels} />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      <BlogArticleRelatedQueryContent
+        slug={article.slug}
+        related={related}
+        labels={labels}
+      />
     </Container>
   )
 }
