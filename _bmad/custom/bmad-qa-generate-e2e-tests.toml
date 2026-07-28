@@ -1,0 +1,8 @@
+[workflow]
+activation_steps_append = [
+  "Before planning, generating, modifying, validating, or reporting test code, execute the Project Rule Enforcement Gate in file:{project-root}/_bmad/custom/project-rule-enforcement.md; keep its per-application checklist active through test design, fixtures, implementation, validation, and completion.",
+]
+
+persistent_facts = [
+  "file:{project-root}/_bmad/custom/project-rule-enforcement.md",
+]

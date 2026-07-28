@@ -1,20 +1,23 @@
 # Project Rule Enforcement
 
-This is a mandatory operating policy for every BMAD planning, implementation, story-authoring, and code-review run in this repository. Applicable `AGENTS.md` and `agent.md` instructions are enforceable technical constraints, not documentation to acknowledge after the fact.
+This is a mandatory operating policy for every BMAD planning, implementation, story-authoring, code-generation, validation, and code-review run in this repository. Applicable `AGENTS.md` and `agent.md` instructions and task-relevant project documentation are enforceable technical constraints, not documentation to acknowledge after the fact.
 
 ## Project Rule Enforcement Gate
 
-Before planning an implementation or editing code, configuration, schema, or a task artifact:
+Before planning, modifying, generating, reviewing, or validating code, configuration, schemas, or task artifacts:
 
-1. Resolve every affected project and directory from the task and proposed file list.
-2. Discover instruction files at the repository root, affected project roots, and every ancestor/nearest affected directory. Search these names exactly: `AGENTS.md`, `agent.md`, `agents.md`, and `Agent.md`.
-3. Read all files that apply to each affected file. Apply them in this precedence: task requirements; repository instructions; project instructions; ancestor-directory instructions; nearest-directory instructions; established project documentation and verified local patterns. If equal-precedence instructions conflict, stop and document the conflict before implementation.
-4. Extract only task-relevant rules into an `## Active Implementation Constraints` checklist. Do not copy entire instruction files into a story or task artifact.
-5. Inspect local implementations required by those rules before choosing an approach. Record the concrete files, services, hooks, modules, workflows, schemas, callers, tests, and documentation that establish the pattern.
-6. Verify the proposed approach against every active constraint. Reject shortcuts that violate a rule even when they appear simpler.
-7. Start implementation only after all prior steps are complete.
+1. Determine every affected application from the task and proposed file list: `apps/storefront`, `apps/backend`, and/or `apps/cms`. Treat each affected application independently; do not import one application's rules into another unless they are explicitly shared.
+2. Read repository-level instructions first. For each affected application, inspect only existing instruction paths in this hierarchy: `/agent.md`, `/AGENTS.md`, `/apps/agent.md`, `/apps/AGENTS.md`, `/apps/<project>/agent.md`, `/apps/<project>/AGENTS.md`, and nested `agent.md`/`AGENTS.md` files whose directory scopes a changed file. Do not invent missing files or directories.
+3. Read the affected application's root instructions, then its more-specific nested instructions before touching files in their scope. Re-check this scope whenever the proposed file list enters another application or nested directory.
+4. Discover task-relevant documentation separately for each affected application: first inspect its docs index, README, or navigation file when present; then search its `docs/` using feature, module/domain, modified path, framework, architecture layer, API/data model, UI/design system, testing, and operational/deployment keywords. Read referenced documents when required. Do not load unrelated docs merely for coverage, and never omit an applicable document to save tokens.
+5. Resolve instruction scope in this order: the closest applicable nested instruction; its ancestor instructions; the affected application's root instructions; repository-level instructions. More-specific rules override more-general rules; project-specific rules override repository defaults for that project, while repository rules remain active unless explicitly overridden. Shared rules apply only when explicitly declared shared.
+6. If applicable instructions conflict, inspect surrounding documentation and select the more-specific rule. If no rule is more specific or the conflict materially affects implementation, stop relying on assumptions, resolve it before proceeding, and report it in the final summary. If code and documentation conflict, identify the current canonical or superseding source; resolve in scope or report the mismatch.
+7. Extract only task-relevant rules into separate per-application `## Active Implementation Constraints` checklists. Do not copy entire instruction files into a story or task artifact.
+8. Inspect local implementations required by those rules before choosing an approach. Record the concrete files, services, hooks, modules, workflows, schemas, callers, tests, and documentation that establish the pattern.
+9. Verify the proposed approach against every active constraint. Reject shortcuts that violate a rule even when they appear simpler. For multi-project work, also validate cross-project contracts (API schemas/errors/authentication, OpenAPI, shared types, and currency/data transformations as applicable).
+10. Start implementation only after all prior steps are complete.
 
-The checklist must remain active for the whole task. Before modifying each file, recompute its applicable scope from the task plus its repository, project, ancestor, and nearest instruction files. When work crosses into another project or a nested directory, reload and apply that scope before editing there.
+The checklists must remain active through planning, coding, testing, validation, review, and reporting. Before modifying each file, recompute its applicable scope from the task plus its repository, project, ancestor, and nearest instruction files. When work crosses into another project or a nested directory, reload and apply that scope before editing there.
 
 ## Active Implementation Constraints
 
@@ -23,9 +26,12 @@ Use this compact artifact section and tailor it to the task:
 ```md
 ## Active Implementation Constraints
 
-- <instruction path>: <relevant rule and enforceable decision>
-- <instruction path>: <required pattern and inspected local evidence>
-- <instruction path>: <required validation or companion change>
+- Affected applications: <separate scope for each application>
+- Instructions reviewed: <path and controlling rule>
+- Documentation reviewed: <path and task relevance>
+- Architecture and local patterns: <required service/component/module/workflow evidence>
+- Implementation constraints: <enforceable decision>
+- Validation, tests, and required documentation updates: <command or companion change>
 ```
 
 Rules must be translated into decisions. For example, a storefront API task with a React Query rule requires inspecting the shared client/service, query-key factory, query options, hooks or mutations, invalidation, error handling, server prefetch, hydration, and a nearby feature. It must use that service/query architecture; direct component `fetch`, Axios calls, or `useEffect` data loading are prohibited when the rule requires React Query. Successful mutations must update or invalidate the correct cache, and server/client boundaries, loading, error, stale-state, i18next, RTL, and shared-component rules remain in force.
@@ -45,7 +51,7 @@ Review functional correctness and rule compliance for every changed file. Confir
 - the file uses required libraries, architecture, naming, folder placement, and project patterns;
 - no prohibited shortcut or parallel abstraction was introduced;
 - required companion services, hooks, translations, migrations, API specifications, documentation, tests, cache invalidation, and validation are present;
-- instruction scope was applied independently for backend, storefront, CMS, and nested files; and
+- instruction and documentation scope was applied independently for backend, storefront, CMS, and nested files; and
 - the implementation evidence supports every active constraint.
 
 For a React Query requirement, specifically verify there is no unnecessary direct component API request; queries and mutations use the established service layer; query keys and options follow local conventions; mutations update or invalidate the correct cache; loading and error states follow the existing behavior; and server/client boundaries and hydration are correct.
@@ -57,10 +63,12 @@ Do not mark a task complete until applicable instructions were read, relevant ru
 ```md
 ## Project Rule Compliance
 
-- Instruction files reviewed:
-  - <path>
-- Rules relevant to this task:
-  - <rule>
+- Affected applications and separate constraint sets:
+  - <application>: <scope>
+- Instruction and documentation files reviewed:
+  - <path>: <why relevant>
+- Rules relevant to this task and their precedence:
+  - <rule and controlling path>
 - How they were applied:
   - <implementation evidence>
 - Validation performed:
