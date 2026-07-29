@@ -1,30 +1,48 @@
 import "server-only"
 
+import { normalizePublicMediaUrl } from "@lib/media/public-url"
+
 import type { StrapiMedia } from "./types"
 
-const baseUrl = () =>
-  (process.env.STRAPI_MEDIA_URL || process.env.STRAPI_API_URL)?.replace(
-    /\/$/,
-    "",
-  )
+const legacyMediaOrigins = () =>
+  process.env.STRAPI_LEGACY_MEDIA_ORIGINS?.split(",")
+    .map((value) => value.trim())
+    .filter(Boolean) ?? []
+
+const configuredMediaOrigins = () =>
+  [process.env.STRAPI_MEDIA_URL, ...legacyMediaOrigins()].flatMap((value) => {
+    if (!value) return []
+    try {
+      return [new URL(value).origin]
+    } catch {
+      return []
+    }
+  })
 
 export const normalizeStrapiMediaUrl = (url?: string | null) => {
-  if (!url) return null
-  if (/^https?:\/\//i.test(url)) return url
-  const base = baseUrl()
-  return base ? `${base}${url.startsWith("/") ? "" : "/"}${url}` : null
+  return normalizePublicMediaUrl(url, "content", {
+    bucket: process.env.MINIO_STRAPI_BUCKET,
+    legacyOrigins: [
+      process.env.NEXT_PUBLIC_BASE_URL,
+      process.env.STRAPI_MEDIA_URL,
+      process.env.STRAPI_INTERNAL_URL,
+      ...legacyMediaOrigins(),
+    ],
+  })
 }
 
 export const isTrustedStrapiMediaUrl = (url: string) => {
   const normalized = normalizeStrapiMediaUrl(url)
   if (!normalized) return null
-  const trustedOrigins = [
-    process.env.STRAPI_API_URL,
-    process.env.STRAPI_MEDIA_URL,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .map((value) => new URL(value).origin)
-  return trustedOrigins.includes(new URL(normalized).origin) ? normalized : null
+  if (normalized.startsWith("/media/content/")) return normalized
+
+  try {
+    return configuredMediaOrigins().includes(new URL(normalized).origin)
+      ? normalized
+      : null
+  } catch {
+    return null
+  }
 }
 
 export const toMedia = (value: unknown): StrapiMedia | null => {

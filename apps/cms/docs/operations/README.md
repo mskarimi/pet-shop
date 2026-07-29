@@ -18,7 +18,7 @@ Node requirement: `>=20.0.0 <=24.x.x`; use pnpm 10. No CMS lint, test, or standa
 - Copy names from `.env.example`; keep values out of docs and source control.
 - Required security material: `APP_KEYS`, `API_TOKEN_SALT`, `ADMIN_JWT_SECRET`, `TRANSFER_TOKEN_SALT`, `JWT_SECRET`, `ENCRYPTION_KEY`.
 - Runtime: `HOST`, `PORT`; database settings are documented in [database](../database/README.md).
-- Media: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_STRAPI_BUCKET=pet-shop-strapi`, `MINIO_REGION=us-east-1`, and `MINIO_STRAPI_FILE_URL=http://localhost:9100/pet-shop-strapi`. Keep credentials in ignored env files.
+- Media: `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_STRAPI_BUCKET=pet-shop-strapi`, `MINIO_REGION=us-east-1`, and public delivery base `MINIO_STRAPI_FILE_URL=http://localhost:8000/media/content`. Keep credentials in ignored env files.
 
 ## MinIO policy
 

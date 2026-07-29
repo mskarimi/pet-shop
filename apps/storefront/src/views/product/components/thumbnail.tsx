@@ -3,6 +3,7 @@ import Image from "next/image"
 import React from "react"
 
 import PlaceholderImage from "@modules/common/icons/placeholder-image"
+import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 
 type ThumbnailProps = {
   thumbnail?: string | null
@@ -21,7 +22,9 @@ const Thumbnail: React.FC<ThumbnailProps> = ({
   className,
   "data-testid": dataTestid,
 }) => {
-  const initialImage = thumbnail || images?.[0]?.url
+  const initialImage = normalizeCommerceMediaUrl(
+    thumbnail || images?.[0]?.url,
+  )
 
   return (
     <Container
@@ -40,7 +43,7 @@ const Thumbnail: React.FC<ThumbnailProps> = ({
       )}
       data-testid={dataTestid}
     >
-      <ImageOrPlaceholder image={initialImage} size={size} />
+      <ImageOrPlaceholder image={initialImage ?? undefined} size={size} />
     </Container>
   )
 }

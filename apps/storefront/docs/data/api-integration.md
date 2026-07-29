@@ -1,8 +1,10 @@
 # API integration
 
-`src/lib/api/client.ts` is the canonical manual HTTP client. Axios uses `NEXT_PUBLIC_MEDUSA_BACKEND_URL`, a 10-second timeout, credentials, array-aware query serialization, `x-medusa-locale: fa`, optional publishable key, and `normalizeApiError`. Typed `apiGet/Post/Patch/Delete` return response bodies. Domain endpoint paths and request/response types belong in `src/lib/api/services`.
+`src/lib/api/client.ts` is the canonical manual HTTP client. Axios resolves to `/api/commerce` in browsers and validated `MEDUSA_INTERNAL_URL` on the server; it retains its 10-second timeout, credentials, array-aware query serialization, `x-medusa-locale: fa`, optional publishable key, and `normalizeApiError`. Typed `apiGet/Post/Patch/Delete` return response bodies. Domain endpoint paths and request/response types belong in `src/lib/api/services`.
 
 The Medusa SDK in `src/lib/config.ts` is also active, especially in older `src/lib/data` operations. Match the existing owner; do not introduce a third client. Authenticated server calls obtain `Authorization: Bearer ...` from the HTTP-only `_medusa_jwt` cookie through `getStoreRequestHeaders`. Browser Axios sends credentials but cannot read the cookie.
+
+See [service routing](../platform/service-routing.md) for namespace, development rewrite, production edge, and media rules.
 
 ## Mandatory API checklist
 

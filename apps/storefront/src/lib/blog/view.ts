@@ -1,5 +1,5 @@
 const viewRoute = (articleId: string) =>
-  `/api/blog/articles/${encodeURIComponent(articleId)}/view`
+  `/api/app/blog/articles/${encodeURIComponent(articleId)}/view`
 
 export const blogViewService = {
   incrementArticleView: async (articleId: string): Promise<void> => {

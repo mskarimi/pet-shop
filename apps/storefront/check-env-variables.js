@@ -7,6 +7,16 @@ const requiredEnvs = [
     description:
       "Learn how to create a publishable key: https://docs.medusajs.com/v2/resources/storefront-development/publishable-api-keys",
   },
+  {
+    key: "MEDUSA_INTERNAL_URL",
+    description:
+      "Set the server-only absolute origin used for direct Medusa requests.",
+  },
+  {
+    key: "STRAPI_INTERNAL_URL",
+    description:
+      "Set the server-only absolute origin used for direct Strapi requests.",
+  },
 ];
 
 function checkEnvVariables() {

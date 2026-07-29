@@ -4,6 +4,7 @@ import "@lib/i18n/react"
 
 import { Button } from "@components/ui"
 import { cn } from "@lib/utils"
+import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 import {
   getLowestAvailableVariant,
   getVariantStockStatus,
@@ -122,7 +123,9 @@ export default function ProductCard({ product }: ProductCardProps) {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const updateAbortControllerRef = useRef<AbortController | null>(null)
 
-  const image = product.thumbnail || product.images?.[0]?.url
+  const image = normalizeCommerceMediaUrl(
+    product.thumbnail || product.images?.[0]?.url,
+  )
   const lowestAvailableVariant = useMemo(
     () => getLowestAvailableVariant(product),
     [product],

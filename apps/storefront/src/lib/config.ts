@@ -1,3 +1,5 @@
+import "server-only"
+
 import Medusa, { FetchArgs, FetchInput } from "@medusajs/js-sdk"
 
 import {

@@ -22,6 +22,7 @@ Read [`../AGENTS.md`](../AGENTS.md) first. This index enables selective reading;
 - Engineering: [conventions](engineering/conventions.md), [anti-patterns](engineering/anti-patterns.md), [pattern catalog](patterns/overview.md), [component patterns](patterns/component-patterns.md).
 - Data: [API integration](data/api-integration.md), [API services](data/api-services.md), [React Query](data/data-fetching.md), [errors](data/error-handling.md).
 - Platform: [routing](platform/routing.md), [server/client boundaries](platform/server-client-boundaries.md), [environment/config](platform/environment-and-config.md).
+- Service gateway contract: [same-origin service routing](platform/service-routing.md).
 - UI: [forms](ui/forms-and-validation.md), [i18n/RTL](ui/i18n-and-rtl.md), [styling/responsive](ui/styling-and-responsive.md), [accessibility](ui/accessibility.md).
 - Formatting/quality: [money](formatting/money.md), [dates](formatting/dates-and-time.md), [testing](quality/testing.md), [performance](quality/performance.md), [security](quality/security.md).
 - Governance: [documentation standards](governance/documentation-standards.md).

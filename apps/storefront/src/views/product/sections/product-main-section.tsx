@@ -1,5 +1,6 @@
 import { ImageGallery, type ImageGalleryImage } from "@components/image-gallery"
 import { t } from "@lib/i18n"
+import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 import {
   ArrowsPointingOut,
   CubeSolid,
@@ -50,17 +51,18 @@ export function ProductMainSection({
   reviewSummary: ProductReviewSummary | null
   details: ProductDetailItem[]
 }) {
-  const galleryImages: ImageGalleryImage[] = images.flatMap((image) =>
-    image.url
+  const galleryImages: ImageGalleryImage[] = images.flatMap((image) => {
+    const src = normalizeCommerceMediaUrl(image.url)
+    return src
       ? [
           {
             id: image.id,
-            src: image.url,
+            src,
             alt: product.title,
           },
         ]
-      : [],
-  )
+      : []
+  })
 
   return (
     <section

@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactNode } from "react"
 import Image from "next/image"
 
 import { cn } from "@lib/utils"
+import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 import { Container } from "@modules/common/components/ui"
 
 import { Slider } from "./ui/slider"
@@ -31,7 +32,11 @@ export function ImageGallery({
   priority = true,
 }: ImageGalleryProps) {
   const galleryImages = useMemo(
-    () => images.filter((image) => image.src.trim().length > 0),
+    () =>
+      images.flatMap((image) => {
+        const src = normalizeCommerceMediaUrl(image.src)
+        return src ? [{ ...image, src }] : []
+      }),
     [images],
   )
   const [activeIndex, setActiveIndex] = useState(0)

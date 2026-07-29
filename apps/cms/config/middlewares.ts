@@ -1,7 +1,7 @@
 import type { Core } from '@strapi/strapi';
 
 const minioPublicOrigin = new URL(
-  process.env.MINIO_STRAPI_FILE_URL || 'http://localhost:9100/pet-shop-strapi',
+  process.env.MINIO_STRAPI_FILE_URL || 'http://localhost:8000/media/content',
 ).origin;
 
 const config: Core.Config.Middlewares = [

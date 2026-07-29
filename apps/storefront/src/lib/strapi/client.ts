@@ -2,6 +2,8 @@ import "server-only"
 
 import { cache } from "react"
 
+import { getContentBaseUrl } from "@lib/routing/urls"
+
 import { mapArticle, mapCategory } from "./mappers"
 import type { Article, ArticleCategory, Paginated, Pagination } from "./types"
 
@@ -10,19 +12,13 @@ export const HOMEPAGE_ARTICLES_REVALIDATE_SECONDS = 600
 const PAGE_SIZE = 12
 const HOMEPAGE_CANDIDATE_COUNT = 8
 
-const apiUrl = () => {
-  const value = process.env.STRAPI_API_URL?.replace(/\/$/, "")
-  if (!value) throw new Error("STRAPI_API_URL is not configured")
-  return value
-}
-
 const request = async <T>(
   path: string,
   tags: string[],
   revalidate = STRAPI_REVALIDATE_SECONDS,
 ): Promise<T> => {
   const token = process.env.STRAPI_API_TOKEN
-  const response = await fetch(`${apiUrl()}${path}`, {
+  const response = await fetch(`${getContentBaseUrl()}${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal: AbortSignal.timeout(10_000),
     next: { revalidate, tags },

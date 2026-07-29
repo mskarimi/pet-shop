@@ -3,6 +3,7 @@ import Link from "next/link"
 import { HttpTypes } from "@medusajs/types"
 import { getProductPrice } from "@lib/util/get-product-price"
 import { cn } from "@lib/utils"
+import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 import { Badge } from "./badge"
 import { Button } from "./button"
 import { Price } from "./price"
@@ -27,6 +28,7 @@ export function ProductCard({
       ? cheapestPrice.original_price
       : undefined
   const rating = 4.6 + ((product.title?.length ?? 0) % 4) / 10
+  const thumbnail = normalizeCommerceMediaUrl(product.thumbnail)
 
   return (
     <article
@@ -45,9 +47,9 @@ export function ProductCard({
           )}
         </div>
         <div className="relative aspect-square">
-          {product.thumbnail ? (
+          {thumbnail ? (
             <Image
-              src={product.thumbnail}
+              src={thumbnail}
               alt={product.title ?? "Product image"}
               fill
               sizes="(max-width: 768px) 50vw, 25vw"

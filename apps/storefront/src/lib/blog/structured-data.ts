@@ -26,7 +26,7 @@ export const articleJsonLd = (article: Article) => ({
   url: absolute(`/blog/${article.slug}`),
   datePublished: article.publishedAt ?? undefined,
   dateModified: article.updatedAt ?? article.publishedAt ?? undefined,
-  image: article.cover?.url ? [article.cover.url] : undefined,
+  image: article.cover?.url ? [absolute(article.cover.url)] : undefined,
   author: article.author
     ? { "@type": "Person", name: article.author.name }
     : undefined,

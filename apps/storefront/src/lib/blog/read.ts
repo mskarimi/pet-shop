@@ -143,13 +143,15 @@ const parseResponse = async <T>(
 export const blogReadService = {
   list: (page: number) =>
     parseResponse(
-      axios.get<BlogListingResponse>("/api/blog/listing", { params: { page } }),
+      axios.get<BlogListingResponse>("/api/app/blog/listing", {
+        params: { page },
+      }),
       isBlogListingResponse,
     ),
   category: (slug: string, page: number) =>
     parseResponse(
       axios.get<BlogCategoryResponse>(
-        `/api/blog/categories/${encodeURIComponent(slug)}`,
+        `/api/app/blog/categories/${encodeURIComponent(slug)}`,
         { params: { page } },
       ),
       isBlogCategoryResponse,
@@ -157,7 +159,7 @@ export const blogReadService = {
   article: (slug: string) =>
     parseResponse(
       axios.get<BlogArticleResponse>(
-        `/api/blog/articles/${encodeURIComponent(slug)}`,
+        `/api/app/blog/articles/${encodeURIComponent(slug)}`,
       ),
       isBlogArticleResponse,
     ),

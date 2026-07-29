@@ -1,6 +1,6 @@
 import type { Article } from "@lib/strapi/types"
 
-const homepageRoute = "/api/blog/homepage"
+const homepageRoute = "/api/app/blog/homepage"
 
 export const blogHomepageService = {
   list: async (): Promise<Article[]> => {
