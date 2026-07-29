@@ -9,6 +9,7 @@ Read the nearest `AGENTS.md` first, then only the documents required for the tas
 | Money display or financial behavior | [money and currency](money-and-currency.md) |
 | Checkout/payment/wallet/cancellation/shipping | Relevant [domain flow](flows/checkout.md), [domain rules](domain-rules.md) |
 | Validation strategy | [testing](testing-strategy.md), applicable app testing guide |
+| Docker/two-VPS deployment | [Docker deployment](deployment/docker.md), [application VPS](deployment/application-vps.md), [infrastructure VPS](deployment/infrastructure-vps.md), [Nginx](deployment/nginx.md) |
 | Storefront work | [storefront index](../apps/storefront/docs/README.md) |
 | Backend work | [backend index](../apps/backend/docs/README.md) |
 

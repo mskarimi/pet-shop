@@ -10,6 +10,10 @@ export const metadata: Metadata = {
   description: t("metadata.home.description"),
 }
 
+// The commerce region is resolved from Medusa at request time. Keeping this
+// route dynamic lets the production image build without a reachable backend.
+export const dynamic = "force-dynamic"
+
 export default async function Home() {
   const region = await getIranRegion()
 

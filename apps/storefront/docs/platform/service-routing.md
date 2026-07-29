@@ -10,7 +10,7 @@ Browser-owned internal traffic uses same-origin responsibility paths; server cod
 | `/media/commerce/*` | Medusa public bucket | Next rewrite | Edge GET/HEAD to fixed bucket |
 | `/media/content/*` | Strapi public bucket | Next rewrite | Edge GET/HEAD to fixed bucket |
 
-`next.config.js` enables external rewrites only in development. Production must route commerce/content/media directly at the deployed edge; its configuration is not in this repository and remains a deployment prerequisite. The edge must preserve methods, bodies, statuses, query strings, `Cookie`, `Authorization`, `Set-Cookie`, content headers, validators, conditional/range requests, and trusted forwarding headers. It must configure upload limits/timeouts where needed and must not expose Strapi Admin, MinIO Admin, other buckets/resources, or a caller-selected upstream.
+`next.config.js` enables external rewrites only in development. Production routes commerce/content/media directly at `docker/nginx/templates/app.conf.template`; it preserves methods, bodies, statuses, query strings, `Cookie`, `Authorization`, `Set-Cookie`, content headers, validators, conditional/range requests, and trusted forwarding headers. It must not expose Strapi Admin, MinIO Admin, other buckets/resources, or a caller-selected upstream. See the [deployment edge guide](../../../../docs/deployment/nginx.md).
 
 ## Boundaries
 
@@ -22,4 +22,4 @@ Browser-owned internal traffic uses same-origin responsibility paths; server cod
 
 ## Local configuration and validation
 
-Set the internal origins, `MINIO_PUBLIC_INTERNAL_URL`, and both fixed bucket variables from `.env.template`; start Medusa, Strapi, MinIO, then storefront. Probe nested/query GETs and a non-GET commerce request, both canonical and legacy app routes, and GET/HEAD/range media. Verify browser requests contain no internal origins and server logs show internal origins. Production readiness additionally requires the actual edge config, native syntax validation, and live auth/cart/checkout/payment/wallet/blog/media probes.
+Set the internal origins, `MINIO_PUBLIC_INTERNAL_URL`, and both fixed bucket variables from `.env.template`; start Medusa, Strapi, MinIO, then storefront. Probe nested/query GETs and a non-GET commerce request, both canonical and legacy app routes, and GET/HEAD/range media. Verify browser requests contain no internal origins and server logs show internal origins. Production readiness requires rendered Nginx syntax validation and live auth/cart/checkout/payment/wallet/blog/media probes.

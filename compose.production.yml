@@ -1,0 +1,168 @@
+name: pet-shop
+
+x-logging: &default-logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  backend:
+    image: ${BACKEND_IMAGE:-pet-shop-backend}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "9000"
+      DATABASE_URL: ${MEDUSA_DATABASE_URL:?MEDUSA_DATABASE_URL is required}
+      REDIS_URL: ${MEDUSA_REDIS_URL:?MEDUSA_REDIS_URL is required}
+      REDIS_TLS_REJECT_UNAUTHORIZED: ${MEDUSA_REDIS_TLS_REJECT_UNAUTHORIZED:-true}
+      STORE_CORS: ${STORE_CORS:?STORE_CORS is required}
+      ADMIN_CORS: ${ADMIN_CORS:?ADMIN_CORS is required}
+      AUTH_CORS: ${AUTH_CORS:?AUTH_CORS is required}
+      JWT_SECRET: ${MEDUSA_JWT_SECRET:?MEDUSA_JWT_SECRET is required}
+      COOKIE_SECRET: ${MEDUSA_COOKIE_SECRET:?MEDUSA_COOKIE_SECRET is required}
+      MINIO_ENDPOINT: ${MINIO_S3_ENDPOINT:?MINIO_S3_ENDPOINT is required}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+      MINIO_BUCKET: ${MINIO_MEDUSA_BUCKET:?MINIO_MEDUSA_BUCKET is required}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_FILE_URL: ${MEDUSA_FILE_PUBLIC_URL:?MEDUSA_FILE_PUBLIC_URL is required}
+      BACKEND_PUBLIC_URL: ${BACKEND_PUBLIC_URL:?BACKEND_PUBLIC_URL is required}
+      STOREFRONT_PAYMENT_RESULT_URL: ${STOREFRONT_PAYMENT_RESULT_URL:?STOREFRONT_PAYMENT_RESULT_URL is required}
+      JIBIMO_PROVIDER_MODE: ${JIBIMO_PROVIDER_MODE:-mock}
+      JIBIMO_MOCK_ENABLED: ${JIBIMO_MOCK_ENABLED:-false}
+      JIBIMO_REDIRECT_METHOD: ${JIBIMO_REDIRECT_METHOD:-GET}
+      PAYMENT_ENABLED_GATEWAYS: ${PAYMENT_ENABLED_GATEWAYS:-}
+      OTP_TTL_SECONDS: ${OTP_TTL_SECONDS:-300}
+      OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-5}
+      OTP_REQUEST_COOLDOWN_SECONDS: ${OTP_REQUEST_COOLDOWN_SECONDS:-60}
+      OTP_REQUEST_WINDOW_SECONDS: ${OTP_REQUEST_WINDOW_SECONDS:-3600}
+      OTP_MAX_REQUESTS_PER_PHONE: ${OTP_MAX_REQUESTS_PER_PHONE:-5}
+      OTP_MAX_REQUESTS_PER_IP: ${OTP_MAX_REQUESTS_PER_IP:-20}
+      OTP_VERIFY_WINDOW_SECONDS: ${OTP_VERIFY_WINDOW_SECONDS:-3600}
+      OTP_MAX_VERIFY_ATTEMPTS_PER_IP: ${OTP_MAX_VERIFY_ATTEMPTS_PER_IP:-20}
+      OTP_HASH_SECRET: ${OTP_HASH_SECRET:?OTP_HASH_SECRET is required}
+      SMS_PROVIDER: ${SMS_PROVIDER:?SMS_PROVIDER is required}
+      SMS_API_KEY: ${SMS_API_KEY:?SMS_API_KEY is required}
+      SMS_SENDER: ${SMS_SENDER:?SMS_SENDER is required}
+    expose: ["9000"]
+    networks: [app-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9000/store/custom').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  storefront:
+    image: ${STOREFRONT_IMAGE:-pet-shop-storefront}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/storefront/Dockerfile
+      args:
+        NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: ${NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY:?NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY is required}
+        NEXT_PUBLIC_BASE_URL: ${APP_PUBLIC_URL:?APP_PUBLIC_URL is required}
+        NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_ORIGINS: ${NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_ORIGINS:-}
+        NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_BUCKET: ${NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_BUCKET:-}
+        MEDUSA_INTERNAL_URL: http://backend:9000
+        STRAPI_INTERNAL_URL: http://cms:1337
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      MEDUSA_INTERNAL_URL: http://backend:9000
+      STRAPI_INTERNAL_URL: http://cms:1337
+      NEXT_PUBLIC_BASE_URL: ${APP_PUBLIC_URL:?APP_PUBLIC_URL is required}
+      NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: ${NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY:?NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY is required}
+      STRAPI_MEDIA_URL: ${STRAPI_MEDIA_PUBLIC_URL:?STRAPI_MEDIA_PUBLIC_URL is required}
+      STRAPI_LEGACY_MEDIA_ORIGINS: ${STRAPI_LEGACY_MEDIA_ORIGINS:-}
+      NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_ORIGINS: ${NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_ORIGINS:-}
+      NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_BUCKET: ${NEXT_PUBLIC_LEGACY_COMMERCE_MEDIA_BUCKET:-}
+      STRAPI_API_TOKEN: ${STRAPI_API_TOKEN:-}
+      STRAPI_REVALIDATE_SECRET: ${STRAPI_REVALIDATE_SECRET:?STRAPI_REVALIDATE_SECRET is required}
+      STRAPI_VIEW_INCREMENT_SECRET: ${STRAPI_VIEW_INCREMENT_SECRET:?STRAPI_VIEW_INCREMENT_SECRET is required}
+      NEXT_PUBLIC_STRIPE_KEY: ${NEXT_PUBLIC_STRIPE_KEY:-}
+    expose: ["8000"]
+    networks: [app-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  cms:
+    image: ${CMS_IMAGE:-pet-shop-cms}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/cms/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "1337"
+      APP_KEYS: ${STRAPI_APP_KEYS:?STRAPI_APP_KEYS is required}
+      API_TOKEN_SALT: ${STRAPI_API_TOKEN_SALT:?STRAPI_API_TOKEN_SALT is required}
+      ADMIN_JWT_SECRET: ${STRAPI_ADMIN_JWT_SECRET:?STRAPI_ADMIN_JWT_SECRET is required}
+      TRANSFER_TOKEN_SALT: ${STRAPI_TRANSFER_TOKEN_SALT:?STRAPI_TRANSFER_TOKEN_SALT is required}
+      JWT_SECRET: ${STRAPI_JWT_SECRET:?STRAPI_JWT_SECRET is required}
+      ENCRYPTION_KEY: ${STRAPI_ENCRYPTION_KEY:?STRAPI_ENCRYPTION_KEY is required}
+      STRAPI_VIEW_INCREMENT_SECRET: ${STRAPI_VIEW_INCREMENT_SECRET:?STRAPI_VIEW_INCREMENT_SECRET is required}
+      DATABASE_CLIENT: postgres
+      DATABASE_URL: ${STRAPI_DATABASE_URL:?STRAPI_DATABASE_URL is required}
+      DATABASE_SSL: ${STRAPI_DATABASE_SSL:-false}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
+      MINIO_ENDPOINT: ${MINIO_S3_ENDPOINT:?MINIO_S3_ENDPOINT is required}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+      MINIO_STRAPI_BUCKET: ${MINIO_STRAPI_BUCKET:?MINIO_STRAPI_BUCKET is required}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_STRAPI_FILE_URL: ${STRAPI_MEDIA_PUBLIC_URL:?STRAPI_MEDIA_PUBLIC_URL is required}
+    expose: ["1337"]
+    networks: [app-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1337/api/articles?pagination%5BpageSize%5D=1').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    logging: *default-logging
+
+  nginx:
+    image: nginx:1.27.5-alpine
+    restart: unless-stopped
+    environment:
+      NGINX_ENVSUBST_FILTER: PUBLIC_DOMAIN|MINIO_PROXY_SCHEME|MINIO_PROXY_HOST|MINIO_PROXY_PORT|MINIO_MEDUSA_BUCKET|MINIO_STRAPI_BUCKET|SSL_CERTIFICATE_PATH|SSL_CERTIFICATE_KEY_PATH
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?PUBLIC_DOMAIN is required}
+      MINIO_PROXY_HOST: ${MINIO_PROXY_HOST:?MINIO_PROXY_HOST is required}
+      MINIO_PROXY_SCHEME: ${MINIO_PROXY_SCHEME:-https}
+      MINIO_PROXY_PORT: ${MINIO_PROXY_PORT:-9000}
+      MINIO_MEDUSA_BUCKET: ${MINIO_MEDUSA_BUCKET:?MINIO_MEDUSA_BUCKET is required}
+      MINIO_STRAPI_BUCKET: ${MINIO_STRAPI_BUCKET:?MINIO_STRAPI_BUCKET is required}
+      SSL_CERTIFICATE_PATH: ${SSL_CERTIFICATE_PATH:?SSL_CERTIFICATE_PATH is required}
+      SSL_CERTIFICATE_KEY_PATH: ${SSL_CERTIFICATE_KEY_PATH:?SSL_CERTIFICATE_KEY_PATH is required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/proxy_params:/etc/nginx/proxy_params:ro
+      - ./docker/nginx/templates:/etc/nginx/templates:ro
+      - ${SSL_CERTIFICATE_HOST_DIR:?SSL_CERTIFICATE_HOST_DIR is required}:/etc/nginx/certs:ro
+    networks: [app-network]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/healthz | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+
+networks:
+  app-network:
+    name: pet-shop-app-network
+    driver: bridge

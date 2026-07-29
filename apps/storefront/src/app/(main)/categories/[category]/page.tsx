@@ -16,7 +16,7 @@ import CategoryTemplate from "@views/category"
 import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
 
 export const revalidate = 3600
-export const dynamicParams = false
+export const dynamicParams = true
 
 type Props = {
   params: Promise<{ category: string }>
@@ -43,17 +43,26 @@ const getTopLevelCategories = (
 }
 
 export async function generateStaticParams() {
-  const product_categories = await listCategories()
+  try {
+    const product_categories = await listCategories()
 
-  if (!product_categories) {
+    if (!product_categories) {
+      return []
+    }
+
+    return getTopLevelCategories(product_categories).map(
+      (category: HttpTypes.StoreProductCategory) => ({
+        category: category.handle,
+      }),
+    )
+  } catch (error) {
+    console.error(
+      `Failed to generate static paths for category pages: ${
+        error instanceof Error ? error.message : "Unknown error"
+      }.`,
+    )
     return []
   }
-
-  return getTopLevelCategories(product_categories).map(
-    (category: HttpTypes.StoreProductCategory) => ({
-      category: category.handle,
-    }),
-  )
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {

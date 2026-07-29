@@ -1,0 +1,69 @@
+upstream storefront_upstream { server storefront:8000; }
+upstream backend_upstream { server backend:9000; }
+upstream cms_upstream { server cms:1337; }
+
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+server {
+  listen 80;
+  server_name ${PUBLIC_DOMAIN};
+  location = /healthz { default_type text/plain; return 200 'ok\n'; }
+  location / { return 301 https://$host$request_uri; }
+}
+
+server {
+  listen 443 ssl http2;
+  server_name ${PUBLIC_DOMAIN};
+  ssl_certificate ${SSL_CERTIFICATE_PATH};
+  ssl_certificate_key ${SSL_CERTIFICATE_KEY_PATH};
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_session_timeout 1d;
+  ssl_session_cache shared:SSL:10m;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header X-Frame-Options SAMEORIGIN always;
+
+  location = /healthz { default_type text/plain; return 200 'ok\n'; }
+
+  location = /api/commerce/store { proxy_pass http://backend_upstream/store; include /etc/nginx/proxy_params; }
+  location ^~ /api/commerce/store/ { proxy_pass http://backend_upstream/store/; include /etc/nginx/proxy_params; }
+  location ^~ /api/commerce/payment/ { proxy_pass http://backend_upstream/payment/; include /etc/nginx/proxy_params; }
+  location ^~ /api/commerce/ { return 404; }
+
+  location = /api/content/articles { proxy_pass http://cms_upstream/api/articles; include /etc/nginx/proxy_params; }
+  location ^~ /api/content/articles/ { proxy_pass http://cms_upstream/api/articles/; include /etc/nginx/proxy_params; }
+  location = /api/content/categories { proxy_pass http://cms_upstream/api/categories; include /etc/nginx/proxy_params; }
+  location ^~ /api/content/categories/ { proxy_pass http://cms_upstream/api/categories/; include /etc/nginx/proxy_params; }
+  location ^~ /api/content/ { return 404; }
+
+  location ^~ /media/commerce/ {
+    limit_except GET HEAD { deny all; }
+    proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_MEDUSA_BUCKET}/;
+    include /etc/nginx/proxy_params;
+    proxy_buffering off;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-None-Match $http_if_none_match;
+    proxy_set_header If-Modified-Since $http_if_modified_since;
+    proxy_hide_header Set-Cookie;
+  }
+  location ^~ /media/content/ {
+    limit_except GET HEAD { deny all; }
+    proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_STRAPI_BUCKET}/;
+    include /etc/nginx/proxy_params;
+    proxy_buffering off;
+    proxy_set_header Range $http_range;
+    proxy_set_header If-None-Match $http_if_none_match;
+    proxy_set_header If-Modified-Since $http_if_modified_since;
+    proxy_hide_header Set-Cookie;
+  }
+  location ^~ /media/ { return 404; }
+
+  location ^~ /api/app/ { proxy_pass http://storefront_upstream; include /etc/nginx/proxy_params; }
+  location / {
+    proxy_pass http://storefront_upstream;
+    include /etc/nginx/proxy_params;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+  }
+}
