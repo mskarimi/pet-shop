@@ -1,0 +1,7 @@
+server {
+  listen 80;
+  server_name ${PUBLIC_DOMAIN} ${WWW_DOMAIN} ${PANEL_DOMAIN} ${CMS_DOMAIN};
+  location = /healthz { default_type text/plain; return 200 'ok\n'; }
+  location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; try_files $uri =404; }
+  location / { return 503; }
+}
