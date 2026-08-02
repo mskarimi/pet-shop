@@ -42,6 +42,7 @@ server {
     include /etc/nginx/proxy_params;
     proxy_buffering off;
     proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
     proxy_set_header If-None-Match $http_if_none_match;
     proxy_set_header If-Modified-Since $http_if_modified_since;
     proxy_hide_header Set-Cookie;
@@ -52,6 +53,7 @@ server {
     include /etc/nginx/proxy_params;
     proxy_buffering off;
     proxy_set_header Range $http_range;
+    proxy_set_header If-Range $http_if_range;
     proxy_set_header If-None-Match $http_if_none_match;
     proxy_set_header If-Modified-Since $http_if_modified_since;
     proxy_hide_header Set-Cookie;
