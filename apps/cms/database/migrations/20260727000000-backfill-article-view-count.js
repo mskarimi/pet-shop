@@ -1,16 +1,42 @@
 "use strict";
 
+const TABLE = "articles";
+const COLUMN = "view_count";
+
 module.exports = {
   async up(knex) {
-    const hasViewCount = await knex.schema.hasColumn("articles", "view_count");
+    const tableExists = await knex.schema.hasTable(TABLE);
 
-    if (!hasViewCount) {
-      await knex.schema.alterTable("articles", (table) => {
-        table.integer("view_count").notNullable().defaultTo(0);
-      });
+    if (!tableExists) {
       return;
     }
 
-    await knex("articles").whereNull("view_count").update({ view_count: 0 });
+    const columnExists = await knex.schema.hasColumn(TABLE, COLUMN);
+
+    if (columnExists) {
+      return;
+    }
+
+    await knex.schema.alterTable(TABLE, (table) => {
+      table.integer(COLUMN).notNullable().defaultTo(0);
+    });
+  },
+
+  async down(knex) {
+    const tableExists = await knex.schema.hasTable(TABLE);
+
+    if (!tableExists) {
+      return;
+    }
+
+    const columnExists = await knex.schema.hasColumn(TABLE, COLUMN);
+
+    if (!columnExists) {
+      return;
+    }
+
+    await knex.schema.alterTable(TABLE, (table) => {
+      table.dropColumn(COLUMN);
+    });
   },
 };

@@ -51,6 +51,7 @@ type OtpConfig = {
   debugFixedCode?: string
   hashSecret: string
   nodeEnv: string
+  smsDisabled: boolean
 }
 
 type ListConfig<T> = {
@@ -105,6 +106,9 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
   async requestOtp(input: RequestOtpInput): Promise<void> {
     const phone = this.normalizePhone(input.phone)
+    if (this.config.smsDisabled) {
+      throw new OtpAuthError("OTP_SMS_PROVIDER_UNAVAILABLE")
+    }
     const ipAddress = this.cleanMetadata(input.ipAddress, 128)
     const userAgent = this.cleanMetadata(input.userAgent, 512)
 
@@ -274,6 +278,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
   private readConfig(): OtpConfig {
     const nodeEnv = process.env.NODE_ENV || "development"
+    const smsProvider = process.env.SMS_PROVIDER || "dev"
     const hashSecret = process.env.OTP_HASH_SECRET || this.jwtConfig.jwtSecret
     const isProduction = nodeEnv === "production"
     const debugUseFixedCode = !isProduction && process.env.OTP_DEBUG_USE_FIXED_CODE === "true"
@@ -281,6 +286,12 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
     if (isProduction && !process.env.OTP_HASH_SECRET) {
       throw new Error("OTP_HASH_SECRET must be configured in production")
+    }
+    if (isProduction && smsProvider === "dev") {
+      throw new Error("SMS_PROVIDER=dev is not allowed in production")
+    }
+    if (smsProvider !== "dev" && smsProvider !== "disabled") {
+      throw new Error(`Unsupported SMS_PROVIDER "${smsProvider}". Add a SmsProvider implementation before enabling it.`)
     }
 
     if (!isProduction && (debugUseFixedCode || debugFixedCode) && !/^\d{6}$/.test(debugFixedCode ?? "")) {
@@ -303,6 +314,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       ...(debugUseFixedCode ? { debugFixedCode } : {}),
       hashSecret,
       nodeEnv,
+      smsDisabled: smsProvider === "disabled",
     }
   }
 

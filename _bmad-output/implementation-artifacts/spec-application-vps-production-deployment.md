@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-08-02'
 status: 'in-progress'
 review_loop_iteration: 0
-baseline_commit: '9f1f7455f43483c5dd56ad2c63262ca7e284e65c'
+baseline_commit: 'e5dcc3a28b176511102ab1bee3df7af906f3bef1'
 context:
   - '{project-root}/AGENTS.md'
   - '{project-root}/_bmad-output/project-context.md'

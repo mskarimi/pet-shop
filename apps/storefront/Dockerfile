@@ -35,6 +35,7 @@ ENV PORT=8000
 ENV HOSTNAME=0.0.0.0
 WORKDIR /app
 COPY --from=build --chown=node:node /workspace/apps/storefront/.next/standalone ./
+WORKDIR /app/apps/storefront
 COPY --from=build --chown=node:node /workspace/apps/storefront/.next/static ./.next/static
 COPY --from=build --chown=node:node /workspace/apps/storefront/public ./public
 USER node

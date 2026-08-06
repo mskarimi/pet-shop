@@ -17,6 +17,7 @@ export type PaymentMethodSelectorProps = {
   walletBalanceError: boolean
   payableAmount: number | null
   currencyCode: string
+  onlinePaymentEnabled: boolean
 }
 
 export function PaymentMethodSelector({
@@ -28,6 +29,7 @@ export function PaymentMethodSelector({
   walletBalanceError,
   payableAmount,
   currencyCode,
+  onlinePaymentEnabled,
 }: PaymentMethodSelectorProps) {
   const { t } = useTranslate("common")
   const hasValidPayableAmount =
@@ -105,11 +107,12 @@ export function PaymentMethodSelector({
 
         <button
           type="button"
+          disabled={!onlinePaymentEnabled}
           aria-pressed={selectedMethod === "online"}
           onClick={() => onMethodChange("online")}
           className={cn(
             "rounded-3xl border p-4 text-start transition",
-            selectedMethod === "online"
+            selectedMethod === "online" && onlinePaymentEnabled
               ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
               : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
           )}
@@ -124,7 +127,9 @@ export function PaymentMethodSelector({
             })}
           </span>
           <span className="mt-1 block text-xs leading-5 text-slate-500">
-            {t("checkout.paymentMethod.onlineAvailable")}
+            {onlinePaymentEnabled
+              ? t("checkout.paymentMethod.onlineAvailable")
+              : t("checkout.paymentMethod.onlineUnavailable")}
           </span>
         </button>
       </div>

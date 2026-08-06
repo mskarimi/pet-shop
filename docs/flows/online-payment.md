@@ -27,3 +27,6 @@ Persisted result/order and capture state guard duplicate success. Later failure 
 - Inferring or creating fulfillment; payment completion does neither.
 
 Related: [checkout](checkout.md), [money](../money-and-currency.md), [Swagger/OpenAPI](../../apps/backend/docs/api/swagger-openapi.md).
+## Production capability modes
+
+`PAYMENT_PROVIDER_MODE=disabled` is an explicit platform-safe state: online gateway checkout and mock Jibimo wallet recharge are unavailable, while wallet checkout using existing store credit remains a separate workflow. A real gateway must be configured before live commerce is considered ready. Production rejects the mock provider mode.

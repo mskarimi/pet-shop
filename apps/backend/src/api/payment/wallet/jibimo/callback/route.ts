@@ -5,6 +5,7 @@ import WalletTopUpService from "../../../../../modules/wallet-top-up/service"
 import { MockJibimoClient } from "../../../../../modules/payment-jibimo/mock-client"
 import { buildWalletTopUpResultRedirectUrl, type WalletTopUpRedirectStatus } from "../../../../../modules/payment-jibimo/completion/redirects"
 import { toNumberAmount } from "../../../../../modules/payment-jibimo/utils"
+import { isMockPaymentEnabled } from "../../../../../modules/payment-jibimo/config"
 
 const terminalFailures = new Set(["failed", "cancelled", "canceled"])
 const entity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
@@ -30,6 +31,10 @@ const findTopUp = async (service: WalletTopUpService, input: { trx?: string, ref
 }
 
 async function handle(req: MedusaRequest, res: MedusaResponse) {
+  if (!isMockPaymentEnabled()) {
+    res.status(404).json({ message: "Not found" })
+    return
+  }
   const logger = req.scope.resolve("logger")
   const body = (req.body ?? {}) as Record<string, unknown>
   const trx = typeof req.query.trx === "string" ? req.query.trx : typeof req.query.transaction_id === "string" ? req.query.transaction_id : typeof body.trx === "string" ? body.trx : typeof body.transaction_id === "string" ? body.transaction_id : ""

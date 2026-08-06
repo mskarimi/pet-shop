@@ -6,6 +6,7 @@ import { findJibimoSessionByTrx } from "../../../../../modules/payment-jibimo/co
 import { findMockJibimoTransaction, updateMockJibimoTransactionStatus, type StoredMockJibimoTransaction } from "../../../../../modules/payment-jibimo/mock-client"
 import { buildCallbackUrl } from "../../../../../modules/payment-jibimo/utils"
 import type { JibimoPaymentStatus } from "../../../../../modules/payment-jibimo/types"
+import { isMockPaymentEnabled } from "../../../../../modules/payment-jibimo/config"
 
 const allowedMockStatuses = new Set<JibimoPaymentStatus>(["success", "failed", "canceled", "expired"])
 
@@ -45,7 +46,7 @@ const appendQueryParams = (url: string, params: Record<string, string>): string 
 }
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (process.env.NODE_ENV === "production" || process.env.JIBIMO_MOCK_ENABLED === "false") {
+  if (!isMockPaymentEnabled()) {
     res.status(404).json({ message: "Not found" })
     return
   }

@@ -1,0 +1,4 @@
+# This fixture is deliberately non-secret and exercises literal parsing.
+REDIS_URL="redis://:dollar$bang!hash#amp&paren()backslash\\percent%20space value@127.0.0.1:6379"
+QUOTED='single quotes and # are literal'
+UNQUOTED=literal#hash&chars

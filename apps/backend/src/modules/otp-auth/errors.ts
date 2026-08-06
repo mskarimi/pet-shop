@@ -10,6 +10,7 @@ export const OTP_AUTH_ERROR_MESSAGES_FA = {
   OTP_REQUEST_COOLDOWN: "لطفاً کمی صبر کنید و سپس دوباره درخواست کد تایید بدهید.",
   OTP_TOO_MANY_REQUESTS: "تعداد درخواست‌های کد تایید بیش از حد مجاز است. لطفاً بعداً دوباره تلاش کنید.",
   OTP_SMS_DELIVERY_FAILED: "ارسال کد تایید در حال حاضر ممکن نیست. لطفاً بعداً دوباره تلاش کنید.",
+  OTP_SMS_PROVIDER_UNAVAILABLE: "سرویس ارسال پیامک در حال حاضر فعال نیست. لطفاً بعداً دوباره تلاش کنید.",
   OTP_INTERNAL_ERROR: "خطایی رخ داد. لطفاً بعداً دوباره تلاش کنید.",
 } as const
 
@@ -39,6 +40,7 @@ export const OTP_AUTH_ERROR_STATUS_CODES: Record<OtpAuthErrorCode, number> = {
   OTP_REQUEST_COOLDOWN: 429,
   OTP_TOO_MANY_REQUESTS: 429,
   OTP_SMS_DELIVERY_FAILED: 502,
+  OTP_SMS_PROVIDER_UNAVAILABLE: 503,
   OTP_INTERNAL_ERROR: 500,
 }
 

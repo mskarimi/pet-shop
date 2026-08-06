@@ -33771,6 +33771,16 @@
               }
             }
           },
+          "503": {
+            "description": "OTP delivery is intentionally disabled or unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpAuthErrorResponse"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Unexpected error response.",
             "content": {

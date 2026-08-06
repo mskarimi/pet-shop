@@ -43,6 +43,7 @@ yarn-error.log*
 **/.env.runtime
 .env.pro.backup.db
 docker/deployment/.known_hosts
+docker/deployment/.infrastructure_known_hosts
 
 # Deployment secrets
 *.key

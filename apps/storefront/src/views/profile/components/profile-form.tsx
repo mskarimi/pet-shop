@@ -10,7 +10,7 @@ import { useCustomerQuery } from "@queries/customers"
 import { PROFILE_NAME_MAX_LENGTH } from "../constants"
 import { useUpdateProfileMutation } from "../hooks/use-update-profile"
 import type { ProfileFormValues } from "../types"
-import { getProfileDisplayName, getProfileInitials } from "../utils"
+import { getProfileDisplayName } from "../utils"
 
 export function ProfileForm() {
   const { t } = useTranslate("common")
@@ -44,7 +44,6 @@ export function ProfileForm() {
   }
 
   const displayName = getProfileDisplayName(customer)
-  const initials = getProfileInitials(customer)
 
   const updateField = (field: keyof ProfileFormValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }))

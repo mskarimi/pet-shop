@@ -5,12 +5,18 @@ import { getAuthenticatedCustomerId } from "../../../wallet-helpers"
 import { WALLET_TOP_UP_MODULE } from "../../../../../modules/wallet-top-up"
 import WalletTopUpService from "../../../../../modules/wallet-top-up/service"
 import { MockJibimoClient } from "../../../../../modules/payment-jibimo/mock-client"
+import { assertOnlinePaymentEnabled } from "../../../../../modules/payment-jibimo/config"
 
 const backendUrl = () => (process.env.BACKEND_PUBLIC_URL ?? "http://localhost:9000").replace(/\/$/, "")
 const entity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
 const walletTopUpReference = () => `wtu_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
+  try {
+    assertOnlinePaymentEnabled()
+  } catch {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "پرداخت آنلاین در حال حاضر در دسترس نیست.")
+  }
   const customerId = getAuthenticatedCustomerId(req as any)
   const amount = Number((req.body as any)?.amount)
   if (!Number.isSafeInteger(amount) || amount <= 0) {

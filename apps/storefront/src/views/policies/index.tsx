@@ -50,7 +50,6 @@ const Section = ({ title, description, items }: PolicyListSection) => (
 )
 
 export function PolicyPage({
-  currentLabel,
   eyebrow,
   title,
   description,

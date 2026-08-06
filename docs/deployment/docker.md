@@ -1,6 +1,6 @@
 # Docker deployment
 
-Application-VPS deployment uses `compose.production.yml`; it contains only `nginx`, `storefront`, `backend`, and `cms`. PostgreSQL, MinIO, and Medusa session Redis are remote infrastructure dependencies.
+Application-VPS deployment uses `compose.production.yml`; normal startup contains only `nginx`, `storefront`, `backend`, and `cms`. The profile-gated `backend-migration` one-off service is excluded from normal startup. PostgreSQL, MinIO, and Medusa session Redis are remote infrastructure dependencies.
 
 ## Commands
 
@@ -14,7 +14,7 @@ Copy `.env.production.example` to ignored `.env.production`, set real values, th
 ./docker/scripts/logs.sh backend
 ```
 
-`up.sh` and `deploy.sh` render Compose and verify both databases plus both MinIO buckets before starting applications. Migrations are never automatic; `deploy.sh --migrate`, `migrate-backend.sh`, and `migrate-cms.sh` are explicit. The backend seed is idempotent but requires `CONFIRM_PRODUCTION_SEED=yes`; the CMS example seed is not production automation.
+`up.sh` and `deploy.sh` render Compose and verify both databases plus both MinIO buckets before starting applications. Migrations are never automatic. After protected PostgreSQL backups succeed, run the canonical `pnpm migration` script through the profile-gated migration service once. The automated invocation must use `docker compose run --rm --no-deps -T backend-migration pnpm migration < /dev/null`, wrapped by a 30-minute `timeout --signal=TERM --kill-after=30s`; it must not retry automatically after a timeout. Run it in a durable server-side session with a `0600` log under `/opt/pet-shop-application/logs/bootstrap/`. The pinned migration image publishes no ports, is excluded from normal startup, and runs before Backend startup. Never run sample seeds. `migrate-backend.sh` and `migrate-cms.sh` remain explicit operational commands.
 
 ## Images and configuration
 
@@ -23,5 +23,11 @@ All Docker builds use the repository root context and Node 22.14.0/pnpm 10.11.1.
 For a registry deployment, set `BACKEND_IMAGE`, `STOREFRONT_IMAGE`, `CMS_IMAGE`, and `IMAGE_TAG` to immutable registry paths/tags, then use `deploy.sh --pull --tag <tag>`. Defaults retain the requested local image names. The current Jibimo provider implements mock mode only; do not set another mode until a real provider is implemented and reviewed.
 
 `clean.sh` only removes stopped containers from this Compose project. `--aggressive` also prunes images labelled `com.petshop.managed=true`; it never touches remote data, certificates, volumes, build cache, or unrelated images.
+
+The `migration-debug` profile is diagnostic-only. Its immutable image checksum-patches the pinned Medusa 2.16.0 compiled files and fails on checksum, anchor, or trace-marker drift. A dependency-free preload exposes optional tracing at `globalThis[Symbol.for("pawsland.medusa.migration.trace.runtime")]`; patched vendor code imports no tracer and retains its upstream behavior when the preload is absent. Trace metadata is restricted to phase, safe module/resolver/link identifiers, counts, concurrency, error type, and active-handle type/count.
+
+Before one authorized run, require passing tracer/patcher/parser/secret fixtures, the debug-target build, Compose rendering, the image smoke fixture, CLI help/version, database-idle checks, and existing backup checksums. The construction trace covers module loading, event bus, custom-link collection/evaluation, link imports/initialization, schema/entity-map/RemoteQuery creation, `MedusaApp` return, all migration entrypoints, resolution/lock-connection/concurrency setup, and each module's option/transaction/advisory-lock/`migrateUp` boundary. Async phases emit begin/end/error plus unref'd 30-second heartbeats.
+
+Run only a named, detached, non-interactive container with no ports, no automatic dependencies, concurrency `1`, a 30-minute outer timeout, protected logs, and no retry. Preserve the container, Docker logs/events, trace JSONL, exit/OOM state, and PostgreSQL evidence. During a confirmed stall, send `SIGUSR2` to capture constructor/count-only active handles; this does not close them. After 15 minutes without a new boundary, perform the two required process/database inspections before graceful stop. Never run the normal migration as part of this diagnosis.
 
 See [application VPS](application-vps.md), [infrastructure VPS](infrastructure-vps.md), and [Nginx](nginx.md).

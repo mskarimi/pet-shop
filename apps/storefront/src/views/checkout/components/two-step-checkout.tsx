@@ -89,11 +89,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     typeof payableAmount === "number" &&
     payableAmount > 0 &&
     walletBalance >= payableAmount
+  const onlinePaymentEnabled = process.env.NEXT_PUBLIC_PAYMENT_PROVIDER_MODE !== "disabled"
 
   const canPay =
     items.length > 0 &&
     !completeWithStoreCredit.isPending &&
-    !(selectedPaymentMethod === "wallet" && isWalletBalanceLoading)
+    !(selectedPaymentMethod === "wallet" && isWalletBalanceLoading) &&
+    (selectedPaymentMethod === "wallet" || onlinePaymentEnabled)
 
   useEffect(() => {
     const hasSelectedAddress = addresses.some(
@@ -110,6 +112,12 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       setSelectedPaymentMethod("online")
     }
   }, [canUseWallet, selectedPaymentMethod])
+
+  useEffect(() => {
+    if (!onlinePaymentEnabled && selectedPaymentMethod === "online" && canUseWallet) {
+      setSelectedPaymentMethod("wallet")
+    }
+  }, [canUseWallet, onlinePaymentEnabled, selectedPaymentMethod])
 
   useEffect(() => {
     const timers = Object.entries(draftQuantities).map(([lineId, quantity]) =>
@@ -244,6 +252,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         return `/payment-result?wallet_success=1&order_id=${encodeURIComponent(
           orderId,
         )}`
+      }
+
+      if (!onlinePaymentEnabled) {
+        throw new Error(t("checkout.paymentMethod.onlineUnavailable"))
       }
 
       const payableCart = preparedCart
@@ -383,6 +395,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
                 walletBalanceError={walletBalanceError}
                 payableAmount={payableAmount}
                 currencyCode={currencyCode}
+                onlinePaymentEnabled={onlinePaymentEnabled}
               />
             }
             onBack={() => setStep("address")}

@@ -422,6 +422,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         "400": createSchemaResponse("Invalid or missing phone number.", "#/components/schemas/OtpAuthErrorResponse"),
         "429": createSchemaResponse("OTP request cooldown or rate limit exceeded.", "#/components/schemas/OtpAuthErrorResponse"),
         "502": createSchemaResponse("OTP SMS delivery failed.", "#/components/schemas/OtpAuthErrorResponse"),
+        "503": createSchemaResponse("OTP delivery is intentionally disabled or unavailable.", "#/components/schemas/OtpAuthErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/OtpAuthErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>

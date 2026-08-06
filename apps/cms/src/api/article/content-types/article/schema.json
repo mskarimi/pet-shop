@@ -69,7 +69,11 @@
       "type": "integer",
       "required": true,
       "default": 0,
-      "min": 0
+      "min": 0,
+      "column": {
+        "defaultTo": 0,
+        "notNullable": true
+      }
     }
   }
 }

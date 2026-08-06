@@ -2,6 +2,11 @@ import { loadEnv, defineConfig, Modules } from '@medusajs/framework/utils'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
+const paymentProviderMode = process.env.PAYMENT_PROVIDER_MODE || process.env.JIBIMO_PROVIDER_MODE || "mock"
+if ((process.env.NODE_ENV || "development") === "production" && paymentProviderMode === "mock") {
+  throw new Error("PAYMENT_PROVIDER_MODE=mock is not allowed in production")
+}
+
 module.exports = defineConfig({
   plugins: [
     {
@@ -52,12 +57,12 @@ module.exports = defineConfig({
     {
       resolve: "@medusajs/medusa/payment",
       options: {
-        providers: [
+        providers: paymentProviderMode === "disabled" ? [] : [
           {
             resolve: "./src/modules/payment-jibimo",
             id: "jibimo",
             options: {
-              mode: process.env.JIBIMO_PROVIDER_MODE || "mock",
+              mode: paymentProviderMode,
               mockEnabled: process.env.JIBIMO_MOCK_ENABLED !== "false",
               backendPublicUrl: process.env.BACKEND_PUBLIC_URL || "http://localhost:9000",
               redirectMethod: process.env.JIBIMO_REDIRECT_METHOD || "GET",
@@ -69,6 +74,11 @@ module.exports = defineConfig({
   ],
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
+    databaseDriverOptions: {
+      connection: {
+        ssl: false,
+      },
+    },
     redisUrl: process.env.REDIS_URL,
     http: {
       storeCors: process.env.STORE_CORS!,

@@ -11,6 +11,8 @@ Internet -> Nginx -> storefront:8000 | backend:9000 | cms:1337
 
 Use provider private networking first, then WireGuard. A public infrastructure address is acceptable only with source allowlists and TLS. Do not place private IPs in images, source, or committed Compose files.
 
+See [production environment inventory](environment-inventory.md) for the protected-file split, runtime validation, and public/private variable boundary.
+
 ## Operation
 
 Build/pull an image before `up.sh`, because its remote preflight executes one-shot application containers. Start individual services with `docker compose --env-file .env.production -f compose.production.yml up -d <service>`; service readiness and remote dependency implications remain the operator’s responsibility. Use `health-check.sh` for shallow upstream checks and run the documented application-flow smoke tests after releases.

@@ -31,7 +31,10 @@ export class DevSmsProvider implements SmsProvider {
 export const createSmsProvider = (options: DevSmsProviderOptions): SmsProvider => {
   const provider = process.env.SMS_PROVIDER || "dev"
 
-  if (provider !== "dev") {
+  if (provider === "disabled") {
+    return { sendOtp: async () => undefined }
+  }
+  if (provider !== "dev" || options.nodeEnv === "production") {
     throw new Error(`Unsupported SMS_PROVIDER "${provider}". Add a SmsProvider implementation before enabling it.`)
   }
 

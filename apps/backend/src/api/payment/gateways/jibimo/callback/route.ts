@@ -7,12 +7,17 @@ import PaymentResultService from "../../../../../modules/payment-result/service"
 import { completeVerifiedJibimoPayment } from "../../../../../modules/payment-jibimo/completion/payment-completion"
 import { buildPaymentResultRedirectUrl } from "../../../../../modules/payment-jibimo/completion/redirects"
 import { verifyMockJibimoPayment } from "../../../../../modules/payment-jibimo/completion/mock-verifier"
+import { isMockPaymentEnabled } from "../../../../../modules/payment-jibimo/config"
 
 const terminalFailureStatuses = new Set(["failed", "canceled", "expired"])
 
 const resultEntity = <T>(value: T | T[]): T => Array.isArray(value) ? value[0] : value
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  if (!isMockPaymentEnabled()) {
+    res.status(404).json({ message: "Not found" })
+    return
+  }
   const trx = typeof req.query.trx === "string" ? req.query.trx : ""
   const mockStatus = typeof req.query.mock_status === "string" ? req.query.mock_status : ""
 
