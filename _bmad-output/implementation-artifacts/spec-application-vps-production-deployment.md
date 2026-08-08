@@ -4,7 +4,7 @@ type: 'feature'
 created: '2026-08-02'
 status: 'in-progress'
 review_loop_iteration: 0
-baseline_commit: 'e5dcc3a28b176511102ab1bee3df7af906f3bef1'
+baseline_commit: '9fa18e0473dac28c64c28437b4b927d19b387c18'
 context:
   - '{project-root}/AGENTS.md'
   - '{project-root}/_bmad-output/project-context.md'
@@ -44,7 +44,7 @@ context:
 - Affected applications: backend runtime/admin and Redis contract; storefront runtime/public same-origin routes; CMS production server/proxy/media runtime; no business/API contract changes.
 - Instructions reviewed: root plus backend, storefront, CMS `AGENTS.md`; deployment must retain generated OpenAPI, CORS, RTL, blog, MinIO, workflow, and data-safety contracts.
 - Architecture evidence: `compose.production.yml`, `docker/nginx/templates/app.conf.template`, `docker/scripts/*`, backend `medusa-config.ts`, CMS config, storefront routing contract, and the completed two-VPS deployment spec.
-- Deployment constraints: Compose is application-only; current Nginx route set must gain distinct `www`, panel, CMS, ACME, canonical/alias media vhosts without generic storage routing; backend must receive the private `MEDUSA_REDIS_URL` only.
+- Deployment constraints: Compose is application-only; current Nginx route set must gain distinct `www`, panel, CMS, ACME, canonical/alias media vhosts without generic storage routing; Redis is intentionally absent.
 
 ## Code Map
 
@@ -75,10 +75,12 @@ context:
 
 The existing public media namespaces (`commerce`/`content`) remain permanent internal-proxy aliases for the new canonical (`medusa`/`strapi`) namespaces. This avoids rewriting stored object URLs or invalidating range/image optimization behavior. Private MinIO remains HTTP only on the provider network; public TLS terminates solely at application Nginx.
 
+Current operator direction supersedes the earlier Redis premise: Redis is intentionally absent. The Application deployer and Compose environment must not require, start, or probe Redis; a future managed Redis integration requires a separately reviewed topology change.
+
 ## Verification
 
 **Commands:**
-- `docker compose --env-file .env.infrastructure --env-file .env.production -f compose.production.yml config` -- valid redacted production render.
-- application-VPS private `nc`/authenticated preflight to PostgreSQL, MinIO, Redis -- all pass from `10.0.0.103`.
+- `scripts/deploy/application.sh` -- validates immutable inputs without creating local runtime env files.
+- application-VPS private TCP/authenticated preflight to PostgreSQL and MinIO -- all pass from the configured private IP.
 - backend migration, CMS supported startup, service health checks, `nginx -t`, certificate renewal dry-run, and public route/media probes -- all pass before completion.
 - `git diff --check` and applicable backend/storefront/CMS builds -- clean output or documented pre-existing blockers.

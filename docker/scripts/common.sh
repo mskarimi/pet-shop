@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/compose.production.yml"
-ENV_FILE="$ROOT_DIR/.env.production"
+ENV_FILE="${PETSHOP_RUNTIME_ENV_FILE:-$ROOT_DIR/.env.production}"
 
 require_environment() {
   [[ -f "$ENV_FILE" ]] || { echo "Missing $ENV_FILE; copy .env.production.example and set real values." >&2; exit 1; }

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+primary="${APPLICATION_ENV_FILE:-$root/.env.production}"
+supplemental="${APPLICATION_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
+inputs=("$primary")
+[[ -r "$primary" ]] || { echo '[BLOCKED] .env.production'; echo 'Required for: Application deployment inputs' >&2; exit 1; }
+[[ -r "$supplemental" ]] && inputs+=("$supplemental")
+node "$root/scripts/deploy/application/runtime-env.mjs" "${inputs[@]}"
+
+getenv() { node "$root/scripts/deploy/infrastructure/runtime-env.mjs" --get "$1" "$primary"; }
+host="$(getenv APPLICATION_VPS_PUBLIC_HOST)"; user="$(getenv APPLICATION_VPS_SSH_USER)"; port="$(getenv APPLICATION_VPS_SSH_PORT)"
+pems=()
+while IFS= read -r pem; do pems+=("$pem"); done < <(find "$root" -maxdepth 1 -type f -name '*.pem' -print)
+[[ ${#pems[@]} -eq 1 ]] || { echo '[BLOCKED] root PEM file'; echo 'Required for: strict Application VPS SSH authentication' >&2; exit 1; }
+chmod 600 "${pems[0]}"
+known_file="$(getenv VERIFIED_KNOWN_HOSTS_FILE 2>/dev/null || true)"
+[[ -r "$known_file" ]] || known_file="$HOME/.ssh/known_hosts"
+(ssh-keygen -F "$host" -f "$known_file" >/dev/null 2>&1 || ssh-keygen -F "[$host]:$port" -f "$known_file" >/dev/null 2>&1) || { echo '[BLOCKED] verified SSH host key'; echo 'Required for: strict Application VPS SSH authentication' >&2; exit 1; }
+
+control_path="/tmp/pet-shop-application-$$.sock"
+cleanup() { ssh -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlPath="$control_path" -O exit "$user@$host" >/dev/null 2>&1 || true; rm -f "$control_path"; }
+trap cleanup EXIT
+ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=auto -o ControlPersist=120 -o ControlPath="$control_path")
+connected=false
+for attempt in 1 2 3 4 5; do
+  if ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then connected=true; break; fi
+  echo "[WARN] strict SSH ControlMaster attempt $attempt failed; retrying" >&2; sleep 5
+done
+$connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
+
+bundle="$(mktemp -d)"; trap 'rm -rf "$bundle"; cleanup' EXIT
+install -d "$bundle/scripts" "$bundle/docker/nginx/templates" "$bundle/docker/nginx" "$bundle/docker/scripts" "$bundle/apps"
+cp "$root/compose.production.yml" "$bundle/"
+cp "$root/scripts/deploy/application/remote-deploy.sh" "$bundle/remote-deploy.sh"
+cp "$root/scripts/production/dotenv.py" "$bundle/dotenv.py"
+cp "$root/docker/nginx/nginx.conf" "$root/docker/nginx/proxy_params" "$bundle/docker/nginx/"
+cp "$root/docker/nginx/templates/"*.template "$bundle/docker/nginx/templates/"
+cp "$root/docker/scripts/"{common.sh,verify-remote-services.sh,health-check.sh,migrate-backend.sh,migrate-cms.sh} "$bundle/docker/scripts/"
+cp "$primary" "$bundle/input-primary"
+[[ ${#inputs[@]} -eq 2 ]] && cp "$supplemental" "$bundle/input-supplemental"
+node "$root/scripts/deploy/application/runtime-env.mjs" --render "${inputs[@]}" >"$bundle/runtime"
+chmod 0600 "$bundle/runtime"
+COPYFILE_DISABLE=1 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" 'sudo install -d -m 0700 /opt/pet-shop-application/staging && sudo tar -xzf - -C /opt/pet-shop-application/staging && sudo bash /opt/pet-shop-application/staging/remote-deploy.sh'

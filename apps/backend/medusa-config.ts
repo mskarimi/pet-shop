@@ -79,7 +79,10 @@ module.exports = defineConfig({
         ssl: false,
       },
     },
-    redisUrl: process.env.REDIS_URL,
+    // Redis is deliberately not provisioned on the current two-VPS topology.
+    // Leave the Medusa cache/event adapter unconfigured until a managed Redis
+    // service is explicitly introduced; do not substitute an in-memory server.
+    redisUrl: process.env.REDIS_URL || undefined,
     http: {
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,
