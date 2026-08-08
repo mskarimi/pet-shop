@@ -8,7 +8,7 @@ mc admin user add private-minio "$MINIO_MEDUSA_ACCESS_KEY" "$MINIO_MEDUSA_SECRET
 mc admin user add private-minio "$MINIO_STRAPI_ACCESS_KEY" "$MINIO_STRAPI_SECRET_KEY" >/dev/null
 
 cat >/tmp/medusa-policy.json <<POLICY
-{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:PutObjectAcl","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"],"Resource":["arn:aws:s3:::$MINIO_MEDUSA_BUCKET/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation","s3:ListBucketMultipartUploads"],"Resource":["arn:aws:s3:::$MINIO_MEDUSA_BUCKET"]}]}
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"],"Resource":["arn:aws:s3:::$MINIO_MEDUSA_BUCKET/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation","s3:ListBucketMultipartUploads"],"Resource":["arn:aws:s3:::$MINIO_MEDUSA_BUCKET"]}]}
 POLICY
 cat >/tmp/strapi-policy.json <<POLICY
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"],"Resource":["arn:aws:s3:::$MINIO_STRAPI_BUCKET/*"]},{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation","s3:ListBucketMultipartUploads"],"Resource":["arn:aws:s3:::$MINIO_STRAPI_BUCKET"]}]}
@@ -22,3 +22,9 @@ mc anonymous set download "private-minio/$MINIO_MEDUSA_BUCKET"
 mc anonymous set download "private-minio/$MINIO_STRAPI_BUCKET"
 mc ls "private-minio/$MINIO_MEDUSA_BUCKET" >/dev/null
 mc ls "private-minio/$MINIO_STRAPI_BUCKET" >/dev/null
+mc alias set medusa-app http://minio:9000 "$MINIO_MEDUSA_ACCESS_KEY" "$MINIO_MEDUSA_SECRET_KEY" >/dev/null
+mc alias set strapi-app http://minio:9000 "$MINIO_STRAPI_ACCESS_KEY" "$MINIO_STRAPI_SECRET_KEY" >/dev/null
+mc ls "medusa-app/$MINIO_MEDUSA_BUCKET" >/dev/null
+mc ls "strapi-app/$MINIO_STRAPI_BUCKET" >/dev/null
+! mc ls "medusa-app/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1
+! mc ls "strapi-app/$MINIO_MEDUSA_BUCKET" >/dev/null 2>&1

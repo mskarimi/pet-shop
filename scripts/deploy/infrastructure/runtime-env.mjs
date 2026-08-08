@@ -39,8 +39,9 @@ const files = process.argv.slice(2);
 if (!files.length) throw new Error("usage: runtime-env.mjs <dotenv-file> [...]");
 const values = new Map();
 for (const file of files) for (const [key, value] of readDotenv(file)) {
-  if (values.has(key) && values.get(key) !== value) throw new Error(`conflicting value for ${key}`);
-  values.set(key, value);
+  // The first file is authoritative; supplemental immutable inputs fill only
+  // absent values and must never override current deployment configuration.
+  if (!values.has(key)) values.set(key, value);
 }
 const required = [
   "INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP",

@@ -19,7 +19,8 @@ fi
 
 install -d -m 0700 "$root/runtime"
 sed "s/{{APPLICATION_VPS_PRIVATE_IP}}/$application_ip/g" "$root/postgres/pg_hba.conf.template" >"$root/runtime/pg_hba.conf"
-chmod 0600 "$root/runtime/pg_hba.conf" "$environment"
+chmod 0644 "$root/runtime/pg_hba.conf"
+chmod 0600 "$environment"
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d postgres minio
 for service in postgres minio; do
