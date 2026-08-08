@@ -1,19 +1,26 @@
 # Infrastructure VPS
 
-This repository does not manage the infrastructure VPS with the application Compose project. It owns PostgreSQL, MinIO, Redis, and their data/backup lifecycle. Medusa uses Redis for production session storage through `projectConfig.redisUrl`.
+This host runs only PostgreSQL 18 and MinIO. It never receives the application repository, application containers, Nginx, or Redis.
 
-## PostgreSQL
+## Deploy
 
-Create separate existing databases and least-privilege users for Medusa and Strapi. Set `listen_addresses` to the private/VPN interface, add exact Application-VPS private IP/CIDR entries to `pg_hba.conf`, use TLS where available, and firewall `5432` to the Application VPS plus limited administrator addresses only. Never expose `5432` broadly. Configure connection limits for both application pools and test URLs from the Application VPS before deployment.
+Provide all infrastructure and SSH values in the immutable local `.env.production`, place exactly one PEM in the repository root, ensure the target host key is already trusted, then run:
 
-Backup with `pg_dump --format=custom --dbname="$MEDUSA_DATABASE_URL" > medusa.dump` (repeat for Strapi). Restore only in a maintenance window using `pg_restore` against a deliberately selected target database; test restore and retention off-host.
+```sh
+pnpm deploy:infrastructure
+```
 
-## MinIO
+The current transition may also read the ignored `.env.pro.backup.db` as a supplemental immutable source. Future deployments need only `.env.production`; see `docker/infrastructure/.env.production.example` for nonsecret variable names. The deployer copies a minimal `/opt/pet-shop-infrastructure/.env.runtime` with mode `0600`; it does not transfer application/GitHub secrets.
 
-Expose S3 API only to the Application VPS/private network. Keep Console on a separately authenticated/restricted infrastructure hostname; never proxy it through `/media`. Create `pet-shop-medusa` and `pet-shop-strapi`; grant each application credential only its required bucket operations. Public anonymous policy may allow GET/HEAD only for these buckets. Back up with versioning, replication, or `mc mirror` to a separate protected target; test restoration.
+It requires `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` in addition to the database and application MinIO credentials. It refuses untrusted SSH hosts, missing values, a private IP not assigned to the target, or an unsafe initial firewall source.
 
-The application VPS accesses S3 through `MINIO_S3_ENDPOINT`; Nginx accesses its private host/port only to serve fixed public buckets. Both values must resolve over private/VPN networking.
+## Network and data contract
 
-## Redis
+- PostgreSQL binds only to `INFRASTRUCTURE_VPS_PRIVATE_IP:5432`; HBA and UFW permit only `APPLICATION_VPS_PRIVATE_IP` using SCRAM.
+- MinIO API binds only to `INFRASTRUCTURE_VPS_PRIVATE_IP:9000`; the Console binds only to `127.0.0.1:9001`. UFW permits the API only from the Application VPS.
+- On a fresh UFW host, the deployer first permits `ADMIN_PUBLIC_IP` on the configured SSH port, verifies it matches the current SSH source, then enables deny-incoming rules. Existing UFW policy is extended, never reset.
+- Named Docker volumes preserve PostgreSQL and MinIO data across container recreation and reboot. Deployment never drops databases/roles, deletes buckets, or removes volumes.
+- Database names are derived from `MEDUSA_DATABASE_URL` and `STRAPI_DATABASE_URL`; separate non-superuser roles own only their respective databases.
+- `quay.io/minio/mc` creates the fixed Medusa/Strapi buckets idempotently, assigns bucket-scoped credentials, and preserves the existing GET/HEAD-only anonymous download policy for those two media buckets. It never grants anonymous writes or makes arbitrary buckets public.
 
-Run Redis on the private/VPN interface, require authentication, and firewall `6379` to the Application VPS only. Set `MEDUSA_REDIS_URL` to `redis://` or TLS `rediss://`; do not publish Redis through Nginx or add it to application Compose. Back up the Redis configuration and monitor memory/eviction, but PostgreSQL remains the durable commerce system of record.
+Redis is deliberately absent. The current Application-VPS Compose still expects an external Redis URL for Medusa; resolve that separate application-runtime dependency before deploying the Application VPS rather than adding Redis to this host.

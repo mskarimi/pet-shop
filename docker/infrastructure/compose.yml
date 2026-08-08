@@ -2,31 +2,35 @@ name: pet-shop-infrastructure
 
 services:
   postgres:
-    image: postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?required}
+      POSTGRES_DB: postgres
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
       MEDUSA_DB_USER: ${MEDUSA_DB_USER:?required}
       MEDUSA_DB_PASSWORD: ${MEDUSA_DB_PASSWORD:?required}
+      MEDUSA_DATABASE_NAME: ${MEDUSA_DATABASE_NAME:?required}
       STRAPI_DB_USER: ${STRAPI_DB_USER:?required}
       STRAPI_DB_PASSWORD: ${STRAPI_DB_PASSWORD:?required}
+      STRAPI_DATABASE_NAME: ${STRAPI_DATABASE_NAME:?required}
     ports:
       - "${INFRASTRUCTURE_VPS_PRIVATE_IP:?required}:5432:5432"
     volumes:
       - postgres18-data:/var/lib/postgresql
-      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
-      - ./postgres/01-create-application-databases.sh:/docker-entrypoint-initdb.d/01-create-application-databases.sh:ro
-    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+      - ./runtime/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./postgres/reconcile.sh:/usr/local/bin/reconcile-app-databases:ro
+    command: ["postgres", "-c", "listen_addresses=*", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    image: ${MINIO_IMAGE:-quay.io/minio/minio:latest}
     restart: unless-stopped
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?required}
@@ -43,9 +47,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   minio-init:
-    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    image: ${MINIO_MC_IMAGE:-quay.io/minio/mc:latest}
     restart: "no"
     depends_on:
       minio:
@@ -63,23 +68,6 @@ services:
       - ./minio/initialize.sh:/initialize.sh:ro
     entrypoint: ["/bin/sh", "/initialize.sh"]
 
-  redis:
-    image: redis:7.4-alpine@sha256:e7723ff73d963f5cc6d9c4643ea3d989527a402a319239054e9472a7fb9219a2
-    restart: unless-stopped
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
-    command: ["sh", "-ec", "exec redis-server --appendonly yes --save 60 1000 --requirepass \"$$REDIS_PASSWORD\""]
-    ports:
-      - "${INFRASTRUCTURE_VPS_PRIVATE_IP:?required}:6379:6379"
-    volumes:
-      - redis-data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -qx PONG"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
 volumes:
   postgres18-data:
   minio-data:
-  redis-data:

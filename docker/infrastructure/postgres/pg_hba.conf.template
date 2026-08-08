@@ -1,0 +1,3 @@
+# Generated on the Infrastructure VPS from this template; do not commit runtime values.
+local   all             all                                     trust
+host    all             all             {{APPLICATION_VPS_PRIVATE_IP}}/32  scram-sha-256
