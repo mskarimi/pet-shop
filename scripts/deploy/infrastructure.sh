@@ -6,7 +6,15 @@ primary="${INFRASTRUCTURE_ENV_FILE:-$root/.env.production}"
 supplemental="${INFRASTRUCTURE_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
 runtime="$(mktemp)"
 bundle="$(mktemp -d)"
-cleanup() { rm -f "$runtime"; rm -rf "$bundle"; }
+control_path="/tmp/pet-shop-infrastructure-$$.sock"
+pems=()
+cleanup() {
+  if [[ -n "${host:-}" && -n "${user:-}" && -n "${port:-}" && -n "${known_file:-}" && ${#pems[@]} -eq 1 ]]; then
+    ssh -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlPath="$control_path" -O exit "$user@$host" >/dev/null 2>&1 || true
+  fi
+  rm -f "$runtime" "$control_path"
+  rm -rf "$bundle"
+}
 trap cleanup EXIT
 
 [[ -r "$primary" ]] || { echo '[BLOCKED] .env.production is unreadable' >&2; exit 1; }
@@ -28,7 +36,8 @@ chmod 600 "${pems[0]}"
 known_file="$(node "$root/scripts/deploy/infrastructure/runtime-env.mjs" --get VERIFIED_KNOWN_HOSTS_FILE "$primary" 2>/dev/null || true)"
 [[ -r "$known_file" ]] || known_file="/Users/sadegh/.ssh/known_hosts"
 (ssh-keygen -F "$host" -f "$known_file" >/dev/null 2>&1 || ssh-keygen -F "[$host]:$port" -f "$known_file" >/dev/null 2>&1) || { echo '[BLOCKED] no verified SSH host key is registered' >&2; exit 1; }
-ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file")
+ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=auto -o ControlPersist=120 -o ControlPath="$control_path")
+ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"
 ssh "${ssh_options[@]}" "$user@$host" 'sudo -n true; command -v docker >/dev/null; sudo docker compose version >/dev/null; echo "[PASS] remote Docker and sudo available"'
 
 install -d "$bundle/postgres" "$bundle/minio"

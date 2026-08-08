@@ -11,6 +11,7 @@ This pnpm 10 monorepo contains the Medusa backend, Next.js storefront, and a Str
 5. Make the smallest scoped change. Do not bypass Medusa workflows, React Query invalidation, server-only auth headers, RTL, or i18next.
 6. Run the narrowest existing checks, then `git diff --check`. Record checks that cannot run.
 7. Blog delivery uses Strapi only: map Strapi payloads once in the storefront server boundary, fetch published content only, render Markdown without raw HTML, and keep tokens/webhook secrets server-only. See `apps/storefront/docs/architecture/blog-system.md`.
+8. For any server provisioning, deployment, deployment maintenance, or deployment review, read and enforce [deployment policy](docs/deployment/policy.md). UFW is externally managed and project tooling must not mutate it.
 
 ## Commands
 

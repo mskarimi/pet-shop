@@ -43,7 +43,7 @@ for (const file of files) for (const [key, value] of readDotenv(file)) {
   values.set(key, value);
 }
 const required = [
-  "INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP", "ADMIN_PUBLIC_IP", "INFRASTRUCTURE_VPS_SSH_PORT",
+  "INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP",
   "POSTGRES_SUPERUSER_PASSWORD", "MEDUSA_DB_USER", "MEDUSA_DB_PASSWORD", "MEDUSA_DATABASE_URL",
   "STRAPI_DB_USER", "STRAPI_DB_PASSWORD", "STRAPI_DATABASE_URL", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD",
   "MINIO_MEDUSA_ACCESS_KEY", "MINIO_MEDUSA_SECRET_KEY", "MINIO_STRAPI_ACCESS_KEY", "MINIO_STRAPI_SECRET_KEY",
@@ -51,7 +51,7 @@ const required = [
 ];
 const missing = required.filter((key) => !values.get(key));
 if (missing.length) throw new Error(missing.map((key) => `${key}=missing`).join("\n"));
-for (const key of ["INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP", "ADMIN_PUBLIC_IP"]) if (isIP(values.get(key)) !== 4) throw new Error(`${key}=must-be-an-IPv4-address`);
+for (const key of ["INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP"]) if (isIP(values.get(key)) !== 4) throw new Error(`${key}=must-be-an-IPv4-address`);
 for (const key of ["MEDUSA_DB_USER", "STRAPI_DB_USER"]) if (!identifierPattern.test(values.get(key))) throw new Error(`${key}=invalid-identifier`);
 for (const key of ["MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET"]) if (!bucketPattern.test(values.get(key))) throw new Error(`${key}=invalid-bucket-name`);
 function databaseName(key) {
@@ -65,7 +65,7 @@ values.set("MEDUSA_DATABASE_NAME", databaseName("MEDUSA_DATABASE_URL"));
 values.set("STRAPI_DATABASE_NAME", databaseName("STRAPI_DATABASE_URL"));
 if (values.get("MEDUSA_DATABASE_NAME") === values.get("STRAPI_DATABASE_NAME")) throw new Error("database names must differ");
 const output = [
-  "INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP", "ADMIN_PUBLIC_IP", "INFRASTRUCTURE_VPS_SSH_PORT",
+  "INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP",
   "POSTGRES_SUPERUSER_PASSWORD", "MEDUSA_DB_USER", "MEDUSA_DB_PASSWORD", "MEDUSA_DATABASE_NAME",
   "STRAPI_DB_USER", "STRAPI_DB_PASSWORD", "STRAPI_DATABASE_NAME", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD",
   "MINIO_MEDUSA_ACCESS_KEY", "MINIO_MEDUSA_SECRET_KEY", "MINIO_STRAPI_ACCESS_KEY", "MINIO_STRAPI_SECRET_KEY",

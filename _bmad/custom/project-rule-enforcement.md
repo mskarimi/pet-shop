@@ -16,6 +16,7 @@ Before planning, modifying, generating, reviewing, or validating code, configura
 8. Inspect local implementations required by those rules before choosing an approach. Record the concrete files, services, hooks, modules, workflows, schemas, callers, tests, and documentation that establish the pattern.
 9. Verify the proposed approach against every active constraint. Reject shortcuts that violate a rule even when they appear simpler. For multi-project work, also validate cross-project contracts (API schemas/errors/authentication, OpenAPI, shared types, and currency/data transformations as applicable).
 10. Start implementation only after all prior steps are complete.
+11. For server provisioning, deployment, deployment maintenance, or deployment QA/review, read `docs/deployment/policy.md` as a mandatory shared constraint. Verify executable deployment paths do not mutate UFW; UFW inspection is diagnostics-only, while service bindings and private-network controls enforce isolation.
 
 The checklists must remain active through planning, coding, testing, validation, review, and reporting. Before modifying each file, recompute its applicable scope from the task plus its repository, project, ancestor, and nearest instruction files. When work crosses into another project or a nested directory, reload and apply that scope before editing there.
 
