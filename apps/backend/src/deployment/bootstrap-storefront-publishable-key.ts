@@ -80,9 +80,9 @@ export default async function bootstrapStorefrontPublishableKey({
     args: [{ name: "filters", value: { api_key_id: key.id } }],
     fields: ["api_key_id", "sales_channel_id"],
   });
-  if (!links.some((link) => link.sales_channel_id === channels[0].id)) {
+  if (!links.some((link) => link.sales_channel_id === channel.id)) {
     await linkSalesChannelsToApiKeyWorkflow(container).run({
-      input: { id: key.id, add: [channels[0].id] },
+      input: { id: key.id, add: [channel.id] },
     });
   }
   const outputFile = process.env.DEPLOYMENT_PUBLISHABLE_KEY_FILE;
