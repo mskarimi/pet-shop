@@ -10,7 +10,7 @@ Browser-owned internal traffic uses same-origin responsibility paths; server cod
 | `/media/commerce/*` | Medusa public bucket | Next rewrite | Edge GET/HEAD to fixed bucket |
 | `/media/content/*` | Strapi public bucket | Next rewrite | Edge GET/HEAD to fixed bucket |
 
-`next.config.js` enables external rewrites only in development. Production routes commerce/content/media directly at `docker/nginx/templates/app.conf.template`; it preserves methods, bodies, statuses, query strings, `Cookie`, `Authorization`, `Set-Cookie`, content headers, validators, conditional/range requests, and trusted forwarding headers. It must not expose Strapi Admin, MinIO Admin, other buckets/resources, or a caller-selected upstream. See the [deployment edge guide](../../../../docs/deployment/nginx.md).
+`next.config.js` and its rewrite definitions are intentionally unchanged: the existing routing configuration activates them for development, where Next remains the local proxy and no local Nginx is required. Production receives the same commerce/content/media paths at Nginx first, before the Storefront catch-all in [`production.conf.template`](../../../../docker/nginx/templates/production.conf.template). Thus those requests do not traverse Next.js even though the rewrite configuration remains present. Service proxies preserve methods, bodies, statuses, query strings, `Cookie`, `Authorization`, `Set-Cookie`, content headers, and forwarding headers; media preserves validators and conditional/range requests but intentionally hides upstream `Set-Cookie`. It must not expose Strapi Admin on the main domain, MinIO Admin, other buckets/resources, or a caller-selected upstream. See the [deployment edge guide](../../../../docs/deployment/nginx.md).
 
 ## Boundaries
 

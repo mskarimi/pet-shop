@@ -26,17 +26,22 @@ server {
   location = /api/commerce/store { proxy_pass http://backend_upstream/store; include /etc/nginx/proxy_params; }
   location ^~ /api/commerce/store/ { proxy_pass http://backend_upstream/store/; include /etc/nginx/proxy_params; }
   location ^~ /api/commerce/payment/ { proxy_pass http://backend_upstream/payment/; include /etc/nginx/proxy_params; }
+  location = /api/commerce { return 404; }
   location ^~ /api/commerce/ { return 404; }
   location = /api/content/articles { proxy_pass http://cms_upstream/api/articles; include /etc/nginx/proxy_params; }
   location ^~ /api/content/articles/ { proxy_pass http://cms_upstream/api/articles/; include /etc/nginx/proxy_params; }
   location = /api/content/categories { proxy_pass http://cms_upstream/api/categories; include /etc/nginx/proxy_params; }
   location ^~ /api/content/categories/ { proxy_pass http://cms_upstream/api/categories/; include /etc/nginx/proxy_params; }
+  location = /api/content { return 404; }
   location ^~ /api/content/ { return 404; }
   location ^~ /api/app/ { proxy_pass http://storefront_upstream; include /etc/nginx/proxy_params; }
   location ^~ /media/medusa/ { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_MEDUSA_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
+  location = /media/commerce { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_MEDUSA_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
   location ^~ /media/commerce/ { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_MEDUSA_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
   location ^~ /media/strapi/ { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_STRAPI_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
+  location = /media/content { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_STRAPI_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
   location ^~ /media/content/ { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_STRAPI_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
+  location = /media { return 404; }
   location ^~ /media/ { return 404; }
   location / { proxy_pass http://storefront_upstream; include /etc/nginx/proxy_params; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection $connection_upgrade; }
 }
