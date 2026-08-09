@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+component="${1:-full}"
+case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; exit 1 ;; esac
+export COMPOSE_PARALLEL_LIMIT=1
 root=/opt/pet-shop-application
 stage="$root/staging"
 repo="$root/repository"
@@ -30,8 +33,8 @@ echo '[PASS] UFW inspected; no UFW mutation performed'
 ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$(getenv APPLICATION_VPS_PRIVATE_IP)" >/dev/null || { echo '[BLOCKED] Application private IP is not assigned'; exit 1; }
 infra_ip="$(getenv INFRASTRUCTURE_VPS_PRIVATE_IP)"
 ip route get "$infra_ip" >/dev/null || { echo '[BLOCKED] Infrastructure private route is unavailable'; exit 1; }
-for port in 5432 9000; do timeout 5 bash -c "</dev/tcp/$infra_ip/$port" >/dev/null || { echo "[BLOCKED] Infrastructure private TCP $infra_ip:$port"; exit 1; }; done
-echo '[PASS] Infrastructure PostgreSQL and MinIO private TCP connectivity'
+for port in 5432 9000 6379; do timeout 5 bash -c "</dev/tcp/$infra_ip/$port" >/dev/null || { echo "[BLOCKED] Infrastructure private TCP $infra_ip:$port"; exit 1; }; done
+echo '[PASS] Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity'
 ensure_docker() {
   if command -v docker >/dev/null && docker version >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then return; fi
   . /etc/os-release
@@ -97,21 +100,59 @@ docker run --rm --entrypoint /bin/sh \
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
 cd "$repo"
-docker compose --env-file "$runtime" -f compose.production.yml build backend backend-migration cms
-PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/verify-remote-services.sh
-PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
-PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-cms.sh
-key_file="$(mktemp "$root/runtime/.publishable-key.XXXXXX")"
-chmod 0666 "$key_file"
-docker compose --env-file "$runtime" -f compose.production.yml run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/migration-scripts/bootstrap-storefront-publishable-key.ts >/dev/null 2>&1 || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap failed'; exit 1; }
-publishable_key="$(<"$key_file")"
-[[ "$publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap did not return a valid key'; exit 1; }
-printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$publishable_key" >>"$runtime"
-rm -f "$key_file"
-key_file=""
-unset publishable_key
-docker compose --env-file "$runtime" -f compose.production.yml build storefront
-docker compose --env-file "$runtime" -f compose.production.yml up -d --remove-orphans
+available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
+available_disk_mb="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
+[[ "$available_mem_mb" -ge 1024 ]] || { echo '[BLOCKED] available memory'; echo 'Required for: sequential production image build (minimum 1024 MiB available)' >&2; exit 1; }
+[[ "$available_disk_mb" -ge 8192 ]] || { echo '[BLOCKED] available disk'; echo 'Required for: sequential production image build (minimum 8192 MiB available)' >&2; exit 1; }
+echo '[PASS] resource preflight permits sequential source builds'
+
+compose() { docker compose --env-file "$runtime" -f compose.production.yml "$@"; }
+assert_real_medusa_redis() {
+  [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
+  compose run --rm --no-deps -T backend-migration node -e 'const Redis=require("ioredis"); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
+  compose run --rm --no-deps -T backend-migration sh -ec 'for required in "redisUrl: process.env.REDIS_URL" "@medusajs/event-bus-redis" "@medusajs/workflow-engine-redis" "@medusajs/locking-postgres"; do grep -Fq "$required" /workspace/apps/backend/medusa-config.ts || exit 1; done' || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
+}
+bootstrap_publishable_key() {
+  key_file="$(mktemp "$root/runtime/.publishable-key.XXXXXX")"
+  chmod 0666 "$key_file"
+  compose run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/migration-scripts/bootstrap-storefront-publishable-key.ts >/dev/null 2>&1 || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap failed'; exit 1; }
+  publishable_key="$(<"$key_file")"
+  [[ "$publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap did not return a valid key'; exit 1; }
+  grep -q '^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=' "$runtime" || printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$publishable_key" >>"$runtime"
+  rm -f "$key_file"
+  key_file=""
+  unset publishable_key
+}
+
+if [[ "$component" == full || "$component" == backend || "$component" == storefront ]]; then
+  compose build backend-migration
+  assert_real_medusa_redis
+  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
+  echo '[PASS] Medusa migration completed with private PostgreSQL authentication'
+  bootstrap_publishable_key
+fi
+if [[ "$component" == full || "$component" == backend ]]; then
+  compose build backend
+  compose up -d --wait --no-deps backend
+fi
+if [[ "$component" == full || "$component" == cms ]]; then
+  compose build cms
+  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-cms.sh
+  echo '[PASS] Strapi migration/bootstrap completed with private PostgreSQL authentication'
+  compose up -d --wait --no-deps cms
+fi
+if [[ "$component" == full || "$component" == storefront ]]; then
+  compose build storefront
+  compose up -d --wait --no-deps storefront
+fi
+if [[ "$component" == full ]]; then
+  compose up -d --wait --no-deps nginx
+fi
+if [[ "$component" != full ]]; then
+  echo "[PASS] $component component converged with sequential build/start and Compose health wait"
+  exit 0
+fi
 PETSHOP_RUNTIME_ENV_FILE="$runtime" PETSHOP_SKIP_PUBLIC_EDGE=true ./docker/scripts/health-check.sh
 if [[ "$NGINX_PHASE" == bootstrap ]]; then
   expected_ip="$(getenv APPLICATION_VPS_PUBLIC_IP)"
@@ -124,15 +165,17 @@ if [[ "$NGINX_PHASE" == bootstrap ]]; then
   [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/privkey.pem" ]] || { echo '[BLOCKED] TLS certificate files were not created'; exit 1; }
   sed -i "s/^NGINX_PHASE=.*/NGINX_PHASE='production'/" "$runtime"
   NGINX_PHASE=production
-  docker compose --env-file "$runtime" -f compose.production.yml up -d --no-deps --force-recreate nginx
+  compose up -d --wait --no-deps --force-recreate nginx
 fi
 PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
 docker ps --format '{{.Names}} {{.Ports}}'
 ss -lntp
 for service in backend storefront cms; do
-  container="$(docker compose --env-file "$runtime" -f compose.production.yml ps -q "$service")"
+  container="$(compose ps -q "$service")"
   [[ -n "$container" ]] || { echo "[BLOCKED] $service container is missing"; exit 1; }
   ! docker inspect --format '{{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$port}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$container" | grep -Eq '=(0\.0\.0\.0|::|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+):' || { echo "[BLOCKED] $service has a host port binding"; exit 1; }
 done
-! docker ps --format '{{.Image}}' | grep -qi redis || { echo '[BLOCKED] Redis container is present'; exit 1; }
-echo '[PASS] Application stack converged without Redis and without public application container ports'
+! docker ps -a --format '{{.Image}}' | grep -qi '^redis' || { echo '[BLOCKED] Redis container is present on the Application VPS'; exit 1; }
+! docker volume ls --format '{{.Name}}' | grep -qi redis || { echo '[BLOCKED] Redis volume is present on the Application VPS'; exit 1; }
+! ss -lnt | grep -E ':(6379)\b' >/dev/null || { echo '[BLOCKED] Redis listener is present on the Application VPS'; exit 1; }
+echo '[PASS] Application stack converged with private Infrastructure Redis and without local Redis or public application container ports'

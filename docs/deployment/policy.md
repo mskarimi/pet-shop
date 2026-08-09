@@ -14,6 +14,13 @@ Firewall state never compensates for an incorrect Docker bind. Infrastructure de
 
 - PostgreSQL publishes only on the Infrastructure private IP, restricts clients with `listen_addresses` and `pg_hba.conf`, and uses separate application roles.
 - MinIO API publishes only on that private IP; its Console is loopback-only unless explicitly approved otherwise.
+- Redis is Infrastructure-only, private-only, authenticated, persistent, and resource-constrained. It is required only for Medusa production session/event/workflow responsibilities, binds only to the Infrastructure private IP, uses `maxmemory-policy noeviction`, and is never published or run on an Application VPS.
 - Application deployments use the approved Docker/Nginx exposure architecture independently of UFW. Public-port provider/OS firewall decisions are external unless explicitly authorized.
 
 Every deployer inspects `docker ps`, safe `docker inspect` port-binding data, and `ss -lntp`. It blocks unexpected `0.0.0.0`, `:::`, or public-IP bindings for sensitive services. Preserve strict SSH host-key verification and existing SSH policy; do not use UFW to solve SSH scanner or `MaxStartups` problems.
+
+## Resource-constrained Application VPSes
+
+Application deployment favors convergence over speed. It establishes one strict SSH ControlMaster TCP connection and multiplexes transfer, remote execution, and validation over it. Admission retries are sequential and bounded; deployment never changes `sshd`, provider limits, or `MaxStartups`.
+
+Application image builds, database migrations, Redis/MinIO checks, service starts, and public HTTP checks are sequential. The deployer sets `COMPOSE_PARALLEL_LIMIT=1`, performs a lightweight memory/disk/Docker resource preflight before source builds, and blocks rather than starting resource-heavy concurrent work on an insufficient host. Redis remains Infrastructure-only.

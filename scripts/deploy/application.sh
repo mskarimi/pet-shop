@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+component="${1:-full}"
+case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; echo 'Required for: full, backend, storefront, or cms deployment selection' >&2; exit 1 ;; esac
 primary="${APPLICATION_ENV_FILE:-$root/.env.production}"
 supplemental="${APPLICATION_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
 inputs=("$primary")
@@ -24,12 +26,13 @@ cleanup() { ssh -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChec
 trap cleanup EXIT
 ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=auto -o ControlPersist=120 -o ControlPath="$control_path")
 connected=false
-for attempt in 1 2 3 4 5; do
+for attempt in 1 2 3; do
   # ConnectTimeout does not cover an SSH server that accepts TCP then stalls
   # before sending its banner (for example, transient MaxStartups pressure).
   # Preserve strict host verification while bounding each pre-auth attempt.
   if perl -e 'alarm shift; exec @ARGV' 20 ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then connected=true; break; fi
-  echo "[WARN] strict SSH ControlMaster attempt $attempt failed; retrying" >&2; sleep 5
+  echo "[WARN] strict SSH ControlMaster attempt $attempt failed; retrying" >&2
+  [[ "$attempt" -eq 3 ]] || sleep "$((attempt * 5))"
 done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
 
@@ -45,4 +48,4 @@ cp "$primary" "$bundle/input-primary"
 [[ ${#inputs[@]} -eq 2 ]] && cp "$supplemental" "$bundle/input-supplemental"
 node "$root/scripts/deploy/application/runtime-env.mjs" --render "${inputs[@]}" >"$bundle/runtime"
 chmod 0600 "$bundle/runtime"
-COPYFILE_DISABLE=1 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" 'sudo install -d -m 0700 /opt/pet-shop-application/staging && sudo tar -xzf - -C /opt/pet-shop-application/staging && sudo bash /opt/pet-shop-application/staging/remote-deploy.sh'
+COPYFILE_DISABLE=1 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" "sudo install -d -m 0700 /opt/pet-shop-application/staging && sudo tar -xzf - -C /opt/pet-shop-application/staging && sudo bash /opt/pet-shop-application/staging/remote-deploy.sh '$component'"

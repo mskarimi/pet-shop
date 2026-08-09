@@ -44,7 +44,7 @@ context:
 - Affected applications: backend runtime/admin and Redis contract; storefront runtime/public same-origin routes; CMS production server/proxy/media runtime; no business/API contract changes.
 - Instructions reviewed: root plus backend, storefront, CMS `AGENTS.md`; deployment must retain generated OpenAPI, CORS, RTL, blog, MinIO, workflow, and data-safety contracts.
 - Architecture evidence: `compose.production.yml`, `docker/nginx/templates/app.conf.template`, `docker/scripts/*`, backend `medusa-config.ts`, CMS config, storefront routing contract, and the completed two-VPS deployment spec.
-- Deployment constraints: Compose is application-only; current Nginx route set must gain distinct `www`, panel, CMS, ACME, canonical/alias media vhosts without generic storage routing; Redis is intentionally absent.
+- Deployment constraints: Compose is application-only; current Nginx route set must gain distinct `www`, panel, CMS, ACME, canonical/alias media vhosts without generic storage routing; Redis is Infrastructure-only and private-only, with no Application VPS Redis service.
 
 ## Code Map
 
@@ -75,7 +75,7 @@ context:
 
 The existing public media namespaces (`commerce`/`content`) remain permanent internal-proxy aliases for the new canonical (`medusa`/`strapi`) namespaces. This avoids rewriting stored object URLs or invalidating range/image optimization behavior. Private MinIO remains HTTP only on the provider network; public TLS terminates solely at application Nginx.
 
-Current operator direction supersedes the earlier Redis premise: Redis is intentionally absent. The Application deployer and Compose environment must not require, start, or probe Redis; a future managed Redis integration requires a separately reviewed topology change.
+Current operator direction supersedes the earlier Redis premise: Medusa uses one authenticated, persistent, private Infrastructure Redis instance for server/session, Event, and Workflow responsibilities. The Application deployer derives a protected `REDIS_URL`, validates it sequentially, uses PostgreSQL locking, and blocks fake/in-memory Redis fallback. Application Compose never starts Redis.
 
 ## Verification
 

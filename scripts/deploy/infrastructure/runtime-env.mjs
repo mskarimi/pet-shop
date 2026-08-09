@@ -48,13 +48,25 @@ const required = [
   "POSTGRES_SUPERUSER_PASSWORD", "MEDUSA_DB_USER", "MEDUSA_DB_PASSWORD", "MEDUSA_DATABASE_URL",
   "STRAPI_DB_USER", "STRAPI_DB_PASSWORD", "STRAPI_DATABASE_URL", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD",
   "MINIO_MEDUSA_ACCESS_KEY", "MINIO_MEDUSA_SECRET_KEY", "MINIO_STRAPI_ACCESS_KEY", "MINIO_STRAPI_SECRET_KEY",
-  "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET",
+  "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET", "REDIS_PASSWORD",
 ];
 const missing = required.filter((key) => !values.get(key));
-if (missing.length) throw new Error(missing.map((key) => `${key}=missing`).join("\n"));
+if (missing.length) {
+  for (const key of missing) {
+    const purpose = key === "REDIS_PASSWORD"
+      ? "authenticated private Medusa Redis connection"
+      : "Infrastructure VPS deployment runtime";
+    console.error(`[BLOCKED] ${key}\nRequired for: ${purpose}`);
+  }
+  process.exit(1);
+}
 for (const key of ["INFRASTRUCTURE_VPS_PRIVATE_IP", "APPLICATION_VPS_PRIVATE_IP"]) if (isIP(values.get(key)) !== 4) throw new Error(`${key}=must-be-an-IPv4-address`);
 for (const key of ["MEDUSA_DB_USER", "STRAPI_DB_USER"]) if (!identifierPattern.test(values.get(key))) throw new Error(`${key}=invalid-identifier`);
 for (const key of ["MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET"]) if (!bucketPattern.test(values.get(key))) throw new Error(`${key}=invalid-bucket-name`);
+if (values.get("REDIS_PASSWORD").length < 32) {
+  console.error("[BLOCKED] REDIS_PASSWORD\nRequired for: a strong authenticated private Medusa Redis connection (minimum 32 characters)");
+  process.exit(1);
+}
 function databaseName(key) {
   const url = new URL(values.get(key));
   if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.pathname || url.pathname === "/") throw new Error(`${key}=invalid-postgresql-url`);
@@ -70,8 +82,9 @@ const output = [
   "POSTGRES_SUPERUSER_PASSWORD", "MEDUSA_DB_USER", "MEDUSA_DB_PASSWORD", "MEDUSA_DATABASE_NAME",
   "STRAPI_DB_USER", "STRAPI_DB_PASSWORD", "STRAPI_DATABASE_NAME", "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD",
   "MINIO_MEDUSA_ACCESS_KEY", "MINIO_MEDUSA_SECRET_KEY", "MINIO_STRAPI_ACCESS_KEY", "MINIO_STRAPI_SECRET_KEY",
-  "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET",
+  "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET", "REDIS_PASSWORD",
 ].map((key) => `${key}='${values.get(key).replaceAll("'", "'\\''")}'`);
 output.push(`MINIO_IMAGE='${values.get("MINIO_IMAGE") || "quay.io/minio/minio:latest"}'`);
 output.push(`MINIO_MC_IMAGE='${values.get("MINIO_MC_IMAGE") || "quay.io/minio/mc:latest"}'`);
+output.push(`REDIS_IMAGE='${values.get("REDIS_IMAGE") || "redis:7.4.2-alpine"}'`);
 process.stdout.write(`${output.join("\n")}\n`);

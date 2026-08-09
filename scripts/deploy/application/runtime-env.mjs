@@ -8,6 +8,7 @@ const runtimeRequired = [
   "MEDUSA_MINIO_ACCESS_KEY", "MEDUSA_MINIO_SECRET_KEY", "STRAPI_MINIO_ACCESS_KEY", "STRAPI_MINIO_SECRET_KEY", "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET",
   "APP_PUBLIC_URL", "CMS_PUBLIC_URL", "PUBLIC_DOMAIN", "WWW_DOMAIN", "PANEL_DOMAIN", "CMS_DOMAIN", "STORE_CORS", "ADMIN_CORS", "AUTH_CORS",
   "MEDUSA_JWT_SECRET", "MEDUSA_COOKIE_SECRET", "OTP_HASH_SECRET", "SMS_PROVIDER", "PAYMENT_PROVIDER_MODE",
+  "REDIS_URL",
   "BACKEND_PUBLIC_URL", "STOREFRONT_PAYMENT_RESULT_URL", "MEDUSA_FILE_PUBLIC_URL", "STRAPI_MEDIA_PUBLIC_URL", "STRAPI_REVALIDATE_SECRET", "STRAPI_VIEW_INCREMENT_SECRET",
   "STRAPI_APP_KEYS", "STRAPI_API_TOKEN_SALT", "STRAPI_ADMIN_JWT_SECRET", "STRAPI_TRANSFER_TOKEN_SALT", "STRAPI_JWT_SECRET", "STRAPI_ENCRYPTION_KEY",
   "NGINX_PHASE", "ACME_WEBROOT", "SSL_CERTIFICATE_HOST_DIR", "SSL_CERTIFICATE_PATH", "SSL_CERTIFICATE_KEY_PATH",
@@ -58,6 +59,9 @@ function derive(values) {
     setIfMissing(values, "MINIO_S3_ENDPOINT", `http://${infra}:9000`);
     setIfMissing(values, "MINIO_PROXY_HOST", infra);
   }
+  if (infra && values.get("REDIS_PASSWORD")) {
+    setIfMissing(values, "REDIS_URL", `redis://:${encodeURIComponent(values.get("REDIS_PASSWORD"))}@${infra}:6379/0`);
+  }
   setIfMissing(values, "MINIO_PROXY_SCHEME", "http");
   setIfMissing(values, "MINIO_PROXY_PORT", "9000");
   setIfMissing(values, "MINIO_REGION", "us-east-1");
@@ -104,6 +108,7 @@ const files = render ? args.slice(1) : args;
 if (!files.length) throw new Error("usage: runtime-env.mjs [--render] <dotenv-file> [...]");
 const values = merged(files);
 required(values, deploymentRequired, "Application VPS deployment connection/source");
+required(values, ["REDIS_PASSWORD"], "authenticated private Medusa Redis connection");
 required(values, ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"], "canonical Application public-domain topology");
 for (const key of ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"]) {
   if (!validDomain(values.get(key))) throw new Error(`[BLOCKED] ${key}\nRequired for: a valid canonical Application hostname`);

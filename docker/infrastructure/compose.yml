@@ -68,6 +68,24 @@ services:
       - ./minio/initialize.sh:/initialize.sh:ro
     entrypoint: ["/bin/sh", "/initialize.sh"]
 
+  redis:
+    image: ${REDIS_IMAGE:-redis:7.4.2-alpine}
+    restart: unless-stopped
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "${INFRASTRUCTURE_VPS_PRIVATE_IP:?required}:6379:6379"
+    volumes:
+      - redis-data:/data
+      - ./runtime/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    mem_limit: ${REDIS_CONTAINER_MEMORY:?required}
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(sed -n 's/^requirepass //p' /usr/local/etc/redis/redis.conf) redis-cli --no-auth-warning ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   postgres18-data:
   minio-data:
+  redis-data:

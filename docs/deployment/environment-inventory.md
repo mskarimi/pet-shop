@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- | --- |
 | `MEDUSA_DATABASE_URL` | backend `DATABASE_URL` | runtime required | secret | infrastructure | nonempty DB URL |
 | `STRAPI_DATABASE_URL` | CMS `DATABASE_URL` | runtime required | secret | infrastructure | nonempty DB URL |
+| `REDIS_PASSWORD` | Infrastructure Redis only | deployment required | secret | operator | stable value, at least 32 characters; never copied to Application runtime |
+| `REDIS_URL` | Medusa `projectConfig`, Event/Workflow modules | runtime required | secret | derived | `redis://` private Infrastructure endpoint derived from `REDIS_PASSWORD`; never printed |
 | `MINIO_S3_ENDPOINT` | backend/CMS `MINIO_ENDPOINT` | runtime required | private | derived | `http://INFRASTRUCTURE_VPS_PRIVATE_IP:9000` |
 | `MEDUSA_MINIO_ACCESS_KEY`, `MEDUSA_MINIO_SECRET_KEY` | backend S3 provider | runtime required | secret | Infrastructure handoff | mapped from scoped `MINIO_MEDUSA_*` |
 | `STRAPI_MINIO_ACCESS_KEY`, `STRAPI_MINIO_SECRET_KEY` | CMS S3 provider | runtime required | secret | Infrastructure handoff | mapped from scoped `MINIO_STRAPI_*` |
@@ -36,6 +38,6 @@
 | `NGINX_PHASE`, `ACME_WEBROOT`, `SSL_CERTIFICATE_HOST_DIR` | Nginx mounts/template | runtime required | path/nonsecret | deployer | bootstrap paths; phase follows certificate existence |
 | `SSL_CERTIFICATE_PATH`, `SSL_CERTIFICATE_KEY_PATH` | Nginx HTTPS template | production phase required | key path sensitive | derived | `/etc/letsencrypt/live/$PUBLIC_DOMAIN` |
 
-Backend internals are `9000`, storefront internals are `8000`, and CMS internals are `1337`; only Nginx publishes `80` and `443`. Redis is intentionally absent and no Redis variable is required. The application images build sequentially on this VPS: Backend, CMS, then Storefront.
+Backend internals are `9000`, storefront internals are `8000`, and CMS internals are `1337`; only Nginx publishes `80` and `443`. Redis is Infrastructure-only; no Application VPS Redis service, listener, volume, or raw password is permitted. The application images build sequentially on this VPS: Backend, CMS, then Storefront.
 
 Platform deployment readiness is separate from live-commerce readiness. With `SMS_PROVIDER=disabled`, OTP login responds with a controlled unavailable error. With `PAYMENT_PROVIDER_MODE=disabled`, online gateway payment and mock Jibimo wallet recharge are unavailable; existing wallet-balance checkout remains independent of the gateway.

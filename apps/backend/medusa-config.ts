@@ -16,6 +16,40 @@ module.exports = defineConfig({
     },
   ],
   modules: [
+    // Self-hosted defineConfig otherwise selects local Event/Workflow modules.
+    // Keep Redis limited to Medusa sessions, events, and workflows; caching is
+    // deliberately not promoted to Redis on this constrained topology.
+    {
+      resolve: "@medusajs/event-bus-redis",
+      options: {
+        redisUrl: process.env.REDIS_URL,
+        workerOptions: {
+          concurrency: 1,
+        },
+      },
+    },
+    {
+      resolve: "@medusajs/workflow-engine-redis",
+      options: {
+        redis: {
+          url: process.env.REDIS_URL,
+        },
+      },
+    },
+    // Keep locking on PostgreSQL advisory locks to avoid additional Redis
+    // locking load on the constrained Infrastructure VPS.
+    {
+      resolve: Modules.LOCKING,
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/locking-postgres",
+            id: "locking-postgres",
+            is_default: true,
+          },
+        ],
+      },
+    },
     {
       resolve: "@medusajs/medusa/file",
       options: {
@@ -79,10 +113,7 @@ module.exports = defineConfig({
         ssl: false,
       },
     },
-    // Redis is deliberately not provisioned on the current two-VPS topology.
-    // Leave the Medusa cache/event adapter unconfigured until a managed Redis
-    // service is explicitly introduced; do not substitute an in-memory server.
-    redisUrl: process.env.REDIS_URL || undefined,
+    redisUrl: process.env.REDIS_URL,
     http: {
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,

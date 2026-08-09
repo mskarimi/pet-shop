@@ -11,6 +11,7 @@ x-backend-environment: &backend-environment
   HOST: 0.0.0.0
   PORT: "9000"
   DATABASE_URL: ${MEDUSA_DATABASE_URL:?MEDUSA_DATABASE_URL is required}
+  REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
   STORE_CORS: ${STORE_CORS:?STORE_CORS is required}
   ADMIN_CORS: ${ADMIN_CORS:?ADMIN_CORS is required}
   AUTH_CORS: ${AUTH_CORS:?AUTH_CORS is required}
@@ -33,6 +34,7 @@ x-backend-environment: &backend-environment
 services:
   backend:
     image: ${BACKEND_IMAGE:-pet-shop-backend}:${IMAGE_TAG:-source}
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
@@ -50,6 +52,7 @@ services:
 
   backend-migration:
     image: ${BACKEND_MIGRATION_IMAGE:-pet-shop-backend-migration}:${IMAGE_TAG:-source}
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
@@ -60,6 +63,7 @@ services:
 
   backend-migration-debug:
     image: ${BACKEND_MIGRATION_DEBUG_IMAGE:-pet-shop-backend-migration-debug}:${IMAGE_TAG:-source}
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
@@ -72,6 +76,7 @@ services:
 
   storefront:
     image: ${STOREFRONT_IMAGE:-pet-shop-storefront}:${IMAGE_TAG:-source}
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/storefront/Dockerfile
@@ -105,6 +110,7 @@ services:
 
   cms:
     image: ${CMS_IMAGE:-pet-shop-cms}:${IMAGE_TAG:-source}
+    pull_policy: never
     build:
       context: .
       dockerfile: apps/cms/Dockerfile

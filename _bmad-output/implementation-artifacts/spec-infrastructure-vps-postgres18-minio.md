@@ -44,7 +44,7 @@ context:
 - Affected applications: no application code changes; backend/CMS configuration and deployment contracts are inspected as consumers only.
 - Instructions reviewed: `AGENTS.md`, `apps/backend/AGENTS.md`, `apps/cms/AGENTS.md`, and project rule enforcement; infrastructure changes must preserve Medusa/Strapi DB and MinIO contracts.
 - Documentation/pattern evidence: current `docker/infrastructure/compose.yml`, its MinIO initializer, `docs/deployment/infrastructure-vps.md`, application remote-service verification, and the prior two-VPS/MinIO specs.
-- Implementation constraints: separate remote runtime env (0600), only infrastructure inputs transferred, no application repository transfer, no Redis service, explicit private host bindings and UFW allowlists.
+- Implementation constraints: separate remote runtime env (0600), only infrastructure inputs transferred, no application repository transfer, one authenticated persistent Infrastructure Redis service for Medusa only, explicit private host bindings, and no UFW mutation.
 - Validation: rendered Compose, shell syntax, immutable-input checksum, live strict-SSH preflight, Docker/service/volume/role/bucket/firewall/listener inspection, and `git diff --check`.
 
 ## Code Map
@@ -63,7 +63,7 @@ context:
 - [ ] Add idempotent PostgreSQL reconciliation that reads the configured URL database names, creates or validates separate application roles/databases/grants without dropping data, and applies an Application-VPS-only HBA rule.
 - [ ] Harden repeatable `mc` provisioning for the two configured buckets, separate credentials, scoped policies, and existing public-read-only media policy; preserve existing buckets/data.
 - [ ] Add a secure reusable SSH deployer: redacted required-variable checks, PEM discovery/mode, strict trusted-host check, Docker/host/network preflight, restricted runtime-env transfer, private-IP validation, safe UFW convergence, service deployment, and live validation.
-- [ ] Add the package command and compact infrastructure operator documentation/template variables; document that Redis is deliberately absent and that later Application-VPS work must not assume a Redis endpoint.
+- [ ] Add the package command and compact infrastructure operator documentation/template variables; document private authenticated Redis for Medusa and its Application-VPS-only remote runtime contract.
 
 **Acceptance Criteria:**
 - Given valid infrastructure inputs and a trusted target, when the deployment command runs, then it converges PostgreSQL 18 and Quay MinIO without deploying Redis or application services.

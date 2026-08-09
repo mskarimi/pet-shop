@@ -1,6 +1,6 @@
 # Docker deployment
 
-Application-VPS deployment uses `compose.production.yml`; normal startup contains only `nginx`, `storefront`, `backend`, and `cms`. The profile-gated `backend-migration` one-off service is excluded from normal startup. PostgreSQL and MinIO are remote Infrastructure VPS dependencies; Redis is intentionally absent.
+Application-VPS deployment uses `compose.production.yml`; normal startup contains only `nginx`, `storefront`, `backend`, and `cms`. The profile-gated `backend-migration` one-off service is excluded from normal startup. PostgreSQL, MinIO, and the authenticated private Medusa Redis instance are remote Infrastructure VPS dependencies; Redis is never an Application VPS service.
 
 ## Commands
 
