@@ -53,9 +53,14 @@ if [[ -d "$repo/.git" ]]; then
   if ! git -C "$repo" diff --quiet || ! git -C "$repo" diff --cached --quiet; then
     test -z "$(find "$repo" -mindepth 1 -maxdepth 1 ! -name .git -print -quit)" || { echo '[BLOCKED] deployment-managed checkout has local changes'; exit 1; }
   fi
-  git -C "$repo" remote set-url origin "$safe_url"
+  branch="$(git -C "$repo" branch --show-current)"
+  configured_branch="$(getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
+  [[ -n "$configured_branch" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH'; echo 'Required for: safe update of an existing operator-managed checkout' >&2; exit 1; }
+  [[ "$branch" == "$configured_branch" ]] || { echo '[BLOCKED] existing checkout branch differs from DEPLOYMENT_GIT_BRANCH'; exit 1; }
   git_error="$(mktemp)"; chmod 0600 "$git_error"
-  git -C "$repo" -c remote.origin.url="$git_url" fetch --prune origin "$ref" >/dev/null 2>"$git_error" || git_failure "$git_error"
+  git -C "$repo" fetch --prune origin >/dev/null 2>"$git_error" || git_failure "$git_error"
+  git -C "$repo" merge --ff-only "origin/$configured_branch" >/dev/null 2>"$git_error" || git_failure "$git_error"
+  rm -f "$git_error"
 else
   [[ ! -e "$repo" ]] || { echo '[BLOCKED] repository path exists but is not a Git checkout'; exit 1; }
   git_error="$(mktemp)"; chmod 0600 "$git_error"
@@ -64,9 +69,13 @@ else
   git_error="$(mktemp)"; chmod 0600 "$git_error"
   git -C "$repo" -c remote.origin.url="$git_url" fetch --prune origin "$ref" >/dev/null 2>"$git_error" || git_failure "$git_error"
 fi
-! git -C "$repo" remote -v | grep -q '@' || { echo '[BLOCKED] Git credential persisted in remote metadata'; exit 1; }
-git -C "$repo" checkout --detach FETCH_HEAD >/dev/null
-echo '[PASS] deployment repository authenticated and credential-free remote verified'
+if [[ -n "${configured_branch:-}" ]]; then
+  echo '[PASS] existing operator-managed repository remote preserved and source fast-forwarded'
+else
+  ! git -C "$repo" remote -v | grep -q '@' || { echo '[BLOCKED] Git credential persisted in remote metadata'; exit 1; }
+  git -C "$repo" checkout --detach FETCH_HEAD >/dev/null
+  echo '[PASS] deployment repository authenticated and credential-free remote verified'
+fi
 
 install -d -m 0700 "$root/runtime" "$root/logs"
 install -m 0600 "$stage/runtime" "$runtime"

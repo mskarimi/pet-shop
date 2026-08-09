@@ -25,7 +25,10 @@ trap cleanup EXIT
 ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=auto -o ControlPersist=120 -o ControlPath="$control_path")
 connected=false
 for attempt in 1 2 3 4 5; do
-  if ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then connected=true; break; fi
+  # ConnectTimeout does not cover an SSH server that accepts TCP then stalls
+  # before sending its banner (for example, transient MaxStartups pressure).
+  # Preserve strict host verification while bounding each pre-auth attempt.
+  if perl -e 'alarm shift; exec @ARGV' 20 ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then connected=true; break; fi
   echo "[WARN] strict SSH ControlMaster attempt $attempt failed; retrying" >&2; sleep 5
 done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
