@@ -38,13 +38,15 @@ known_file="$(node "$root/scripts/deploy/infrastructure/runtime-env.mjs" --get V
 (ssh-keygen -F "$host" -f "$known_file" >/dev/null 2>&1 || ssh-keygen -F "[$host]:$port" -f "$known_file" >/dev/null 2>&1) || { echo '[BLOCKED] no verified SSH host key is registered' >&2; exit 1; }
 ssh_options=(-i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ControlMaster=auto -o ControlPersist=120 -o ControlPath="$control_path")
 connected=false
-for attempt in 1 2 3 4 5; do
-  if ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then
+for attempt in 1 2 3; do
+  # Bound a pre-authentication banner stall caused by transient MaxStartups
+  # pressure without weakening strict host-key verification.
+  if perl -e 'alarm shift; exec @ARGV' 20 ssh -MNf -i "${pems[0]}" -p "$port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_file" -o ConnectTimeout=15 -o ControlMaster=yes -o ControlPath="$control_path" "$user@$host"; then
     connected=true
     break
   fi
   echo "[WARN] strict SSH ControlMaster attempt $attempt failed; retrying" >&2
-  sleep 5
+  [[ "$attempt" -eq 3 ]] || sleep "$((attempt * 5))"
 done
 $connected || { echo '[BLOCKED] unable to establish strict SSH ControlMaster connection' >&2; exit 1; }
 ssh "${ssh_options[@]}" "$user@$host" 'sudo -n true; command -v docker >/dev/null; sudo docker compose version >/dev/null; echo "[PASS] remote Docker and sudo available"'

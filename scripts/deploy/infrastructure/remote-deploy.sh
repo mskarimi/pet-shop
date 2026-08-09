@@ -30,9 +30,11 @@ sudo docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 if [[ "$available_mem_mb" -ge 2048 ]]; then
   redis_container_memory=384m
   redis_maxmemory=256mb
+  redis_maxmemory_bytes=268435456
 else
   redis_container_memory=192m
   redis_maxmemory=128mb
+  redis_maxmemory_bytes=134217728
 fi
 redis_password="$(getenv REDIS_PASSWORD)"
 {
@@ -50,6 +52,10 @@ redis_password="$(getenv REDIS_PASSWORD)"
   printf 'requirepass %s\n' "$redis_password"
 } >"$root/runtime/redis.conf"
 chmod 0600 "$root/runtime/redis.conf"
+# The official Redis image runs as its unprivileged redis user. Keep the
+# credential-bearing configuration owner-readable only, rather than widening
+# its mode for the container.
+chown 999:999 "$root/runtime/redis.conf"
 printf "REDIS_CONTAINER_MEMORY='%s'\n" "$redis_container_memory" >>"$environment"
 echo '[PASS] resource preflight permits constrained private Redis provisioning'
 "${compose[@]}" config --quiet
@@ -78,6 +84,9 @@ redis_container="$("${compose[@]}" ps -q redis)"
 sudo env REDISCLI_AUTH="$redis_password" docker exec -e REDISCLI_AUTH "$redis_container" redis-cli --no-auth-warning ping | grep -qx PONG || { echo '[BLOCKED] authenticated Redis health check failed' >&2; exit 1; }
 sudo env REDISCLI_AUTH="$redis_password" docker exec -e REDISCLI_AUTH "$redis_container" redis-cli --no-auth-warning CONFIG GET maxmemory-policy | tail -n 1 | grep -qx noeviction || { echo '[BLOCKED] Redis maxmemory-policy is not noeviction' >&2; exit 1; }
 sudo env REDISCLI_AUTH="$redis_password" docker exec -e REDISCLI_AUTH "$redis_container" redis-cli --no-auth-warning CONFIG GET appendonly | tail -n 1 | grep -qx yes || { echo '[BLOCKED] Redis AOF persistence is not active' >&2; exit 1; }
+sudo env REDISCLI_AUTH="$redis_password" docker exec -e REDISCLI_AUTH "$redis_container" redis-cli --no-auth-warning CONFIG GET maxmemory | tail -n 1 | grep -qx "$redis_maxmemory_bytes" || { echo '[BLOCKED] Redis maxmemory does not match the resource-derived profile' >&2; exit 1; }
+sudo env REDISCLI_AUTH="$redis_password" docker exec -e REDISCLI_AUTH "$redis_container" redis-cli --no-auth-warning CONFIG GET maxclients | tail -n 1 | grep -qx 128 || { echo '[BLOCKED] Redis maxclients is not 128' >&2; exit 1; }
+echo "[PASS] Redis constrained limits verified (${redis_container_memory} container limit; ${redis_maxmemory}; maxclients=128)"
 for port in 5432 9000 6379; do
   sudo ss -lnt | grep -F "$infra_ip:$port" >/dev/null && ! sudo ss -lnt | grep -E "(0\.0\.0\.0|\[::\]):$port" >/dev/null || { echo "[BLOCKED] port $port is not private-only" >&2; exit 1; }
 done

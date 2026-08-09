@@ -7,13 +7,12 @@ root=/opt/pet-shop-application
 stage="$root/staging"
 repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
-inputs=("$stage/input-primary")
-[[ -f "$stage/input-supplemental" ]] && inputs+=("$stage/input-supplemental")
+control="$stage/input-control"
 key_file=""
-getenv() { python3 "$stage/dotenv.py" --file "$stage/input-primary" --get "$1"; }
-cleanup() { rm -f "$stage/input-primary" "$stage/input-supplemental" "$stage/runtime" "${key_file:-}"; }
+getenv() { python3 "$stage/dotenv.py" --file "$control" --get "$1"; }
+cleanup() { rm -f "$control" "$stage/runtime" "${key_file:-}"; }
 trap cleanup EXIT
-chmod 0600 "${inputs[@]}"
+chmod 0600 "$control"
 
 git_failure() {
   local output_file=$1
@@ -48,8 +47,6 @@ ensure_docker() {
 ensure_docker
 echo '[PASS] Docker Engine and Compose v2 available'
 
-git_url="$(getenv DEPLOYMENT_GIT_REPOSITORY)"
-safe_url="$(python3 -c 'from urllib.parse import urlsplit,urlunsplit; import sys; u=urlsplit(sys.argv[1]); print(urlunsplit((u.scheme, u.hostname + ((":" + str(u.port)) if u.port else ""), u.path, u.query, u.fragment)))' "$git_url")"
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
 [[ -n "$ref" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH/REF/COMMIT'; echo 'Required for: deterministic Application source selection'; exit 1; }
 if [[ -d "$repo/.git" ]]; then
@@ -66,6 +63,8 @@ if [[ -d "$repo/.git" ]]; then
   rm -f "$git_error"
 else
   [[ ! -e "$repo" ]] || { echo '[BLOCKED] repository path exists but is not a Git checkout'; exit 1; }
+  git_url="$(getenv DEPLOYMENT_GIT_REPOSITORY)"
+  safe_url="$(python3 -c 'from urllib.parse import urlsplit,urlunsplit; import sys; u=urlsplit(sys.argv[1]); print(urlunsplit((u.scheme, u.hostname + ((":" + str(u.port)) if u.port else ""), u.path, u.query, u.fragment)))' "$git_url")"
   git_error="$(mktemp)"; chmod 0600 "$git_error"
   git clone --no-checkout "$git_url" "$repo" >/dev/null 2>"$git_error" || git_failure "$git_error"
   git -C "$repo" remote set-url origin "$safe_url"

@@ -16,6 +16,11 @@ const runtimeRequired = [
 const deploymentRequired = ["APPLICATION_VPS_PUBLIC_HOST", "APPLICATION_VPS_SSH_USER", "APPLICATION_VPS_SSH_PORT", "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP", "DEPLOYMENT_GIT_REPOSITORY"];
 const deploymentOnly = new Set(["DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT", ...deploymentRequired]);
 const runtimeOptional = ["SMS_API_KEY", "SMS_SENDER", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG"];
+const deploymentControl = [
+  "APPLICATION_VPS_PRIVATE_IP", "APPLICATION_VPS_PUBLIC_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP",
+  "DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT",
+  "LETSENCRYPT_EMAIL",
+];
 
 function parseValue(raw, file, line) {
   if (!raw || !["'", '"'].includes(raw[0])) return raw;
@@ -104,9 +109,16 @@ if (args[0] === "--get") {
   process.exit(0);
 }
 const render = args[0] === "--render";
-const files = render ? args.slice(1) : args;
+const renderControl = args[0] === "--render-control";
+const files = render || renderControl ? args.slice(1) : args;
 if (!files.length) throw new Error("usage: runtime-env.mjs [--render] <dotenv-file> [...]");
 const values = merged(files);
+if (renderControl) {
+  required(values, ["APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP"], "Application VPS deployment control");
+  const control = deploymentControl.filter((key) => values.get(key)).map((key) => [key, values.get(key)]);
+  process.stdout.write(`${control.map(([key, value]) => `${key}=${shellValue(value)}`).join("\n")}\n`);
+  process.exit(0);
+}
 required(values, deploymentRequired, "Application VPS deployment connection/source");
 required(values, ["REDIS_PASSWORD"], "authenticated private Medusa Redis connection");
 required(values, ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"], "canonical Application public-domain topology");
