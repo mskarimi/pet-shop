@@ -2,7 +2,7 @@
 title: 'Production Nginx routing ownership'
 type: 'refactor'
 created: '2026-08-09'
-status: 'in-review'
+status: 'done'
 review_loop_iteration: 0
 baseline_commit: '4867ff965dc1ac9a66d9c5b81d8c756c9ee4cd99'
 context:
@@ -55,7 +55,7 @@ context:
 - [x] Reconcile the Nginx production template only if the inventory exposes a missing or semantically different external route; retain established non-rewrite callback/legacy routes.
 - [x] Update the two canonical routing guides to state development Next ownership, production Nginx precedence over the Storefront catch-all, exact allowlists, media privacy, and that retained Next configuration is intentional.
 - [x] Render/bootstrap-test and production-test Nginx, inspect the generated route order, run focused rewrite tests and applicable Storefront validation, then run `git diff --check`.
-- [ ] Commit, push `main`, and run the existing full Application reconciliation twice only after local verification; collect safe functional, TLS, exposure, and direct-domain evidence without logging protected values.
+- [x] Commit, push `main`, and run the existing full Application reconciliation twice only after local verification; collect safe functional, TLS, exposure, and direct-domain evidence without logging protected values.
 
 **Acceptance Criteria:**
 - Given every external rewrite, when its same public path is requested in development, then Next retains the existing destination transformation and local Nginx is unnecessary.
@@ -77,3 +77,24 @@ The current source already contains the exact five external development routes a
 
 **Manual checks (if no CLI):**
 - Inspect rendered locations and proxy-pass URI replacement against the matrix; after deployment use redacted functional requests plus Docker/`ss`/inspect output to confirm routing, direct domains, TLS, and only Nginx public exposure.
+
+## Suggested Review Order
+
+**Production ownership**
+
+- Exact media locations close the zero-segment wildcard gap before Storefront fallback.
+  [`production.conf.template:26`](../../docker/nginx/templates/production.conf.template#L26)
+
+- The reference template preserves the same narrowed service boundary.
+  [`app.conf.template:28`](../../docker/nginx/templates/app.conf.template#L28)
+
+- Shared forwarding headers discard untrusted client forwarding chains.
+  [`proxy_params:1`](../../docker/nginx/proxy_params#L1)
+
+**Regression protection and documentation**
+
+- Static assertions lock routing transformation, order, and media restrictions.
+  [`test-nginx-routing-contract.mjs:8`](../../scripts/production/tests/test-nginx-routing-contract.mjs#L8)
+
+- The operational contract distinguishes development rewrites from production edge ownership.
+  [`nginx.md:18`](../../docs/deployment/nginx.md#L18)
