@@ -2,6 +2,8 @@
 
 App Router files are Server Components unless marked `"use client"`. Keep routes server-first for metadata, parameters, `headers()`, cookie-backed data, redirects/not-found, and prefetch/dehydrate. Add a client boundary at the lowest coherent subtree needing React state/effects, event handlers, browser APIs, `useSearchParams`, i18next client hooks, or React Query hooks.
 
+A route that reads request headers or cookies is request-rendered; do not combine that dependency with static/ISR output. Use explicit dynamic rendering when the per-request value affects server HTML (for example, crawler-specific output).
+
 `src/lib/data/*` and feature services marked `"use server"` may import `src/lib/data/cookies.ts` (`server-only`). Never import those cookie helpers into client code. Values passed through a Server-to-Client boundary must be serializable; QueryClient itself is dehydrated, never passed.
 
 | Requirement | Server | Client |

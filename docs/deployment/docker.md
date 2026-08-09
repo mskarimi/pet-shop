@@ -4,7 +4,7 @@ Application-VPS deployment uses `compose.production.yml`; normal startup contain
 
 ## Scope
 
-`scripts/deploy/application.sh` is the only normal Application production deployment entry point. It stages the protected runtime, takes the shared deployment lock, validates the private two-VPS contract, runs the bounded authenticated MinIO preflight, and executes the sequential migration/bootstrap/rollout order. Do not use the scripts below as an alternate production deployment path.
+`scripts/deploy/application.sh` is the only normal Application production deployment entry point. It stages the protected runtime, takes the shared deployment lock, validates the private two-VPS contract, and runs the bounded authenticated MinIO preflight for every target. Medusa migration/bootstrap is limited to `full` and `backend`; `storefront` and `cms` remain scoped service rollouts. Do not use the scripts below as an alternate production deployment path.
 
 The following Compose helpers are local structural diagnostics only; they do not authorize provisioning, migration, seed, or production rollout:
 

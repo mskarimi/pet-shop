@@ -11,6 +11,9 @@ control="$stage/input-control"
 key_file=""
 minio_preflight_container=""
 previous_runtime_release=""
+existing_publishable_key=""
+existing_publishable_key_count=0
+staged_publishable_key_count=0
 getenv() { python3 "$stage/dotenv.py" --file "$control" --get "$1"; }
 cleanup_minio_preflight() {
   [[ -n "$minio_preflight_container" ]] || return 0
@@ -115,6 +118,20 @@ fi
 
 install -d -m 0700 "$root/runtime" "$root/logs"
 previous_runtime_release="$(awk -F= '$1 == "IMAGE_TAG" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true)"
+existing_publishable_key="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true)"
+existing_publishable_key_count="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { count++ } END { print count + 0 }' "$runtime" 2>/dev/null || true)"
+[[ "$existing_publishable_key_count" -le 1 ]] || { echo '[BLOCKED] duplicate protected Storefront publishable API key'; exit 1; }
+if [[ -n "$existing_publishable_key" ]]; then
+  [[ "$existing_publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] existing Storefront publishable API key'; exit 1; }
+  staged_publishable_key="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$stage/runtime" 2>/dev/null || true)"
+  staged_publishable_key_count="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { count++ } END { print count + 0 }' "$stage/runtime" 2>/dev/null || true)"
+  [[ "$staged_publishable_key_count" -le 1 ]] || { echo '[BLOCKED] duplicate staged Storefront publishable API key'; exit 1; }
+  if grep -q '^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=' "$stage/runtime"; then
+    [[ "$staged_publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] staged Storefront publishable API key'; exit 1; }
+  else
+    printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$existing_publishable_key" >>"$stage/runtime"
+  fi
+fi
 install -m 0600 "$stage/runtime" "$runtime"
 printf "IMAGE_TAG='source-%s'\n" "$(git -C "$repo" rev-parse --short=12 HEAD)" >>"$runtime"
 chmod 0600 "$runtime"
@@ -200,15 +217,20 @@ bootstrap_publishable_key() {
   rm -f "$bootstrap_error"
   publishable_key="$(<"$key_file")"
   [[ "$publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap did not return a valid key'; exit 1; }
-  grep -q '^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=' "$runtime" || printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$publishable_key" >>"$runtime"
+  runtime_with_publishable_key="$(mktemp "$root/runtime/.runtime.XXXXXX")"
+  chmod 0600 "$runtime_with_publishable_key"
+  awk -F= '$1 != "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { print }' "$runtime" >"$runtime_with_publishable_key"
+  printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$publishable_key" >>"$runtime_with_publishable_key"
+  mv -f "$runtime_with_publishable_key" "$runtime"
   rm -f "$key_file"
   key_file=""
   unset publishable_key
 }
 
-if [[ "$component" == full || "$component" == backend || "$component" == storefront ]]; then
+if [[ "$component" == full || "$component" == backend ]]; then
   compose_logged backend-migration-build build backend-migration
   assert_real_medusa_redis
+  echo '[PASS] authenticated Infrastructure Redis and Medusa Redis configuration validation completed'
   run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
   echo '[PASS] Medusa migration completed with private PostgreSQL authentication'
   bootstrap_publishable_key
@@ -224,6 +246,7 @@ if [[ "$component" == full || "$component" == cms ]]; then
   compose_logged cms-reconcile up -d --wait --no-deps cms
 fi
 if [[ "$component" == full || "$component" == storefront ]]; then
+  [[ -n "${NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY:-}" ]] || { echo '[BLOCKED] Storefront publishable API key'; echo 'Required for: existing protected runtime key or a full/backend bootstrap deployment' >&2; exit 1; }
   compose_logged storefront-build build storefront
   compose_logged storefront-reconcile up -d --wait --no-deps storefront
 fi
@@ -231,6 +254,7 @@ if [[ "$component" == full ]]; then
   compose_logged nginx-bootstrap-reconcile up -d --wait --no-deps nginx
 fi
 if [[ "$component" != full ]]; then
+  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
   echo "[PASS] $component component converged with sequential build/start and Compose health wait"
   exit 0
 fi
