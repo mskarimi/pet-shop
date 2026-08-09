@@ -2,7 +2,7 @@
 title: 'Strapi public blog permission reconciliation'
 type: 'bugfix'
 created: '2026-08-09'
-status: 'in-review'
+status: 'done'
 review_loop_iteration: 0
 baseline_commit: '5339adf9344e32e766ba15f0855f2dbc8fb3290f'
 context:
@@ -54,9 +54,9 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `apps/cms/src/bootstrap/reconcile-public-blog-permissions.ts` and `apps/cms/src/index.ts` -- add a serial, create-if-missing Public-role reconciler for only the four approved action IDs, using the installed users-permissions plugin/service and Strapi Query Engine; preserve every existing role and unrelated permission.
-- [ ] `apps/cms/docs/auth-permissions/README.md` and `apps/cms/docs/operations/README.md` -- document that production bootstrap, not the example seed, reconciles exactly the four anonymous blog reads and preserves draft/publish/write restrictions.
-- [ ] CMS/deployment verification -- validate the built CMS configuration, then commit/push the reusable source change and deploy it through `./scripts/deploy/application.sh cms` twice, with anonymous read and safe permission-state checks.
+- [x] `apps/cms/src/bootstrap/reconcile-public-blog-permissions.ts` and `apps/cms/src/index.ts` -- add a serial, create-if-missing Public-role reconciler for only the four approved action IDs, using the installed users-permissions plugin/service and Strapi Query Engine; preserve every existing role and unrelated permission.
+- [x] `apps/cms/docs/auth-permissions/README.md` and `apps/cms/docs/operations/README.md` -- document that production bootstrap, not the example seed, reconciles exactly the four anonymous blog reads and preserves draft/publish/write restrictions.
+- [x] CMS/deployment verification -- validate the built CMS configuration, then commit/push the reusable source change and deploy it through `./scripts/deploy/application.sh cms` twice, with anonymous read and safe permission-state checks.
 
 **Acceptance Criteria:**
 - Given the existing Public role, when CMS bootstraps, then it enables only `api::article.article.find`, `api::article.article.findOne`, `api::category.category.find`, and `api::category.category.findOne` when absent.
@@ -80,3 +80,24 @@ The installed users-permissions role service's full-role update path calculates 
 
 **Manual checks (if no CLI):**
 - Inspect the Public-role permission inventory and anonymous production endpoints sequentially: `/api/articles` and `/api/categories` return 200 without a token; public Article/Category create, update, and delete actions remain absent. Use a representative published `findOne` only if such a record already exists; never create sample content for validation.
+
+## Suggested Review Order
+
+**Runtime permission boundary**
+
+- Bootstrap owns the production reconciliation before Strapi listens.
+  [`index.ts:20`](../../apps/cms/src/index.ts#L20)
+
+- Create only absent approved actions; never replace the Public role.
+  [`reconcile-public-blog-permissions.ts:6`](../../apps/cms/src/bootstrap/reconcile-public-blog-permissions.ts#L6)
+
+**Operational and security contract**
+
+- Records exact Public-role scope and draft/publish limits.
+  [`README.md:5`](../../apps/cms/docs/auth-permissions/README.md#L5)
+
+- Documents startup reconciliation in the production verification path.
+  [`README.md:39`](../../apps/cms/docs/operations/README.md#L39)
+
+- Keeps the CMS architecture map aligned with the active bootstrap.
+  [`overview.md:17`](../../apps/cms/docs/architecture/overview.md#L17)
