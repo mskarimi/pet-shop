@@ -14,12 +14,12 @@
 | `src/components/shared` | Reusable dynamic-zone and SEO components. |
 | `config` | Server, admin secrets, REST limits, database, middleware, plugin configuration. |
 | `scripts/seed.js`, `data/` | Example content/media importer. |
-| `src/index.ts` | Empty register/bootstrap hooks; add runtime behavior deliberately. |
+| `src/index.ts` | Empty register hook plus the production Public-role blog-permission bootstrap. |
 
 ## Boundaries
 
 - `src/extensions` has no implementation; no custom admin/plugin extension is active.
-- `config/plugins.ts` is empty. Cloud and Users & Permissions are installed; only Users & Permissions behavior is used by the seed.
+- `config/plugins.ts` is empty. Cloud and Users & Permissions are installed; the latter supports the production bootstrap that reconciles only anonymous Article/Category reads. See [auth and permissions](../auth-permissions/README.md).
 - Default middleware stack is Strapi standard. No custom middleware or policies exists; the Article route is intentionally public but bodyless and published-only.
 - REST defaults: limit `25`, maximum `100`, count enabled. See [API](../api/README.md).
 
