@@ -1,3 +1,4 @@
+// Deployment-only: intentionally outside Medusa's auto-run migration script discovery.
 import type {
   IApiKeyModuleService,
   ISalesChannelModuleService,

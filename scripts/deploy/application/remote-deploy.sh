@@ -121,7 +121,7 @@ bootstrap_publishable_key() {
   local bootstrap_error
   bootstrap_error="$(mktemp)"
   chmod 0600 "$bootstrap_error"
-  if ! compose run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/migration-scripts/bootstrap-storefront-publishable-key.ts >"$bootstrap_error" 2>&1; then
+  if ! compose run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/deployment/bootstrap-storefront-publishable-key.ts >"$bootstrap_error" 2>&1; then
     if grep -Fq 'exactly one store with a default sales channel is required' "$bootstrap_error" || grep -Fq 'the default sales channel is missing or disabled' "$bootstrap_error"; then
       echo '[BLOCKED] Medusa Store/default Sales Channel'
       echo 'Required for: idempotent Storefront Publishable API Key bootstrap' >&2
