@@ -20,7 +20,9 @@ module.exports = defineConfig({
     // Keep Redis limited to Medusa sessions, events, and workflows; caching is
     // deliberately not promoted to Redis on this constrained topology.
     {
-      resolve: "@medusajs/event-bus-redis",
+      // Use Medusa's registered module path so it resolves to the canonical
+      // event_bus service key instead of an unkeyed standalone package.
+      resolve: "@medusajs/medusa/event-bus-redis",
       options: {
         redisUrl: process.env.REDIS_URL,
         workerOptions: {
@@ -29,7 +31,9 @@ module.exports = defineConfig({
       },
     },
     {
-      resolve: "@medusajs/workflow-engine-redis",
+      // Likewise, this registered path replaces the default in-memory
+      // workflow engine under Medusa's canonical workflows service key.
+      resolve: "@medusajs/medusa/workflow-engine-redis",
       options: {
         redis: {
           url: process.env.REDIS_URL,
@@ -39,7 +43,7 @@ module.exports = defineConfig({
     // Keep locking on PostgreSQL advisory locks to avoid additional Redis
     // locking load on the constrained Infrastructure VPS.
     {
-      resolve: Modules.LOCKING,
+      resolve: "@medusajs/medusa/locking",
       options: {
         providers: [
           {

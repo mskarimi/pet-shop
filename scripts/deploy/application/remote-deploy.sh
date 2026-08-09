@@ -110,7 +110,7 @@ compose() { docker compose --env-file "$runtime" -f compose.production.yml "$@";
 assert_real_medusa_redis() {
   [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
   compose run --rm --no-deps -T backend-migration node -e 'const Redis=require("ioredis"); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
-  compose run --rm --no-deps -T backend-migration sh -ec 'for required in "redisUrl: process.env.REDIS_URL" "@medusajs/event-bus-redis" "@medusajs/workflow-engine-redis" "@medusajs/locking-postgres"; do grep -Fq "$required" /workspace/apps/backend/medusa-config.ts || exit 1; done' || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
+  compose run --rm --no-deps -T backend-migration sh -ec 'for required in "redisUrl: process.env.REDIS_URL" "@medusajs/medusa/event-bus-redis" "@medusajs/medusa/workflow-engine-redis" "@medusajs/medusa/locking" "@medusajs/locking-postgres"; do grep -Fq "$required" /workspace/apps/backend/medusa-config.ts || exit 1; done' || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
 }
 bootstrap_publishable_key() {
   key_file="$(mktemp "$root/runtime/.publishable-key.XXXXXX")"
