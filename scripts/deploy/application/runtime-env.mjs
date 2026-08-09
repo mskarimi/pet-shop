@@ -53,6 +53,19 @@ function required(values, keys, purpose) {
 }
 function shellValue(value) { return `'${value.replaceAll("'", "'\\''")}'`; }
 function setIfMissing(values, key, value) { if (!values.get(key) && value) values.set(key, value); }
+function deriveDatabasePrivateHost(values, key, host) {
+  const value = values.get(key);
+  if (!value || !host) return;
+  let url;
+  try { url = new URL(value); }
+  catch { throw new Error(`[BLOCKED] ${key}\nRequired for: a valid private Infrastructure PostgreSQL connection URL`); }
+  // Database credentials and database names are operator-owned handoff data,
+  // but the host is topology data. Always derive it from the authoritative
+  // Infrastructure private address so a stale former-VPS address cannot be
+  // deployed into Application runtime.
+  url.hostname = host;
+  values.set(key, url.toString());
+}
 function validDomain(value) { return typeof value === "string" && value.length <= 253 && value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)); }
 function derive(values) {
   setIfMissing(values, "MEDUSA_MINIO_ACCESS_KEY", values.get("MINIO_MEDUSA_ACCESS_KEY"));
@@ -61,6 +74,8 @@ function derive(values) {
   setIfMissing(values, "STRAPI_MINIO_SECRET_KEY", values.get("MINIO_STRAPI_SECRET_KEY"));
   const infra = values.get("INFRASTRUCTURE_VPS_PRIVATE_IP");
   if (infra) {
+    deriveDatabasePrivateHost(values, "MEDUSA_DATABASE_URL", infra);
+    deriveDatabasePrivateHost(values, "STRAPI_DATABASE_URL", infra);
     setIfMissing(values, "MINIO_S3_ENDPOINT", `http://${infra}:9000`);
     setIfMissing(values, "MINIO_PROXY_HOST", infra);
   }

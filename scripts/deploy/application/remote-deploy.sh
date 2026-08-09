@@ -109,13 +109,29 @@ echo '[PASS] resource preflight permits sequential source builds'
 compose() { docker compose --env-file "$runtime" -f compose.production.yml "$@"; }
 assert_real_medusa_redis() {
   [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
-  compose run --rm --no-deps -T backend-migration node -e 'const Redis=require("ioredis"); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
+  # The production image intentionally prunes standalone development
+  # dependencies. Resolve ioredis through the installed Medusa Redis Event
+  # module instead of assuming it is hoisted at the application root.
+  compose run --rm --no-deps -T backend-migration node -e 'const eventModule=require.resolve("@medusajs/medusa/event-bus-redis",{paths:["/workspace/apps/backend"]}); const Redis=require(require.resolve("ioredis",{paths:[eventModule]})); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
   compose run --rm --no-deps -T backend-migration sh -ec 'for required in "redisUrl: process.env.REDIS_URL" "@medusajs/medusa/event-bus-redis" "@medusajs/medusa/workflow-engine-redis" "@medusajs/medusa/locking" "@medusajs/locking-postgres"; do grep -Fq "$required" /workspace/apps/backend/medusa-config.ts || exit 1; done' || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
 }
 bootstrap_publishable_key() {
   key_file="$(mktemp "$root/runtime/.publishable-key.XXXXXX")"
   chmod 0666 "$key_file"
-  compose run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/migration-scripts/bootstrap-storefront-publishable-key.ts >/dev/null 2>&1 || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap failed'; exit 1; }
+  local bootstrap_error
+  bootstrap_error="$(mktemp)"
+  chmod 0600 "$bootstrap_error"
+  if ! compose run --rm --no-deps -T -v "$key_file:/run/deployment-publishable-key" -e DEPLOYMENT_PUBLISHABLE_KEY_FILE=/run/deployment-publishable-key backend-migration pnpm medusa exec /workspace/apps/backend/src/migration-scripts/bootstrap-storefront-publishable-key.ts >"$bootstrap_error" 2>&1; then
+    if grep -Fq 'exactly one store with a default sales channel is required' "$bootstrap_error" || grep -Fq 'the default sales channel is missing or disabled' "$bootstrap_error"; then
+      echo '[BLOCKED] Medusa Store/default Sales Channel'
+      echo 'Required for: idempotent Storefront Publishable API Key bootstrap' >&2
+    else
+      echo '[BLOCKED] Medusa Storefront publishable-key bootstrap failed' >&2
+    fi
+    rm -f "$bootstrap_error"
+    exit 1
+  fi
+  rm -f "$bootstrap_error"
   publishable_key="$(<"$key_file")"
   [[ "$publishable_key" =~ ^pk_[A-Za-z0-9]+$ ]] || { echo '[BLOCKED] Medusa Storefront publishable-key bootstrap did not return a valid key'; exit 1; }
   grep -q '^NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=' "$runtime" || printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$publishable_key" >>"$runtime"

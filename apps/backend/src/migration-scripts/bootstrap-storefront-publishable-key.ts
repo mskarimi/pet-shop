@@ -7,9 +7,18 @@ import type {
 import type { MedusaContainer } from "@medusajs/framework";
 import { writeFileSync } from "node:fs";
 import { ContainerRegistrationKeys, LINKS, Modules } from "@medusajs/framework/utils";
-import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medusajs/medusa/core-flows";
+import {
+  createApiKeysWorkflow,
+  createSalesChannelsWorkflow,
+  createStoresWorkflow,
+  linkSalesChannelsToApiKeyWorkflow,
+  updateStoresWorkflow,
+} from "@medusajs/medusa/core-flows";
 
 const TITLE = "pet-shop-storefront";
+const STORE_NAME = "فروشگاه سرزمین پنجه ها";
+const SALES_CHANNEL_NAME = "فروشگاه آنلاین";
+const SALES_CHANNEL_DESCRIPTION = "کانال فروش پیش‌فرض فروشگاه آنلاین";
 
 export default async function bootstrapStorefrontPublishableKey({
   container,
@@ -20,15 +29,34 @@ export default async function bootstrapStorefrontPublishableKey({
   const salesChannelService = container.resolve<ISalesChannelModuleService>(Modules.SALES_CHANNEL);
   const apiKeyService = container.resolve<IApiKeyModuleService>(Modules.API_KEY);
   const remoteQuery = container.resolve<RemoteQueryFunction>(ContainerRegistrationKeys.REMOTE_QUERY);
-  const stores = await storeService.listStores({}, { take: 2 });
-  if (stores.length !== 1 || !stores[0].default_sales_channel_id) {
-    throw new Error(
-      "exactly one store with a default sales channel is required; production commerce bootstrap is not part of deployment",
-    );
+  const stores = await storeService.listStores({}, { take: 2, relations: ["supported_currencies"] });
+  if (stores.length > 1) {
+    throw new Error("ambiguous Medusa Store: expected at most one Store");
   }
-  const channels = await salesChannelService.listSalesChannels({ id: stores[0].default_sales_channel_id }, { take: 2 });
-  if (channels.length !== 1 || channels[0].is_disabled) {
-    throw new Error("the default sales channel is missing or disabled");
+  let store = stores[0];
+  if (!store) {
+    const { result } = await createStoresWorkflow(container).run({
+      input: { stores: [{ name: STORE_NAME, supported_currencies: [{ currency_code: "irr", is_default: true }] }] },
+    });
+    store = result[0];
+  }
+  const channels = await salesChannelService.listSalesChannels({ name: SALES_CHANNEL_NAME }, { take: 2 });
+  if (channels.length > 1) throw new Error("ambiguous deployment-managed default Sales Channel");
+  let channel = channels[0];
+  if (!channel) {
+    const { result } = await createSalesChannelsWorkflow(container).run({
+      input: { salesChannelsData: [{ name: SALES_CHANNEL_NAME, description: SALES_CHANNEL_DESCRIPTION, is_disabled: false }] },
+    });
+    channel = result[0];
+  } else if (channel.is_disabled || channel.description !== SALES_CHANNEL_DESCRIPTION) {
+    channel = await salesChannelService.updateSalesChannels(channel.id, { description: SALES_CHANNEL_DESCRIPTION, is_disabled: false });
+  }
+  if (!channel || channel.is_disabled) throw new Error("deployment-managed default Sales Channel is unavailable");
+  if (store.default_sales_channel_id !== channel.id) {
+    const { result } = await updateStoresWorkflow(container).run({
+      input: { selector: { id: store.id }, update: { default_sales_channel_id: channel.id } },
+    });
+    store = result[0];
   }
   const keys = await apiKeyService.listApiKeys({ title: TITLE, type: "publishable" }, { take: 2 });
   if (keys.length > 1) {
