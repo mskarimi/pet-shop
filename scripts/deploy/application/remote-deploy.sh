@@ -10,6 +10,7 @@ runtime="$root/runtime/.env.runtime"
 control="$stage/input-control"
 key_file=""
 minio_preflight_container=""
+previous_runtime_release=""
 getenv() { python3 "$stage/dotenv.py" --file "$control" --get "$1"; }
 cleanup_minio_preflight() {
   [[ -n "$minio_preflight_container" ]] || return 0
@@ -113,6 +114,7 @@ else
 fi
 
 install -d -m 0700 "$root/runtime" "$root/logs"
+previous_runtime_release="$(awk -F= '$1 == "IMAGE_TAG" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true)"
 install -m 0600 "$stage/runtime" "$runtime"
 printf "IMAGE_TAG='source-%s'\n" "$(git -C "$repo" rev-parse --short=12 HEAD)" >>"$runtime"
 chmod 0600 "$runtime"
@@ -247,6 +249,26 @@ if [[ "$NGINX_PHASE" == bootstrap ]]; then
   compose_logged nginx-production-reconcile up -d --wait --no-deps --force-recreate nginx
 fi
 PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
+record_successful_release() {
+  local record="$root/runtime/successful-release.env" previous current_record temp
+  [[ "${IMAGE_TAG:-}" =~ ^source-[0-9a-f]{12}$ ]] || {
+    echo '[BLOCKED] successful release image tag format' >&2
+    exit 1
+  }
+  current_record="$(awk -F= '$1 == "CURRENT_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
+  previous="$(awk -F= '$1 == "PREVIOUS_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
+  if [[ "$current_record" =~ ^source-[0-9a-f]{12}$ && "$current_record" != "$IMAGE_TAG" ]]; then
+    previous="$current_record"
+  elif [[ "$previous_runtime_release" =~ ^source-[0-9a-f]{12}$ && "$previous_runtime_release" != "$IMAGE_TAG" ]]; then
+    previous="$previous_runtime_release"
+  fi
+  temp="$(mktemp "$root/runtime/.successful-release.XXXXXX")"
+  chmod 0600 "$temp"
+  printf 'CURRENT_RELEASE=%s\nPREVIOUS_RELEASE=%s\n' "$IMAGE_TAG" "$previous" >"$temp"
+  mv -f "$temp" "$record"
+  chmod 0600 "$record"
+  echo '[PASS] successful full-release retention record updated'
+}
 docker ps --format '{{.Names}} {{.Ports}}'
 ss -lntp
 for service in backend storefront cms; do
@@ -259,4 +281,5 @@ assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 637
 assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
 ! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || { echo '[BLOCKED] MinIO Console listener is present on the Application VPS'; exit 1; }
 ! ss -lnt | grep -E ':(6379)\b' >/dev/null || { echo '[BLOCKED] Redis listener is present on the Application VPS'; exit 1; }
+record_successful_release
 echo '[PASS] Application stack converged with private Infrastructure Redis and without local Redis or public application container ports'
