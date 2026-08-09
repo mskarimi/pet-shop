@@ -107,6 +107,30 @@ docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 echo '[PASS] resource preflight permits sequential source builds'
 
 compose() { docker compose --env-file "$runtime" -f compose.production.yml "$@"; }
+compose_logged() {
+  local step=$1
+  shift
+  local log="$root/logs/${step}.log"
+  install -m 0600 /dev/null "$log"
+  if ! compose "$@" >"$log" 2>&1; then
+    echo "[BLOCKED] ${step}"
+    echo "Required for: sequential Application deployment; inspect the protected remote log $log" >&2
+    return 1
+  fi
+  echo "[PASS] ${step}"
+}
+run_logged() {
+  local step=$1
+  shift
+  local log="$root/logs/${step}.log"
+  install -m 0600 /dev/null "$log"
+  if ! "$@" >"$log" 2>&1; then
+    echo "[BLOCKED] ${step}"
+    echo "Required for: sequential Application deployment; inspect the protected remote log $log" >&2
+    return 1
+  fi
+  echo "[PASS] ${step}"
+}
 assert_real_medusa_redis() {
   [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
   # The production image intentionally prunes standalone development
@@ -141,28 +165,28 @@ bootstrap_publishable_key() {
 }
 
 if [[ "$component" == full || "$component" == backend || "$component" == storefront ]]; then
-  compose build backend-migration
+  compose_logged backend-migration-build build backend-migration
   assert_real_medusa_redis
-  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
+  run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
   echo '[PASS] Medusa migration completed with private PostgreSQL authentication'
   bootstrap_publishable_key
 fi
 if [[ "$component" == full || "$component" == backend ]]; then
-  compose build backend
-  compose up -d --wait --no-deps backend
+  compose_logged backend-build build backend
+  compose_logged backend-reconcile up -d --wait --no-deps backend
 fi
 if [[ "$component" == full || "$component" == cms ]]; then
-  compose build cms
-  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-cms.sh
+  compose_logged cms-build build cms
+  run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-cms.sh
   echo '[PASS] Strapi migration/bootstrap completed with private PostgreSQL authentication'
-  compose up -d --wait --no-deps cms
+  compose_logged cms-reconcile up -d --wait --no-deps cms
 fi
 if [[ "$component" == full || "$component" == storefront ]]; then
-  compose build storefront
-  compose up -d --wait --no-deps storefront
+  compose_logged storefront-build build storefront
+  compose_logged storefront-reconcile up -d --wait --no-deps storefront
 fi
 if [[ "$component" == full ]]; then
-  compose up -d --wait --no-deps nginx
+  compose_logged nginx-bootstrap-reconcile up -d --wait --no-deps nginx
 fi
 if [[ "$component" != full ]]; then
   echo "[PASS] $component component converged with sequential build/start and Compose health wait"
@@ -180,7 +204,7 @@ if [[ "$NGINX_PHASE" == bootstrap ]]; then
   [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/privkey.pem" ]] || { echo '[BLOCKED] TLS certificate files were not created'; exit 1; }
   sed -i "s/^NGINX_PHASE=.*/NGINX_PHASE='production'/" "$runtime"
   NGINX_PHASE=production
-  compose up -d --wait --no-deps --force-recreate nginx
+  compose_logged nginx-production-reconcile up -d --wait --no-deps --force-recreate nginx
 fi
 PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
 docker ps --format '{{.Names}} {{.Ports}}'
