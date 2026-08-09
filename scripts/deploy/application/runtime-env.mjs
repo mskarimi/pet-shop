@@ -53,6 +53,10 @@ function required(values, keys, purpose) {
 }
 function shellValue(value) { return `'${value.replaceAll("'", "'\\''")}'`; }
 function setIfMissing(values, key, value) { if (!values.get(key) && value) values.set(key, value); }
+function isRfc1918(value) {
+  const octets = value.split(".").map(Number);
+  return octets[0] === 10 || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) || (octets[0] === 192 && octets[1] === 168);
+}
 function deriveDatabasePrivateHost(values, key, host) {
   const value = values.get(key);
   if (!value || !host) return;
@@ -65,6 +69,25 @@ function deriveDatabasePrivateHost(values, key, host) {
   // deployed into Application runtime.
   url.hostname = host;
   values.set(key, url.toString());
+}
+function assertPrivateServiceRouting(values) {
+  const infra = values.get("INFRASTRUCTURE_VPS_PRIVATE_IP");
+  const databaseRules = [["MEDUSA_DATABASE_URL", "pet-shop-backend", "pet-shop-backend"], ["STRAPI_DATABASE_URL", "pet-shop-strapi", "pet-shop-strapi"]];
+  for (const [key, username, database] of databaseRules) {
+    let url;
+    try { url = new URL(values.get(key)); }
+    catch { throw new Error(`[BLOCKED] ${key}\nRequired for: private Infrastructure PostgreSQL routing`); }
+    if (url.hostname !== infra || (url.port && url.port !== "5432") || decodeURIComponent(url.username) !== username || decodeURIComponent(url.pathname.slice(1)) !== database) {
+      throw new Error(`[BLOCKED] ${key}\nRequired for: canonical private ${database} PostgreSQL routing`);
+    }
+  }
+  let redis; let minio;
+  try { redis = new URL(values.get("REDIS_URL")); minio = new URL(values.get("MINIO_S3_ENDPOINT")); }
+  catch { throw new Error("[BLOCKED] private Infrastructure Redis/MinIO URL\nRequired for: Application runtime service routing"); }
+  if (redis.protocol !== "redis:" || redis.hostname !== infra || redis.port !== "6379") throw new Error("[BLOCKED] REDIS_URL\nRequired for: private Infrastructure Redis routing");
+  if (minio.protocol !== "http:" || minio.hostname !== infra || minio.port !== "9000" || values.get("MINIO_PROXY_HOST") !== infra || values.get("MINIO_PROXY_PORT") !== "9000") {
+    throw new Error("[BLOCKED] MINIO_S3_ENDPOINT/MINIO_PROXY_HOST\nRequired for: private Infrastructure MinIO routing");
+  }
 }
 function validDomain(value) { return typeof value === "string" && value.length <= 253 && value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)); }
 function derive(values) {
@@ -140,12 +163,13 @@ required(values, ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"], 
 for (const key of ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"]) {
   if (!validDomain(values.get(key))) throw new Error(`[BLOCKED] ${key}\nRequired for: a valid canonical Application hostname`);
 }
-if (!isIP(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isIP(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP"))) throw new Error("[BLOCKED] VPS private addresses must be IPv4");
+if (!isIP(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isIP(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP")) || !isRfc1918(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isRfc1918(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP"))) throw new Error("[BLOCKED] VPS private addresses must be RFC1918 IPv4");
 try {
   const url = new URL(values.get("DEPLOYMENT_GIT_REPOSITORY"));
   if (!url.username || !url.hostname || !/^https:$/.test(url.protocol)) throw new Error();
 } catch { throw new Error("[BLOCKED] DEPLOYMENT_GIT_REPOSITORY\nRequired for: authenticated private repository source"); }
 derive(values);
+assertPrivateServiceRouting(values);
 if (!render) {
   required(values, runtimeRequired, "protected Application runtime environment");
   const phase = values.get("NGINX_PHASE");

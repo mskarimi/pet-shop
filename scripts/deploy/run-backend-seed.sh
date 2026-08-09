@@ -34,6 +34,9 @@ artifact=$1
 repo=/opt/pet-shop-application/repository
 runtime=/opt/pet-shop-application/runtime/.env.runtime
 [[ -r "$runtime" ]] || { echo '[BLOCKED] protected Application runtime is unavailable' >&2; exit 1; }
+command -v flock >/dev/null || { echo '[BLOCKED] flock is unavailable' >&2; exit 1; }
+exec 9>/opt/pet-shop-application/deploy.lock
+flock -n 9 || { echo '[BLOCKED] another Application deployment, migration, bootstrap, or seed is active' >&2; exit 1; }
 cd "$repo"
 export COMPOSE_PARALLEL_LIMIT=1
 compose=(docker compose --env-file "$runtime" -f compose.production.yml)

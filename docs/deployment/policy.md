@@ -15,9 +15,26 @@ Firewall state never compensates for an incorrect Docker bind. Infrastructure de
 - PostgreSQL publishes only on the Infrastructure private IP, restricts clients with `listen_addresses` and `pg_hba.conf`, and uses separate application roles.
 - MinIO API publishes only on that private IP; its Console is loopback-only unless explicitly approved otherwise.
 - Redis is Infrastructure-only, private-only, authenticated, persistent, and resource-constrained. It is required only for Medusa production session/event/workflow responsibilities, binds only to the Infrastructure private IP, uses `maxmemory-policy noeviction`, and is never published or run on an Application VPS.
+- The **Infrastructure VPS owns PostgreSQL, Redis, and MinIO only**. The **Application VPS owns Medusa, Strapi, Storefront, Nginx, and temporary application migration/utility containers only**. Never create PostgreSQL, Redis, or MinIO containers, volumes, networks, or listeners on the Application VPS.
+- Before Application deployment, preflight must prove local PostgreSQL/Redis/MinIO are absent and that PostgreSQL, Redis, and MinIO are reachable at the Infrastructure VPS **private** address. An attempted local infrastructure provision or a public-endpoint fallback is a hard stop.
+- `DATABASE_URL`, Strapi database host, `REDIS_URL`, and both Medusa/Strapi S3 endpoints must resolve to the Infrastructure private service address; they must never resolve to Application-local storage/data services, `localhost`, or a public Infrastructure address where the private route exists.
 - Application deployments use the approved Docker/Nginx exposure architecture independently of UFW. Public-port provider/OS firewall decisions are external unless explicitly authorized.
 
 Every deployer inspects `docker ps`, safe `docker inspect` port-binding data, and `ss -lntp`. It blocks unexpected `0.0.0.0`, `:::`, or public-IP bindings for sensitive services. Preserve strict SSH host-key verification and existing SSH policy; do not use UFW to solve SSH scanner or `MaxStartups` problems.
+
+## Proven production contract
+
+This is the only production topology. The current Infrastructure private host is `10.0.0.215`: PostgreSQL `:5432`, Redis `:6379`, and MinIO API `:9000` are private-only; MinIO Console is `127.0.0.1:9001`. Infrastructure owns only PostgreSQL 18, Redis, and MinIO. Application owns Medusa, Strapi, Storefront, Nginx, the `pet-shop-backend-migration:source-*` utility image, and a short-lived `minio/mc` client when preflight needs it. The current proven migration artifact is `pet-shop-backend-migration:source-6d07ce7bd8e9`; it is an example, not a future fixed tag.
+
+Application preflight must hard-stop if a local PostgreSQL, Redis, or MinIO **server** container, volume, network/listener, or Console listener exists. It must allow `minio/mc`, then authenticate both scoped identities against the private MinIO endpoint, verify each fixed bucket, deny cross-bucket access, use one deterministic named utility container with a 30-second timeout, and remove that exact container with bounded cleanup. No broad Docker cleanup is permitted.
+
+Application runtime routes both databases to `pet-shop-backend`/`pet-shop-strapi` through their matching non-superuser LOGIN roles, Redis to the authenticated private endpoint (the current ACL username is `default`), and both S3 clients to private MinIO with separate bucket-scoped credentials. `localhost`, `127.0.0.1`, Application-local data services, and public Infrastructure fallbacks are forbidden.
+
+Normal deployment reuses Infrastructure data, credentials, Admin accounts, and seeded data. It must not reset PostgreSQL/Redis/MinIO, rotate Infrastructure credentials, create/duplicate/reset Admins, or run sample/demo/full-data seeds. Fresh provisioning or an explicit reset alone may initialize infrastructure, generate/rotate credentials, create the two Admin accounts, and run the minimal Medusa bootstrap plus canonical `categories` and `locations` seeds. Every provisioned/rotated credential requires authentication with the exact configured value before reporting success.
+
+Only one `remote-deploy.sh` process, image build, migration/bootstrap/seed job, or MinIO preflight may run at once. The shared lock and exact active-work scan block a new run if a prior Compose/migration process remains. `COMPOSE_PARALLEL_LIMIT=1` is mandatory. A slow build is not stalled on elapsed time alone: inspect its process tree, CPU, I/O, recent logs, BuildKit state, and any active database work before any exact-PID intervention. Never use `pkill` or `killall`.
+
+Cleanup is provenance-only: stale stopped one-off containers and unreferenced old migration images may be removed only after confirming they are not live, referenced, or retained for rollback. `docker system prune -a`, volume/network prune, and blind image deletion are forbidden. Protected runtime files stay mode-restricted and out of Git, docs, logs, Dockerfiles, Compose source, and application source.
 
 ## Resource-constrained Application VPSes
 

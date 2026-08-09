@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 
 const keyPattern = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const identifierPattern = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+// PostgreSQL role identifiers are quoted by the reconciler. The canonical
+// production roles deliberately use hyphenated application names.
+const identifierPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,62}$/;
 const databaseNamePattern = /^[A-Za-z0-9_-]{1,63}$/;
 const bucketPattern = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 

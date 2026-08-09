@@ -2,9 +2,11 @@
 
 Application-VPS deployment uses `compose.production.yml`; normal startup contains only `nginx`, `storefront`, `backend`, and `cms`. The profile-gated `backend-migration` one-off service is excluded from normal startup. PostgreSQL, MinIO, and the authenticated private Medusa Redis instance are remote Infrastructure VPS dependencies; Redis is never an Application VPS service.
 
-## Commands
+## Scope
 
-Copy `.env.production.example` to ignored `.env.production`, set real values, then run from any directory. Single-quote a value containing `$` so Compose does not interpolate part of a secret:
+`scripts/deploy/application.sh` is the only normal Application production deployment entry point. It stages the protected runtime, takes the shared deployment lock, validates the private two-VPS contract, runs the bounded authenticated MinIO preflight, and executes the sequential migration/bootstrap/rollout order. Do not use the scripts below as an alternate production deployment path.
+
+The following Compose helpers are local structural diagnostics only; they do not authorize provisioning, migration, seed, or production rollout:
 
 ```sh
 ./docker/scripts/build-all.sh [tag]
@@ -14,11 +16,11 @@ Copy `.env.production.example` to ignored `.env.production`, set real values, th
 ./docker/scripts/logs.sh backend
 ```
 
-`up.sh` and `deploy.sh` render Compose and verify both databases plus both MinIO buckets before starting applications. Migrations are never automatic. After protected PostgreSQL backups succeed, run the canonical `pnpm migration` script through the profile-gated migration service once. The automated invocation must use `docker compose run --rm --no-deps -T backend-migration pnpm migration < /dev/null`, wrapped by a 30-minute `timeout --signal=TERM --kill-after=30s`; it must not retry automatically after a timeout. Run it in a durable server-side session with a `0600` log under `/opt/pet-shop-application/logs/bootstrap/`. The pinned migration image publishes no ports, is excluded from normal startup, and runs before Backend startup. Never run sample seeds. `migrate-backend.sh` and `migrate-cms.sh` remain explicit operational commands.
+The profile-gated migration image publishes no ports and is excluded from normal startup. The canonical deployer alone runs migrations before Backend rollout; never run sample/demo/full-data seeds. `migrate-backend.sh` and `migrate-cms.sh` remain deployer-controlled operational commands, not image-build/start behavior.
 
 ## Registered production Backend seeds
 
-Run a registered seed from the operator workstation with `./scripts/deploy/run-backend-seed.sh <name>`; use `--dry-run` to render its target without SSH or Docker execution. The runner reuses the protected Application runtime, strict SSH path, current Compose `backend-migration` image/tag, and a sequential one-off container. It never builds or pulls an image. Registered names are `categories` (`./src/migration-scripts/product-category-seed.js`) and `locations` (`./src/modules/location/seed.js`). Production runs compiled `.js` artifacts from `/workspace/apps/backend/.medusa/server`; development scripts may use source `.ts` files.
+Run a registered seed from the operator workstation with `./scripts/deploy/run-backend-seed.sh <name>`; use `--dry-run` to render its target without SSH or Docker execution. The runner shares the deployment lock, protected Application runtime, strict SSH path, current Compose `backend-migration` image/tag, and a sequential one-off container. It never builds or pulls an image. Registered names are `categories` (`./src/migration-scripts/product-category-seed.js`) and `locations` (`./src/modules/location/seed.js`). Production runs compiled `.js` artifacts from `/workspace/apps/backend/.medusa/server`; development scripts may use source `.ts` files.
 
 Before registering another seed, verify it is idempotent and non-destructive, ensure the build emits its compiled `.js` artifact, add its explicit allow-list mapping, test dry-run/unknown-name/artifact preflight, commit it, and let the normal image lifecycle build the new artifact. If the current image lacks it, the runner must fail; it must not rebuild automatically.
 
@@ -28,7 +30,7 @@ All Docker builds use the repository root context and Node 22.14.0/pnpm 10.11.1.
 
 For a registry deployment, set `BACKEND_IMAGE`, `STOREFRONT_IMAGE`, `CMS_IMAGE`, and `IMAGE_TAG` to immutable registry paths/tags, then use `deploy.sh --pull --tag <tag>`. Defaults retain the requested local image names. The current Jibimo provider implements mock mode only; do not set another mode until a real provider is implemented and reviewed.
 
-`clean.sh` only removes stopped containers from this Compose project. `--aggressive` also prunes images labelled `com.petshop.managed=true`; it never touches remote data, certificates, volumes, build cache, or unrelated images.
+`clean.sh` only removes stopped containers from this Compose project. It rejects `--aggressive`: label-based image pruning can delete an active or rollback `backend-migration` image. Remove an old image only after proving it is unreferenced by deployment, containers, and rollback retention; never use broad Docker/volume/network pruning.
 
 The `migration-debug` profile is diagnostic-only. Its immutable image checksum-patches the pinned Medusa 2.16.0 compiled files and fails on checksum, anchor, or trace-marker drift. A dependency-free preload exposes optional tracing at `globalThis[Symbol.for("pawsland.medusa.migration.trace.runtime")]`; patched vendor code imports no tracer and retains its upstream behavior when the preload is absent. Trace metadata is restricted to phase, safe module/resolver/link identifiers, counts, concurrency, error type, and active-handle type/count.
 

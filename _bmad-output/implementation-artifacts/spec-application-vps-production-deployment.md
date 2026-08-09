@@ -2,9 +2,9 @@
 title: 'Application VPS production deployment'
 type: 'feature'
 created: '2026-08-02'
-status: 'in-progress'
+status: 'done'
 review_loop_iteration: 0
-baseline_commit: '9fa18e0473dac28c64c28437b4b927d19b387c18'
+baseline_commit: '6d07ce7bd8e9'
 context:
   - '{project-root}/AGENTS.md'
   - '{project-root}/_bmad-output/project-context.md'
@@ -26,7 +26,7 @@ context:
 
 **Ask First:** Initial data seeds, creation of Medusa/Strapi administrators, destructive database operations, payment/webhook provider changes, DNS changes, or certificate issuance before verified DNS.
 
-**Never:** Publish application container ports, use development servers/in-memory Redis, expose arbitrary MinIO buckets/admin surfaces, use public infrastructure endpoints, add MinIO/PostgreSQL/Redis to application Compose, print/commit secrets, or remove legacy media paths.
+**Never:** Publish application container ports, use development servers/in-memory Redis, expose arbitrary MinIO buckets/admin surfaces, use public infrastructure endpoints, add MinIO/PostgreSQL/Redis to application Compose, create their containers/volumes/networks/listeners on the Application VPS, print/commit secrets, or remove legacy media paths. Application deployment must hard-stop unless local PostgreSQL, Redis, and MinIO are absent and all database/Redis/S3 endpoints resolve through the Infrastructure private address.
 
 ## I/O & Edge-Case Matrix
 
@@ -38,6 +38,15 @@ context:
 | Migration | Backup exists and one-off migration succeeds | Backend migration completes before backend rollout | Do not start release on failure; never auto-rollback schema |
 
 </frozen-after-approval>
+
+## Current Proven Deployment Baseline
+
+- Infrastructure-only: PostgreSQL 18, authenticated persistent Redis, and MinIO on private `10.0.0.215` (`5432`, `6379`, `9000`); Console loopback `127.0.0.1:9001`.
+- Application-only: Medusa, Strapi, Storefront, Nginx, `pet-shop-backend-migration:source-*`, and the bounded `minio/mc` client preflight. PostgreSQL, Redis, and MinIO servers/volumes/networks/listeners hard-stop deployment when found locally.
+- Application URLs are validated against the private Infrastructure host: canonical non-superuser LOGIN roles/databases are `pet-shop-backend` and `pet-shop-strapi`; Redis is authenticated; MinIO credentials are bucket-scoped and cross-bucket denial is required.
+- One deploy lock and `COMPOSE_PARALLEL_LIMIT=1` serialize deployment, build, migration, bootstrap, seed, and MinIO preflight work. The preflight uses a deterministic named client, 30-second timeout, and exact bounded cleanup.
+- Fresh-only sequence: private connectivity → migration image → Medusa migrations → minimal Store/Sales Channel/publishable-key bootstrap → `categories` → `locations` → backend → health. No sample/demo/full-data seed. Normal deployment never resets Infrastructure, rotates credentials, or creates/resets Admins.
+- The successful artifact `pet-shop-backend-migration:source-6d07ce7bd8e9` is retained as current evidence only; dynamic source tags remain canonical.
 
 ## Active Implementation Constraints
 
@@ -84,3 +93,40 @@ Current operator direction supersedes the earlier Redis premise: Medusa uses one
 - application-VPS private TCP/authenticated preflight to PostgreSQL and MinIO -- all pass from the configured private IP.
 - backend migration, CMS supported startup, service health checks, `nginx -t`, certificate renewal dry-run, and public route/media probes -- all pass before completion.
 - `git diff --check` and applicable backend/storefront/CMS builds -- clean output or documented pre-existing blockers.
+
+## Spec Change Log
+
+- 2026-08-09: Recorded the proven two-VPS production contract, fresh-versus-normal provisioning boundary, sequential utility policy, canonical seeds, and migration-image retention without storing credentials.
+
+## Suggested Review Order
+
+**Deployment entry and exclusion**
+
+- Rejects concurrent deployments and Application-local infrastructure before any Compose work.
+  [`remote-deploy.sh:12`](../../scripts/deploy/application/remote-deploy.sh#L12)
+
+- Validates canonical private databases, Redis, and MinIO endpoints before runtime rendering.
+  [`runtime-env.mjs:69`](../../scripts/deploy/application/runtime-env.mjs#L69)
+
+- Makes canonical seed execution share the same remote deployment lock.
+  [`run-backend-seed.sh:31`](../../scripts/deploy/run-backend-seed.sh#L31)
+
+**Operational contract**
+
+- Defines the non-negotiable two-VPS, provisioning, credential, and cleanup policy.
+  [`policy.md:27`](../../docs/deployment/policy.md#L27)
+
+- Documents sequence, utility-image retention, seeds, and normal-deploy prohibitions.
+  [`application-vps.md:18`](../../docs/deployment/application-vps.md#L18)
+
+- Removes the documented direct-Docker deployment bypass and blind image pruning.
+  [`docker.md:5`](../../docs/deployment/docker.md#L5)
+  [`clean.sh:5`](../../docker/scripts/clean.sh#L5)
+
+**Agent and infrastructure guardrails**
+
+- Makes the topology and normal-deployment limits mandatory for future agents.
+  [`AGENTS.md:15`](../../AGENTS.md#L15)
+
+- Records database-role ownership and reset/credential boundaries.
+  [`infrastructure-vps.md:23`](../../docs/deployment/infrastructure-vps.md#L23)

@@ -25,7 +25,7 @@ context:
 
 **Ask First:** Any production database creation/deletion, data migration, seed execution, firewall/policy mutation, certificate issuance, callback/webhook registration, Redis introduction, or change to application business/API behavior.
 
-**Never:** Put PostgreSQL, MinIO, or Redis in application Compose; hardcode VPS IPs; publish application ports; proxy Strapi/MinIO Admin; expose arbitrary buckets, credentials, signed-object rewrites, or secrets; run migrations/seeds during image build/start; use development servers.
+**Never:** Put or provision PostgreSQL, MinIO, or Redis (including containers, volumes, networks, or listeners) on the Application VPS; hardcode VPS IPs; publish application ports; proxy Strapi/MinIO Admin; expose arbitrary buckets, credentials, signed-object rewrites, or secrets; run migrations/seeds during image build/start; use development servers. Application deployment must stop when any local data service exists or when a database/Redis/S3 endpoint does not use the Infrastructure private address.
 
 ## I/O & Edge-Case Matrix
 
@@ -37,6 +37,14 @@ context:
 | Independent service | Operator starts a named service | It can join `app-network`; runtime dependencies remain documented | Health/deep checks report unavailable upstreams |
 
 </frozen-after-approval>
+
+## Current Proven Deployment Baseline
+
+- Infrastructure owns only private PostgreSQL 18, authenticated persistent Redis, and MinIO at `10.0.0.215`; Application owns the four runtime services plus `backend-migration` and permitted `minio/mc` client utilities.
+- The Application preflight rejects PostgreSQL/Redis/MinIO server containers, volumes, networks, and listeners, while allowing the short-lived MinIO client. Runtime database, Redis, and MinIO hosts must be the private Infrastructure address.
+- `pet-shop-backend` and `pet-shop-strapi` are separate non-superuser LOGIN database owners. Scoped MinIO identities may access only their fixed bucket and must fail cross-bucket access.
+- Deployment is serialized with `COMPOSE_PARALLEL_LIMIT=1`, a single deploy lock, bounded named MinIO preflight/cleanup, and provenance-only Docker cleanup. Normal deployment reuses credentials/state/Admins; explicit fresh provisioning alone may initialize them.
+- Canonical Medusa fresh-data sequence includes the minimal commerce bootstrap and registered `categories`/`locations` seeds only. The current retained evidence image is `pet-shop-backend-migration:source-6d07ce7bd8e9`; future source tags remain dynamic.
 
 ## Active Implementation Constraints
 

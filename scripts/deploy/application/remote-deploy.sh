@@ -9,10 +9,25 @@ repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
 control="$stage/input-control"
 key_file=""
+minio_preflight_container=""
 getenv() { python3 "$stage/dotenv.py" --file "$control" --get "$1"; }
-cleanup() { rm -f "$control" "$stage/runtime" "${key_file:-}"; }
+cleanup_minio_preflight() {
+  [[ -n "$minio_preflight_container" ]] || return 0
+  timeout --signal=TERM --kill-after=5s 15s docker rm -f "$minio_preflight_container" >/dev/null 2>&1 || { echo '[BLOCKED] exact MinIO preflight cleanup failed' >&2; return 1; }
+  docker inspect "$minio_preflight_container" >/dev/null 2>&1 && { echo '[BLOCKED] MinIO preflight container remains after cleanup' >&2; return 1; }
+  minio_preflight_container=""
+}
+cleanup() { cleanup_minio_preflight || true; rm -f "$control" "$stage/runtime" "${key_file:-}"; }
 trap cleanup EXIT
 chmod 0600 "$control"
+command -v flock >/dev/null || { echo '[BLOCKED] flock'; echo 'Required for: one canonical deployment process at a time' >&2; exit 1; }
+exec 9>"$root/deploy.lock"
+flock -n 9 || { echo '[BLOCKED] another Application deployment is active'; echo 'Required for: one canonical deployment process at a time' >&2; exit 1; }
+ps -eo args= | grep -E '[d]ocker compose .*compose\.production\.yml (build|run|up)|[m]igrate-(backend|cms)\.sh' >/dev/null && {
+  echo '[BLOCKED] prior Application deployment work is still active'
+  echo 'Required for: no overlap with an orphaned build, migration, bootstrap, seed, or Compose operation' >&2
+  exit 1
+}
 
 git_failure() {
   local output_file=$1
@@ -29,6 +44,24 @@ git_failure() {
 
 if command -v ufw >/dev/null; then sudo ufw status verbose || true; fi
 echo '[PASS] UFW inspected; no UFW mutation performed'
+docker version >/dev/null 2>&1 || { echo '[BLOCKED] Docker Engine unavailable before Application isolation preflight'; exit 1; }
+assert_no_local_infrastructure() {
+  local service=$1 pattern=$2 port=$3
+  ! docker ps -a --format '{{.Names}} {{.Image}}' | grep -Eqi "$pattern" || { echo "[BLOCKED] $service container is present on the Application VPS"; exit 1; }
+  ! docker volume ls --format '{{.Name}}' | grep -Eqi "$pattern" || { echo "[BLOCKED] $service volume is present on the Application VPS"; exit 1; }
+  ! docker network ls --format '{{.Name}}' | grep -Eqi "$pattern" || { echo "[BLOCKED] $service network is present on the Application VPS"; exit 1; }
+  ! ss -lnt | grep -Eq "[:.]$port[[:space:]]" || { echo "[BLOCKED] $service listener is present on the Application VPS"; exit 1; }
+}
+# The Application VPS is deliberately application-only.  Do this before any
+# dependency probe or Compose work, so a future local fallback cannot pass
+# preflight by accident.
+assert_no_local_infrastructure PostgreSQL 'postgres|postgre' 5432
+assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 6379
+# `minio/mc` is a short-lived client used for remote-bucket verification; it
+# is not a local object-storage server. Match server images only.
+assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
+! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || { echo '[BLOCKED] MinIO Console listener is present on the Application VPS'; exit 1; }
+echo '[PASS] Application VPS has no local PostgreSQL, Redis, or MinIO state'
 ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$(getenv APPLICATION_VPS_PRIVATE_IP)" >/dev/null || { echo '[BLOCKED] Application private IP is not assigned'; exit 1; }
 infra_ip="$(getenv INFRASTRUCTURE_VPS_PRIVATE_IP)"
 ip route get "$infra_ip" >/dev/null || { echo '[BLOCKED] Infrastructure private route is unavailable'; exit 1; }
@@ -93,9 +126,16 @@ if [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$S
 else
   echo '[PASS] No existing certificate found; using HTTP bootstrap Nginx'
 fi
-docker run --rm --entrypoint /bin/sh \
+minio_preflight_container="pet-shop-minio-preflight-$$"
+if ! timeout --signal=TERM --kill-after=5s 30s docker run --name "$minio_preflight_container" --entrypoint /bin/sh \
   -e MINIO_S3_ENDPOINT -e MEDUSA_MINIO_ACCESS_KEY -e MEDUSA_MINIO_SECRET_KEY -e STRAPI_MINIO_ACCESS_KEY -e STRAPI_MINIO_SECRET_KEY -e MINIO_MEDUSA_BUCKET -e MINIO_STRAPI_BUCKET \
-  minio/mc:RELEASE.2025-03-12T17-29-24Z -ec 'mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; mc alias set strapi "$MINIO_S3_ENDPOINT" "$STRAPI_MINIO_ACCESS_KEY" "$STRAPI_MINIO_SECRET_KEY" >/dev/null; mc ls "medusa/$MINIO_MEDUSA_BUCKET" >/dev/null; mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null; ! mc ls "medusa/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1; ! mc ls "strapi/$MINIO_MEDUSA_BUCKET" >/dev/null 2>&1' || { echo '[BLOCKED] MinIO application bucket access policy validation failed'; exit 1; }
+  minio/mc:RELEASE.2025-03-12T17-29-24Z -ec 'mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; mc alias set strapi "$MINIO_S3_ENDPOINT" "$STRAPI_MINIO_ACCESS_KEY" "$STRAPI_MINIO_SECRET_KEY" >/dev/null; mc ls "medusa/$MINIO_MEDUSA_BUCKET" >/dev/null; mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null; ! mc ls "medusa/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1; ! mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1'; then
+  cleanup_minio_preflight
+  echo '[BLOCKED] MinIO application bucket access policy validation failed'
+  exit 1
+fi
+cleanup_minio_preflight || { echo '[BLOCKED] MinIO application bucket cleanup failed' >&2; exit 1; }
+echo '[PASS] authenticated private MinIO application bucket preflight completed and cleaned up'
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
 cd "$repo"
@@ -214,7 +254,9 @@ for service in backend storefront cms; do
   [[ -n "$container" ]] || { echo "[BLOCKED] $service container is missing"; exit 1; }
   ! docker inspect --format '{{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$port}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$container" | grep -Eq '=(0\.0\.0\.0|::|[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+):' || { echo "[BLOCKED] $service has a host port binding"; exit 1; }
 done
-! docker ps -a --format '{{.Image}}' | grep -qi '^redis' || { echo '[BLOCKED] Redis container is present on the Application VPS'; exit 1; }
-! docker volume ls --format '{{.Name}}' | grep -qi redis || { echo '[BLOCKED] Redis volume is present on the Application VPS'; exit 1; }
+assert_no_local_infrastructure PostgreSQL 'postgres|postgre' 5432
+assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 6379
+assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
+! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || { echo '[BLOCKED] MinIO Console listener is present on the Application VPS'; exit 1; }
 ! ss -lnt | grep -E ':(6379)\b' >/dev/null || { echo '[BLOCKED] Redis listener is present on the Application VPS'; exit 1; }
 echo '[PASS] Application stack converged with private Infrastructure Redis and without local Redis or public application container ports'
