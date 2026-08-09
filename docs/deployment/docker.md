@@ -16,6 +16,12 @@ Copy `.env.production.example` to ignored `.env.production`, set real values, th
 
 `up.sh` and `deploy.sh` render Compose and verify both databases plus both MinIO buckets before starting applications. Migrations are never automatic. After protected PostgreSQL backups succeed, run the canonical `pnpm migration` script through the profile-gated migration service once. The automated invocation must use `docker compose run --rm --no-deps -T backend-migration pnpm migration < /dev/null`, wrapped by a 30-minute `timeout --signal=TERM --kill-after=30s`; it must not retry automatically after a timeout. Run it in a durable server-side session with a `0600` log under `/opt/pet-shop-application/logs/bootstrap/`. The pinned migration image publishes no ports, is excluded from normal startup, and runs before Backend startup. Never run sample seeds. `migrate-backend.sh` and `migrate-cms.sh` remain explicit operational commands.
 
+## Registered production Backend seeds
+
+Run a registered seed from the operator workstation with `./scripts/deploy/run-backend-seed.sh <name>`; use `--dry-run` to render its target without SSH or Docker execution. The runner reuses the protected Application runtime, strict SSH path, current Compose `backend-migration` image/tag, and a sequential one-off container. It never builds or pulls an image. Registered names are `categories` (`./src/migration-scripts/product-category-seed.js`) and `locations` (`./src/modules/location/seed.js`). Production runs compiled `.js` artifacts from `/workspace/apps/backend/.medusa/server`; development scripts may use source `.ts` files.
+
+Before registering another seed, verify it is idempotent and non-destructive, ensure the build emits its compiled `.js` artifact, add its explicit allow-list mapping, test dry-run/unknown-name/artifact preflight, commit it, and let the normal image lifecycle build the new artifact. If the current image lacks it, the runner must fail; it must not rebuild automatically.
+
 ## Images and configuration
 
 All Docker builds use the repository root context and Node 22.14.0/pnpm 10.11.1. Build public storefront variables are `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY` and `APP_PUBLIC_URL`; Compose supplies them. The Dockerfile's placeholder allows structural standalone-image validation only and must never be deployed. Server-only URLs and all credentials remain runtime environment values. The application Compose network is a local bridge, not `internal: true`, because application containers must reach the infrastructure VPS.

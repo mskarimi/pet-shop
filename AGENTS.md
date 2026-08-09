@@ -23,6 +23,7 @@ This pnpm 10 monorepo contains the Medusa backend, Next.js storefront, and a Str
 - Storefront: `pnpm --filter @petshop/storefront dev`, `pnpm --filter @petshop/storefront start`, `pnpm --filter @petshop/storefront lint`, `pnpm --filter @petshop/storefront build`
 - Backend: `pnpm --filter @petshop/backend dev`, `pnpm --filter @petshop/backend start`, `pnpm --filter @petshop/backend build`, `pnpm --filter @petshop/backend migration`, and the three test scripts in [testing strategy](docs/testing-strategy.md)
 - Seeds: `pnpm --filter @petshop/backend seed`, `pnpm --filter @petshop/backend seed:locations`
+- Production Medusa Backend seeds: inspect the registered mapping and idempotency contract, then use `./scripts/deploy/run-backend-seed.sh <name>` from the operator workstation. It executes compiled `.js` artifacts in the existing `backend-migration` image; do not rediscover host/source runtime alternatives or run unregistered seeds.
 - CMS (when in scope): `pnpm --filter cms dev`, `pnpm --filter cms start`, `pnpm --filter cms build`, `pnpm --filter cms seed:example`
 
 There is no typecheck script. Storefront build ignores TypeScript build errors (`next.config.js`), so lint/build is not equivalent to a dedicated typecheck. Root `backend:dev` and `storefront:dev` target nonexistent `@dtc/*` package names; root seed scripts correctly target `@petshop/backend`.

@@ -18,6 +18,8 @@ Before planning, modifying, generating, reviewing, or validating code, configura
 10. Start implementation only after all prior steps are complete.
 11. For server provisioning, deployment, deployment maintenance, or deployment QA/review, read `docs/deployment/policy.md` as a mandatory shared constraint. Verify executable deployment paths do not mutate UFW; UFW inspection is diagnostics-only, while service bindings and private-network controls enforce isolation.
 
+For a requested production Medusa Backend seed, inspect the registered production seed mapping and its idempotency contract first, then use `scripts/deploy/run-backend-seed.sh <name>` and report the result. Do not independently probe host Node/Corepack/source dependencies, execute arbitrary paths, or substitute a custom runtime while the registered runner applies. New or non-idempotent seeds require an explicit production plan before registration or execution.
+
 The checklists must remain active through planning, coding, testing, validation, review, and reporting. Before modifying each file, recompute its applicable scope from the task plus its repository, project, ancestor, and nearest instruction files. When work crosses into another project or a nested directory, reload and apply that scope before editing there.
 
 ## Active Implementation Constraints
