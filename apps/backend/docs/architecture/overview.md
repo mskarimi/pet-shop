@@ -11,3 +11,5 @@ The File Module uses MinIO through the server-only `MINIO_ENDPOINT`, credentials
 - `src/admin`, `src/jobs`, `src/links`, `src/subscribers`: only templates/README/i18n scaffolding were found, not project behavior.
 
 Medusa core is authoritative for carts, orders, payment collections/sessions/payments/captures, fulfillment, regions, products, inventory, and customers. Loyalty plugin is authoritative for store-credit accounts/transactions. Custom models record OTP challenges, locations, payment-result projection, wallet top-up attempts, and cancellation audits.
+
+OTP generation, hashes, TTL, limits, verification, consumption, customer identity, and JWT creation remain in `otp-auth`. SMS is an outbound provider boundary: production uses the native-fetch Kavenegar Verify Lookup REST transport, while local/test uses the console provider. The API key and complete provider URL are backend-only secrets; see the [production environment inventory](../../../../docs/deployment/environment-inventory.md).

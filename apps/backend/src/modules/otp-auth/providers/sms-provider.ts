@@ -1,42 +1,73 @@
 import type { Logger } from "@medusajs/framework/types"
 
+import { KavenegarClient } from "./kavenegar-client"
+
 export interface SmsProvider {
   sendOtp(phone: string, code: string): Promise<void>
 }
 
-type DevSmsProviderOptions = {
+type ProviderOptions = {
   logger?: Logger
   debugLog: boolean
   nodeEnv: string
 }
 
-export class DevSmsProvider implements SmsProvider {
-  private readonly logger?: Logger
-  private readonly debugLog: boolean
-  private readonly nodeEnv: string
+type KavenegarProviderOptions = {
+  apiKey: string
+  template: string
+  timeoutMs: number
+  fetch?: typeof fetch
+}
 
-  constructor({ logger, debugLog, nodeEnv }: DevSmsProviderOptions) {
-    this.logger = logger
-    this.debugLog = debugLog
-    this.nodeEnv = nodeEnv
-  }
+const MAX_REQUEST_TIMEOUT_MS = 2_147_483_647
+
+export const maskPhone = (phone: string): string => phone.length <= 5 ? "***" : `${phone.slice(0, 4)}***${phone.slice(-3)}`
+
+export class DevSmsProvider implements SmsProvider {
+  constructor(private readonly options: ProviderOptions) {}
 
   async sendOtp(phone: string, code: string): Promise<void> {
-    if (this.debugLog && this.nodeEnv !== "production") {
-      this.logger?.info(`[otp-auth] Development OTP for ${phone}: ${code}`)
+    if (this.options.debugLog && this.options.nodeEnv !== "production") {
+      this.options.logger?.info(`[otp-auth] Development OTP for ${phone}: ${code}`)
     }
   }
 }
 
-export const createSmsProvider = (options: DevSmsProviderOptions): SmsProvider => {
+export class KavenegarOtpDeliveryProvider implements SmsProvider {
+  private readonly client: KavenegarClient
+  private readonly template: string
+
+  constructor({ apiKey, template, timeoutMs, fetch }: KavenegarProviderOptions) {
+    this.template = template
+    this.client = new KavenegarClient({ apiKey, timeoutMs, fetch })
+  }
+
+  async sendOtp(phone: string, code: string): Promise<void> {
+    await this.client.verifyLookup({ receptor: phone, token: code, template: this.template })
+  }
+}
+
+const readKavenegarTimeout = (): number => {
+  const raw = process.env.KAVENEGAR_REQUEST_TIMEOUT_MS || "5000"
+  const timeoutMs = Number(raw)
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_REQUEST_TIMEOUT_MS) {
+    throw new Error(`KAVENEGAR_REQUEST_TIMEOUT_MS must be a positive integer no greater than ${MAX_REQUEST_TIMEOUT_MS}`)
+  }
+  return timeoutMs
+}
+
+export const createSmsProvider = (options: ProviderOptions): SmsProvider => {
   const provider = process.env.SMS_PROVIDER || "dev"
-
-  if (provider === "disabled") {
-    return { sendOtp: async () => undefined }
+  if (provider === "disabled") return { sendOtp: async () => undefined }
+  if (provider === "dev") {
+    if (options.nodeEnv === "production") throw new Error("SMS_PROVIDER=dev is not allowed in production")
+    return new DevSmsProvider(options)
   }
-  if (provider !== "dev" || options.nodeEnv === "production") {
-    throw new Error(`Unsupported SMS_PROVIDER "${provider}". Add a SmsProvider implementation before enabling it.`)
+  if (provider === "kavenegar") {
+    const apiKey = process.env.KAVENEGAR_API_KEY
+    const template = process.env.KAVENEGAR_OTP_TEMPLATE
+    if (!apiKey?.trim() || !template?.trim()) throw new Error("KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are required when SMS_PROVIDER=kavenegar")
+    return new KavenegarOtpDeliveryProvider({ apiKey, template, timeoutMs: readKavenegarTimeout() })
   }
-
-  return new DevSmsProvider(options)
+  throw new Error(`Unsupported SMS_PROVIDER "${provider}"`)
 }

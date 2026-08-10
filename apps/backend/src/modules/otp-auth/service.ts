@@ -19,7 +19,8 @@ import type {
 import OtpChallenge from "./models/otp-challenge"
 import { OtpAuthError } from "./errors"
 import { normalizeIranianMobilePhone } from "./phone"
-import { createSmsProvider, type SmsProvider } from "./providers/sms-provider"
+import { createSmsProvider, maskPhone, type SmsProvider } from "./providers/sms-provider"
+import { OtpDeliveryError } from "./providers/kavenegar-client"
 import type { OtpChallengeDTO, RequestOtpInput, VerifyOtpInput, VerifyOtpResult } from "./types"
 
 type Dependencies = {
@@ -51,6 +52,7 @@ type OtpConfig = {
   debugFixedCode?: string
   hashSecret: string
   nodeEnv: string
+  smsProvider: string
   smsDisabled: boolean
 }
 
@@ -268,10 +270,15 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
   }
 
   async sendOtp(phone: string, otp: string): Promise<void> {
+    const startedAt = Date.now()
+    this.logger?.info(`OTP_DELIVERY_REQUESTED provider=${this.config.smsProvider} phone=${maskPhone(phone)}`)
     try {
       await this.smsProvider.sendOtp(phone, otp)
+      this.logger?.info(`OTP_DELIVERY_SUCCEEDED provider=${this.config.smsProvider} phone=${maskPhone(phone)} duration_ms=${Date.now() - startedAt}`)
     } catch (error) {
-      this.logger?.error(error instanceof Error ? error.message : "OTP SMS provider failed")
+      const providerStatus = error instanceof OtpDeliveryError && error.providerStatus ? ` provider_status=${error.providerStatus}` : ""
+      const kind = error instanceof OtpDeliveryError ? error.kind : "unknown"
+      this.logger?.error(`OTP_DELIVERY_FAILED provider=${this.config.smsProvider} phone=${maskPhone(phone)} kind=${kind}${providerStatus} duration_ms=${Date.now() - startedAt}`)
       throw new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
     }
   }
@@ -287,11 +294,20 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     if (isProduction && !process.env.OTP_HASH_SECRET) {
       throw new Error("OTP_HASH_SECRET must be configured in production")
     }
-    if (isProduction && smsProvider === "dev") {
-      throw new Error("SMS_PROVIDER=dev is not allowed in production")
+    if (isProduction && smsProvider !== "kavenegar") {
+      throw new Error("SMS_PROVIDER=kavenegar is required in production")
     }
-    if (smsProvider !== "dev" && smsProvider !== "disabled") {
+    if (smsProvider !== "dev" && smsProvider !== "disabled" && smsProvider !== "kavenegar") {
       throw new Error(`Unsupported SMS_PROVIDER "${smsProvider}". Add a SmsProvider implementation before enabling it.`)
+    }
+    if (smsProvider === "kavenegar") {
+      if (!process.env.KAVENEGAR_API_KEY?.trim() || !process.env.KAVENEGAR_OTP_TEMPLATE?.trim()) {
+        throw new Error("KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are required when SMS_PROVIDER=kavenegar")
+      }
+      const timeoutMs = Number(process.env.KAVENEGAR_REQUEST_TIMEOUT_MS || "5000")
+      if (!/^\d+$/.test(process.env.KAVENEGAR_REQUEST_TIMEOUT_MS || "5000") || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
+        throw new Error("KAVENEGAR_REQUEST_TIMEOUT_MS must be a positive integer no greater than 2147483647")
+      }
     }
 
     if (!isProduction && (debugUseFixedCode || debugFixedCode) && !/^\d{6}$/.test(debugFixedCode ?? "")) {
@@ -314,6 +330,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       ...(debugUseFixedCode ? { debugFixedCode } : {}),
       hashSecret,
       nodeEnv,
+      smsProvider,
       smsDisabled: smsProvider === "disabled",
     }
   }

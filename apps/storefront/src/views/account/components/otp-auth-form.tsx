@@ -240,6 +240,8 @@ export function OtpAuthForm() {
                 ref={otpInputRef}
                 id="account-otp"
                 maxLength={ACCOUNT_OTP_LENGTH}
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={otp}
                 onChange={(value) => {
                   setOtp(onlyNumberValue(value))
