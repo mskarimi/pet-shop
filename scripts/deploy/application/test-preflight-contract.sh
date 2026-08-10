@@ -36,6 +36,7 @@ require 'Storefront canonical preflight-only completed before runtime activation
 require 'resource preflight permits sequential source builds' "$remote" 'preflight-only retains the disk gate'
 require 'if \[\[ "\$mode" == --preflight-only \]\]; then' "$remote" 'preflight-only guard exists'
 require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
+[[ -x "$root/scripts/deploy/application/remote/health-check.sh" ]] || { echo '[FAIL] health-check helper must be executable for direct canonical invocation' >&2; exit 1; }
 require 'if \[\[ "\$component" == full \|\| "\$component" == backend \]\]; then' "$remote" 'Medusa work is scoped to full/backend'
 require 'BACKEND_IMAGE_TAG|BACKEND_MIGRATION_IMAGE_TAG|CMS_IMAGE_TAG|STOREFRONT_IMAGE_TAG' "$remote" 'target-aware per-service image tags are rendered'
 require 'record_successful_releases' "$remote" 'successful releases are recorded after target validation'
