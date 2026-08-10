@@ -11,6 +11,8 @@ import { getIranRegion } from "@lib/data/regions"
 import { t } from "@lib/i18n"
 import Product from "@views/product"
 
+export const dynamic = "force-dynamic"
+
 type Props = {
   params: Promise<{ handle: string }>
 }

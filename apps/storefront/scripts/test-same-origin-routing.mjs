@@ -151,11 +151,43 @@ test("media normalization preserves queries and trusted responsibility", () => {
     "/media/content/cover.webp?rev=3",
   )
   assert.equal(
+    normalizePublicMediaUrl(
+      "http://localhost:9100/media/medusa/products/cat.webp?rev=2#preview",
+      "commerce",
+      options,
+    ),
+    "/media/commerce/products/cat.webp?rev=2#preview",
+  )
+  assert.equal(
+    normalizePublicMediaUrl(
+      "http://localhost:9100/media/strapi/cover.webp?rev=3#cover",
+      "content",
+      options,
+    ),
+    "/media/content/cover.webp?rev=3#cover",
+  )
+  assert.equal(
     normalizePublicMediaUrl("/media/content/wrong.webp", "commerce"),
     null,
   )
   assert.equal(
     normalizePublicMediaUrl("/media/commerce/wrong.webp", "content"),
+    null,
+  )
+  assert.equal(
+    normalizePublicMediaUrl(
+      "http://localhost:9100/media/strapi/wrong.webp",
+      "commerce",
+      options,
+    ),
+    null,
+  )
+  assert.equal(
+    normalizePublicMediaUrl(
+      "http://localhost:9100/media/medusa/wrong.webp",
+      "content",
+      options,
+    ),
     null,
   )
   assert.equal(

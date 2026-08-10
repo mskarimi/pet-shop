@@ -36,12 +36,22 @@ const stripKnownPrefix = (
   bucket?: string,
 ) => {
   const segments = pathname.replace(/^\/+/, "").split("/")
+  const compatibilityPrefix =
+    responsibility === "commerce" ? "medusa" : "strapi"
 
   if (
     segments[0] === "media" &&
-    (segments[1] === "commerce" || segments[1] === "content")
+    (segments[1] === responsibility ||
+      segments[1] === compatibilityPrefix)
   ) {
     return segments.slice(2).join("/")
+  }
+
+  if (
+    segments[0] === "media" &&
+    ["commerce", "content", "medusa", "strapi"].includes(segments[1])
+  ) {
+    return ""
   }
 
   if (responsibility === "content" && segments[0] === "uploads") {
@@ -62,7 +72,14 @@ export const normalizePublicMediaUrl = (
 ): string | null => {
   if (!input) return null
   if (input.startsWith(`/media/${responsibility}/`)) return input
-  if (input.startsWith("/media/")) return null
+  const compatibilityPrefix =
+    responsibility === "commerce" ? "medusa" : "strapi"
+  if (
+    input.startsWith("/media/") &&
+    !input.startsWith(`/media/${compatibilityPrefix}/`)
+  ) {
+    return null
+  }
   if (input.startsWith("//")) return input
 
   let absolute: URL | null = null
