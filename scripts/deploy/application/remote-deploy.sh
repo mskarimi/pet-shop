@@ -16,6 +16,10 @@ minio_preflight_log=""
 minio_preflight_cleanup_attempted=false
 minio_preflight_run_status=""
 previous_runtime_release=""
+previous_backend_tag=""
+previous_backend_migration_tag=""
+previous_cms_tag=""
+previous_storefront_tag=""
 existing_publishable_key=""
 existing_publishable_key_count=0
 staged_publishable_key_count=0
@@ -197,6 +201,11 @@ fi
 
 install -d -m 0700 "$root/runtime" "$root/logs"
 previous_runtime_release="$(awk -F= '$1 == "IMAGE_TAG" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true)"
+runtime_tag() { awk -F= -v key="$1" '$1 == key { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true; }
+previous_backend_tag="$(runtime_tag BACKEND_IMAGE_TAG)"; [[ -n "$previous_backend_tag" ]] || previous_backend_tag="$previous_runtime_release"
+previous_backend_migration_tag="$(runtime_tag BACKEND_MIGRATION_IMAGE_TAG)"; [[ -n "$previous_backend_migration_tag" ]] || previous_backend_migration_tag="$previous_runtime_release"
+previous_cms_tag="$(runtime_tag CMS_IMAGE_TAG)"; [[ -n "$previous_cms_tag" ]] || previous_cms_tag="$previous_runtime_release"
+previous_storefront_tag="$(runtime_tag STOREFRONT_IMAGE_TAG)"; [[ -n "$previous_storefront_tag" ]] || previous_storefront_tag="$previous_runtime_release"
 existing_publishable_key="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$runtime" 2>/dev/null || true)"
 existing_publishable_key_count="$(awk -F= '$1 == "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY" { count++ } END { print count + 0 }' "$runtime" 2>/dev/null || true)"
 [[ "$existing_publishable_key_count" -le 1 ]] || { echo '[BLOCKED] duplicate protected Storefront publishable API key'; exit 1; }
@@ -211,7 +220,20 @@ if [[ -n "$existing_publishable_key" ]]; then
     printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$existing_publishable_key" >>"$stage/runtime"
   fi
 fi
+sed -i '/^IMAGE_TAG=/d' "$stage/runtime"
 printf "IMAGE_TAG='source-%s'\n" "$(git -C "$repo" rev-parse --short=12 HEAD)" >>"$stage/runtime"
+current_source_tag="$(awk -F= '$1 == "IMAGE_TAG" { value=$2; gsub(/^\047|\047$/, "", value); print value; exit }' "$stage/runtime")"
+case "$component" in
+  full) backend_tag="$current_source_tag"; backend_migration_tag="$current_source_tag"; cms_tag="$current_source_tag"; storefront_tag="$current_source_tag" ;;
+  backend) backend_tag="$current_source_tag"; backend_migration_tag="$current_source_tag"; cms_tag="$previous_cms_tag"; storefront_tag="$previous_storefront_tag" ;;
+  cms) backend_tag="$previous_backend_tag"; backend_migration_tag="$previous_backend_migration_tag"; cms_tag="$current_source_tag"; storefront_tag="$previous_storefront_tag" ;;
+  storefront) backend_tag="$previous_backend_tag"; backend_migration_tag="$previous_backend_migration_tag"; cms_tag="$previous_cms_tag"; storefront_tag="$current_source_tag" ;;
+esac
+for assignment in "BACKEND_IMAGE_TAG=$backend_tag" "BACKEND_MIGRATION_IMAGE_TAG=$backend_migration_tag" "CMS_IMAGE_TAG=$cms_tag" "STOREFRONT_IMAGE_TAG=$storefront_tag"; do
+  key="${assignment%%=*}"; value="${assignment#*=}"
+  sed -i "/^${key}=/d" "$stage/runtime"
+  printf "%s='%s'\n" "$key" "$value" >>"$stage/runtime"
+done
 chmod 0600 "$stage/runtime"
 set -a
 . "$stage/runtime"
@@ -376,7 +398,7 @@ if [[ "$component" == full || "$component" == backend ]]; then
   compose_logged backend-migration-build build backend-migration
   assert_real_medusa_redis
   echo '[PASS] authenticated Infrastructure Redis and Medusa Redis configuration validation completed'
-  run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-backend.sh
+  run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/migrate-backend.sh
   echo '[PASS] Medusa migration completed with private PostgreSQL authentication'
   bootstrap_publishable_key
 fi
@@ -386,7 +408,7 @@ if [[ "$component" == full || "$component" == backend ]]; then
 fi
 if [[ "$component" == full || "$component" == cms ]]; then
   compose_logged cms-build build cms
-  run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/migrate-cms.sh
+  run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/migrate-cms.sh
   echo '[PASS] Strapi migration/bootstrap completed with private PostgreSQL authentication'
   compose_logged cms-reconcile up -d --wait --no-deps cms
 fi
@@ -399,12 +421,11 @@ if [[ "$component" == full ]]; then
   compose_logged nginx-bootstrap-reconcile up -d --wait --no-deps nginx
 fi
 if [[ "$component" != full ]]; then
-  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
-  echo "[PASS] $component component converged with sequential build/start and Compose health wait"
-  exit 0
+  PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/health-check.sh
+else
+  PETSHOP_RUNTIME_ENV_FILE="$runtime" PETSHOP_SKIP_PUBLIC_EDGE=true ./scripts/deploy/application/remote/health-check.sh
 fi
-PETSHOP_RUNTIME_ENV_FILE="$runtime" PETSHOP_SKIP_PUBLIC_EDGE=true ./docker/scripts/health-check.sh
-if [[ "$NGINX_PHASE" == bootstrap ]]; then
+if [[ "$component" == full && "$NGINX_PHASE" == bootstrap ]]; then
   expected_ip="$(getenv APPLICATION_VPS_PUBLIC_IP)"
   for hostname in "$PUBLIC_DOMAIN" "$WWW_DOMAIN" "$PANEL_DOMAIN" "$CMS_DOMAIN"; do
     getent ahostsv4 "$hostname" | awk '{print $1}' | sort -u | grep -Fx "$expected_ip" >/dev/null || { echo "[BLOCKED] DNS $hostname"; echo 'Required for: public HTTP ACME validation' >&2; exit 1; }
@@ -417,26 +438,22 @@ if [[ "$NGINX_PHASE" == bootstrap ]]; then
   NGINX_PHASE=production
   compose_logged nginx-production-reconcile up -d --wait --no-deps --force-recreate nginx
 fi
-PETSHOP_RUNTIME_ENV_FILE="$runtime" ./docker/scripts/health-check.sh
-record_successful_release() {
-  local record="$root/runtime/successful-release.env" previous current_record temp
-  [[ "${IMAGE_TAG:-}" =~ ^source-[0-9a-f]{12}$ ]] || {
-    echo '[BLOCKED] successful release image tag format' >&2
-    exit 1
-  }
-  current_record="$(awk -F= '$1 == "CURRENT_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
-  previous="$(awk -F= '$1 == "PREVIOUS_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
-  if [[ "$current_record" =~ ^source-[0-9a-f]{12}$ && "$current_record" != "$IMAGE_TAG" ]]; then
-    previous="$current_record"
-  elif [[ "$previous_runtime_release" =~ ^source-[0-9a-f]{12}$ && "$previous_runtime_release" != "$IMAGE_TAG" ]]; then
-    previous="$previous_runtime_release"
-  fi
+if [[ "$component" == full ]]; then PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/health-check.sh; fi
+record_successful_releases() {
+  local record="$root/runtime/successful-release.env" temp service key current previous tag
   temp="$(mktemp "$root/runtime/.successful-release.XXXXXX")"
   chmod 0600 "$temp"
-  printf 'CURRENT_RELEASE=%s\nPREVIOUS_RELEASE=%s\n' "$IMAGE_TAG" "$previous" >"$temp"
-  mv -f "$temp" "$record"
-  chmod 0600 "$record"
-  echo '[PASS] successful full-release retention record updated'
+  for service in BACKEND BACKEND_MIGRATION CMS STOREFRONT; do
+    key="${service}_CURRENT_RELEASE"
+    current="$(awk -F= -v key="$key" '$1 == key { print $2; exit }' "$record" 2>/dev/null || awk -F= '$1 == "CURRENT_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
+    previous="$(awk -F= -v key="${service}_PREVIOUS_RELEASE" '$1 == key { print $2; exit }' "$record" 2>/dev/null || awk -F= '$1 == "PREVIOUS_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
+    case "$service" in BACKEND) tag="$backend_tag" ;; BACKEND_MIGRATION) tag="$backend_migration_tag" ;; CMS) tag="$cms_tag" ;; STOREFRONT) tag="$storefront_tag" ;; esac
+    [[ "$tag" =~ ^source-[0-9a-f]{12}$ ]] || { echo '[BLOCKED] successful service release image tag format' >&2; rm -f "$temp"; exit 1; }
+    if [[ "$current" != "$tag" && "$current" =~ ^source-[0-9a-f]{12}$ ]]; then previous="$current"; fi
+    printf '%s_CURRENT_RELEASE=%s\n%s_PREVIOUS_RELEASE=%s\n' "$service" "$tag" "$service" "$previous" >>"$temp"
+  done
+  mv -f "$temp" "$record"; chmod 0600 "$record"
+  echo '[PASS] successful per-service release retention record updated'
 }
 docker ps --format '{{.Names}} {{.Ports}}'
 ss -lntp
@@ -450,5 +467,5 @@ assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 637
 assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
 ! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || { echo '[BLOCKED] MinIO Console listener is present on the Application VPS'; exit 1; }
 ! ss -lnt | grep -E ':(6379)\b' >/dev/null || { echo '[BLOCKED] Redis listener is present on the Application VPS'; exit 1; }
-record_successful_release
+record_successful_releases
 echo '[PASS] Application stack converged with private Infrastructure Redis and without local Redis or public application container ports'

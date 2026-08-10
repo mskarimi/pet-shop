@@ -33,7 +33,7 @@ x-backend-environment: &backend-environment
 
 services:
   backend:
-    image: ${BACKEND_IMAGE:-pet-shop-backend}:${IMAGE_TAG:-source}
+    image: ${BACKEND_IMAGE:-pet-shop-backend}:${BACKEND_IMAGE_TAG:-${IMAGE_TAG:-source}}
     pull_policy: never
     build:
       context: .
@@ -51,7 +51,7 @@ services:
     logging: *default-logging
 
   backend-migration:
-    image: ${BACKEND_MIGRATION_IMAGE:-pet-shop-backend-migration}:${IMAGE_TAG:-source}
+    image: ${BACKEND_MIGRATION_IMAGE:-pet-shop-backend-migration}:${BACKEND_MIGRATION_IMAGE_TAG:-${IMAGE_TAG:-source}}
     pull_policy: never
     build:
       context: .
@@ -75,7 +75,7 @@ services:
     networks: [app-network]
 
   storefront:
-    image: ${STOREFRONT_IMAGE:-pet-shop-storefront}:${IMAGE_TAG:-source}
+    image: ${STOREFRONT_IMAGE:-pet-shop-storefront}:${STOREFRONT_IMAGE_TAG:-${IMAGE_TAG:-source}}
     pull_policy: never
     build:
       context: .
@@ -109,7 +109,7 @@ services:
     logging: *default-logging
 
   cms:
-    image: ${CMS_IMAGE:-pet-shop-cms}:${IMAGE_TAG:-source}
+    image: ${CMS_IMAGE:-pet-shop-cms}:${CMS_IMAGE_TAG:-${IMAGE_TAG:-source}}
     pull_policy: never
     build:
       context: .

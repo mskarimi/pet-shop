@@ -4,6 +4,7 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 wrapper="$root/scripts/deploy/application.sh"
 remote="$root/scripts/deploy/application/remote-deploy.sh"
+cleanup="$root/scripts/deploy/application/maintenance/cleanup.sh"
 
 require() {
   local pattern=$1 file=$2 description=$3
@@ -36,6 +37,12 @@ require 'resource preflight permits sequential source builds' "$remote" 'preflig
 require 'if \[\[ "\$mode" == --preflight-only \]\]; then' "$remote" 'preflight-only guard exists'
 require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
 require 'if \[\[ "\$component" == full \|\| "\$component" == backend \]\]; then' "$remote" 'Medusa work is scoped to full/backend'
+require 'BACKEND_IMAGE_TAG|BACKEND_MIGRATION_IMAGE_TAG|CMS_IMAGE_TAG|STOREFRONT_IMAGE_TAG' "$remote" 'target-aware per-service image tags are rendered'
+require 'record_successful_releases' "$remote" 'successful releases are recorded after target validation'
+require 'BACKEND BACKEND_MIGRATION CMS STOREFRONT' "$cleanup" 'cleanup records are per service family'
+require 'active Application deployment lock' "$cleanup" 'cleanup shares the canonical deployment lock'
+require 'docker image rm "\$image_id"' "$cleanup" 'cleanup removes only exact image IDs'
+! rg -q 'docker (system|image) prune|volume prune|network prune' "$cleanup" || { echo '[FAIL] cleanup contains a prohibited broad prune' >&2; exit 1; }
 require 'classify_cross_bucket_denial\(\)' "$remote" 'one shared cross-bucket classifier exists'
 require 'classify_cross_bucket_denial medusa "\$MINIO_STRAPI_BUCKET" 41 43' "$remote" 'Medusa checks the Strapi bucket'
 require 'classify_cross_bucket_denial strapi "\$MINIO_MEDUSA_BUCKET" 42 44' "$remote" 'Strapi checks the Medusa bucket'

@@ -15,7 +15,8 @@
 | `MINIO_PROXY_HOST`, `MINIO_PROXY_SCHEME`, `MINIO_PROXY_PORT` | Nginx media proxy | runtime required | private | derived | Infrastructure private IP, `http`, `9000` |
 | `MINIO_REGION` | backend/CMS S3 provider | runtime optional | nonsecret | infrastructure | defaults `us-east-1` |
 | `APPLICATION_VPS_PUBLIC_IP` | DNS check script | preflight required | nonsecret | infrastructure | IPv4 matching all A records |
-| `IMAGE_TAG` | source-built Compose images | runtime required | nonsecret | deployer | checked-out Git commit tag |
+| `IMAGE_TAG` | deployment source marker | runtime required | nonsecret | deployer | checked-out Git commit tag |
+| `BACKEND_IMAGE_TAG`, `BACKEND_MIGRATION_IMAGE_TAG`, `CMS_IMAGE_TAG`, `STOREFRONT_IMAGE_TAG` | source-built Compose images | protected runtime | nonsecret | deployer | per-service tags; a scoped target changes only its owned family |
 | `NGINX_IMAGE` | Nginx | runtime required | nonsecret | Compose default | pinned `nginx:1.27.5-alpine` unless overridden |
 | `APP_PUBLIC_URL`, `NEXT_PUBLIC_BASE_URL` | storefront build/runtime | build + runtime required | public | derived | `https://$MAIN_DOMAIN` |
 | `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY` | storefront build/runtime | build + runtime required | public | Medusa bootstrap | one deployment-managed publishable key linked to the Store default Sales Channel |

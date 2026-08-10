@@ -56,7 +56,7 @@ cp "$root/docker/infrastructure/compose.yml" "$bundle/compose.yml"
 cp "$root/docker/infrastructure/postgres/pg_hba.conf.template" "$bundle/postgres/"
 cp "$root/docker/infrastructure/postgres/reconcile.sh" "$bundle/postgres/"
 cp "$root/docker/infrastructure/minio/initialize.sh" "$bundle/minio/"
-cp "$root/scripts/production/dotenv.py" "$bundle/dotenv.py"
+cp "$root/scripts/deploy/shared/dotenv.py" "$bundle/dotenv.py"
 cp "$root/scripts/deploy/infrastructure/remote-deploy.sh" "$bundle/remote-deploy.sh"
 cp "$runtime" "$bundle/.env.runtime"
 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" 'sudo install -d -m 0700 /opt/pet-shop-infrastructure && sudo tar -xzf - -C /opt/pet-shop-infrastructure && sudo chmod 0600 /opt/pet-shop-infrastructure/.env.runtime && sudo bash /opt/pet-shop-infrastructure/remote-deploy.sh'

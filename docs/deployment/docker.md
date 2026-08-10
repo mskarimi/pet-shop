@@ -1,22 +1,24 @@
-# Docker deployment
+# Docker and deployment tooling
 
-Application-VPS deployment uses `compose.production.yml`; normal startup contains only `nginx`, `storefront`, `backend`, and `cms`. The profile-gated `backend-migration` one-off service is excluded from normal startup. PostgreSQL, MinIO, and the authenticated private Medusa Redis instance are remote Infrastructure VPS dependencies; Redis is never an Application VPS service.
+`docker/` is Docker definition/build context only. It contains Nginx configuration, Infrastructure Compose and its container-owned reconciliation assets, and the backend migration-debug image assets. It contains no operator deployment or cleanup entry point.
 
-## Scope
+`scripts/deploy/` is the single deployment system. Local/operator launchers are `application.sh`, `infrastructure.sh`, and `run-backend-seed.sh`; `application/remote/` is staged/deployer-controlled code that runs only on the Application VPS; `application/maintenance/` contains explicit Application-VPS maintenance; `shared/` contains the literal dotenv reader used by both deployers. Protected runtime files never enter Git.
 
-`scripts/deploy/application.sh` is the only normal Application production deployment entry point. It stages the protected runtime, takes the shared deployment lock, validates the private two-VPS contract, and runs the bounded authenticated MinIO preflight for every target. Medusa migration/bootstrap is limited to `full` and `backend`; `storefront` and `cms` remain scoped service rollouts. Do not use the scripts below as an alternate production deployment path.
-
-The following Compose helpers are local structural diagnostics only; they do not authorize provisioning, migration, seed, or production rollout:
-
-```sh
-./docker/scripts/build-all.sh [tag]
-./docker/scripts/up.sh
-./docker/scripts/deploy.sh --build --migrate --tag 2026-07-29
-./docker/scripts/status.sh
-./docker/scripts/logs.sh backend
+```txt
+docker/
+  infrastructure/                 # Infrastructure Compose + container assets
+  nginx/                          # Application edge configuration
+  scripts/                        # Dockerfile-owned migration-debug assets only
+scripts/deploy/
+  application.sh                  # operator: canonical Application deploy
+  infrastructure.sh               # operator: canonical Infrastructure deploy
+  run-backend-seed.sh             # operator: registered production seeds
+  application/{remote,maintenance,tests}/
+  infrastructure/
+  shared/
 ```
 
-The profile-gated migration image publishes no ports and is excluded from normal startup. The canonical deployer alone runs migrations before Backend rollout; never run sample/demo/full-data seeds. `migrate-backend.sh` and `migrate-cms.sh` remain deployer-controlled operational commands, not image-build/start behavior.
+Application normal startup contains only `nginx`, `storefront`, `backend`, and `cms`; profile-gated `backend-migration` is a one-off utility. PostgreSQL, Redis, and MinIO are remote Infrastructure dependencies. `scripts/deploy/application.sh` is the only normal Application production deployment entry point: `full`/`backend` run Medusa migration/bootstrap, while `cms`/`storefront` remain scoped rollouts.
 
 ## Registered production Backend seeds
 
@@ -30,7 +32,7 @@ All Docker builds use the repository root context and Node 22.14.0/pnpm 10.11.1.
 
 For a registry deployment, set `BACKEND_IMAGE`, `STOREFRONT_IMAGE`, `CMS_IMAGE`, and `IMAGE_TAG` to immutable registry paths/tags, then use `deploy.sh --pull --tag <tag>`. Defaults retain the requested local image names. The current Jibimo provider implements mock mode only; do not set another mode until a real provider is implemented and reviewed.
 
-`clean.sh` without arguments only removes stopped containers from this Compose project. Its explicit `--image-retention` mode is the canonical Application image cleanup mechanism: it derives the current tag and configured image repositories from protected runtime, requires the authoritative current/previous success record, and prints exact candidates. `--image-retention --apply` is required to remove each approved image by exact ID. It checks all running and stopped container references first, preserves the current and rollback release across backend/backend-migration/CMS/Storefront, and fails closed if provenance is incomplete. It rejects `--aggressive`; label-based image pruning can delete an active or rollback `backend-migration` image. Never use broad Docker/volume/network pruning or remove BuildKit cache through this path.
+`scripts/deploy/application/maintenance/cleanup.sh` is Application-VPS-only. Without arguments it removes stopped containers from this Compose project; `--image-retention` is a dry run and `--image-retention --apply` removes only exact, proven-unreferenced image IDs. It reads per-service current/previous records for backend, backend-migration, CMS, and Storefront, so a targeted rollout can retain distinct service releases. It fails closed if any service lacks both proven releases or either retained image. `--aggressive`, broad Docker prune, volume/network prune, and BuildKit cache removal are forbidden.
 
 The `migration-debug` profile is diagnostic-only. Its immutable image checksum-patches the pinned Medusa 2.16.0 compiled files and fails on checksum, anchor, or trace-marker drift. A dependency-free preload exposes optional tracing at `globalThis[Symbol.for("pawsland.medusa.migration.trace.runtime")]`; patched vendor code imports no tracer and retains its upstream behavior when the preload is absent. Trace metadata is restricted to phase, safe module/resolver/link identifiers, counts, concurrency, error type, and active-handle type/count.
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-source "$(dirname "$0")/common.sh"
+source "$(dirname "$0")/../remote/common.sh"
 
 readonly RELEASE_RECORD_FILE="${PETSHOP_RELEASE_RECORD_FILE:-/opt/pet-shop-application/runtime/successful-release.env}"
 readonly DEPLOY_LOCK_FILE="${PETSHOP_DEPLOY_LOCK_FILE:-$(dirname "$ROOT_DIR")/deploy.lock}"
-APPLICATION_REPOSITORIES=()
+declare -A SERVICE_REPOSITORIES=()
 
 is_source_tag() {
   [[ "$1" =~ ^source-[0-9a-f]{12}$ ]]
@@ -18,18 +18,16 @@ is_application_repository() {
   return 1
 }
 
-release_is_complete() {
-  local tag=$1 repository
-  is_source_tag "$tag" || return 1
-  for repository in "${APPLICATION_REPOSITORIES[@]}"; do
-    docker image inspect "$repository:$tag" >/dev/null 2>&1 || return 1
-  done
-}
-
 recorded_release() {
-  local key=$1 value
+  local service=$1 generation=$2 key value
   [[ -r "$RELEASE_RECORD_FILE" ]] || return 1
+  key="${service}_${generation}_RELEASE"
   value="$(awk -F= -v key="$key" '$1 == key { print $2; exit }' "$RELEASE_RECORD_FILE")"
+  # One-time compatibility for the pre-target-aware coherent record. It is
+  # intentionally read-only; the next successful target rollout rewrites it.
+  if [[ -z "$value" ]]; then
+    value="$(awk -F= -v key="${generation}_RELEASE" '$1 == key { print $2; exit }' "$RELEASE_RECORD_FILE")"
+  fi
   is_source_tag "$value" || return 1
   printf '%s\n' "$value"
 }
@@ -46,17 +44,15 @@ image_is_container_referenced() {
 }
 
 image_has_retained_tag() {
-  local image_id=$1 current=$2 rollback=$3 ref repository
+  local image_id=$1 repository=$2 current=$3 rollback=$4 ref
   while IFS= read -r ref; do
-    for repository in "${APPLICATION_REPOSITORIES[@]}"; do
-      [[ "$ref" == "$repository:$current" || "$ref" == "$repository:$rollback" ]] && return 0
-    done
+    [[ "$ref" == "$repository:$current" || "$ref" == "$repository:$rollback" ]] && return 0
   done < <(docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$image_id")
   return 1
 }
 
 clean_image_retention() {
-  local apply=${1:-false} current rollback recorded_current recorded_previous repository tag image_id ref
+  local apply=${1:-false} service repository current rollback tag image_id ref
   command -v flock >/dev/null || { echo '[BLOCKED] flock cleanup lock' >&2; exit 1; }
   exec 9>"$DEPLOY_LOCK_FILE"
   flock -n 9 || { echo '[BLOCKED] active Application deployment lock' >&2; exit 1; }
@@ -66,34 +62,27 @@ clean_image_retention() {
   }
   require_environment
   command -v python3 >/dev/null || { echo '[BLOCKED] python3 dotenv reader' >&2; exit 1; }
-  current="$(python3 "$ROOT_DIR/scripts/production/dotenv.py" --file "$ENV_FILE" --get IMAGE_TAG)" || exit 1
-  APPLICATION_REPOSITORIES=(
-    "$(python3 "$ROOT_DIR/scripts/production/dotenv.py" --file "$ENV_FILE" --get BACKEND_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-backend)"
-    "$(python3 "$ROOT_DIR/scripts/production/dotenv.py" --file "$ENV_FILE" --get BACKEND_MIGRATION_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-backend-migration)"
-    "$(python3 "$ROOT_DIR/scripts/production/dotenv.py" --file "$ENV_FILE" --get CMS_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-cms)"
-    "$(python3 "$ROOT_DIR/scripts/production/dotenv.py" --file "$ENV_FILE" --get STOREFRONT_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-storefront)"
+  dotenv="$ROOT_DIR/scripts/deploy/shared/dotenv.py"
+  SERVICE_REPOSITORIES=(
+    [BACKEND]="$(python3 "$dotenv" --file "$ENV_FILE" --get BACKEND_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-backend)"
+    [BACKEND_MIGRATION]="$(python3 "$dotenv" --file "$ENV_FILE" --get BACKEND_MIGRATION_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-backend-migration)"
+    [CMS]="$(python3 "$dotenv" --file "$ENV_FILE" --get CMS_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-cms)"
+    [STOREFRONT]="$(python3 "$dotenv" --file "$ENV_FILE" --get STOREFRONT_IMAGE --allow-empty 2>/dev/null || printf '%s' pet-shop-storefront)"
   )
-  release_is_complete "$current" || {
-    echo '[BLOCKED] current complete application release image set' >&2
-    exit 1
-  }
-
-  recorded_current="$(recorded_release CURRENT_RELEASE 2>/dev/null || true)"
-  recorded_previous="$(recorded_release PREVIOUS_RELEASE 2>/dev/null || true)"
-  [[ "$recorded_current" == "$current" ]] && release_is_complete "$recorded_previous" || {
-    echo '[BLOCKED] successful current and previous release record provenance' >&2
-    exit 1
-  }
-  rollback="$recorded_previous"
-  [[ -n "$rollback" && "$rollback" != "$current" ]] || {
-    echo '[BLOCKED] immediately previous coherent successful release provenance' >&2
-    exit 1
-  }
-
-  printf 'Current release: %s\nRollback release: %s\n' "$current" "$rollback"
+  for service in BACKEND BACKEND_MIGRATION CMS STOREFRONT; do
+    repository="${SERVICE_REPOSITORIES[$service]}"
+    current="$(recorded_release "$service" CURRENT 2>/dev/null || true)"
+    rollback="$(recorded_release "$service" PREVIOUS 2>/dev/null || true)"
+    [[ -n "$current" && -n "$rollback" && "$current" != "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
+    docker image inspect "$repository:$current" "$repository:$rollback" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
+    printf '%s current=%s rollback=%s\n' "$service" "$current" "$rollback"
+  done
   while read -r repository tag image_id; do
-    is_application_repository "$repository" || continue
+    service=""
+    for candidate in BACKEND BACKEND_MIGRATION CMS STOREFRONT; do [[ "${SERVICE_REPOSITORIES[$candidate]}" == "$repository" ]] && service="$candidate"; done
+    [[ -n "$service" ]] || continue
     is_source_tag "$tag" || continue
+    current="$(recorded_release "$service" CURRENT)"; rollback="$(recorded_release "$service" PREVIOUS)"
     [[ "$tag" == "$current" || "$tag" == "$rollback" ]] && continue
     ref="$repository:$tag"
     image_id="$(docker image inspect --format '{{.Id}}' "$ref")" || {
@@ -107,7 +96,7 @@ clean_image_retention() {
       echo "[BLOCKED] unable to inspect all container references for $ref" >&2
       exit 1
     fi
-    if image_has_retained_tag "$image_id" "$current" "$rollback"; then
+    if image_has_retained_tag "$image_id" "$repository" "$current" "$rollback"; then
       printf 'KEEP %s (%s): also tagged as a retained release image\n' "$ref" "$image_id"
       continue
     fi

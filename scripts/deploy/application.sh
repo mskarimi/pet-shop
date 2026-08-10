@@ -39,13 +39,13 @@ done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
 
 bundle="$(mktemp -d)"; trap 'rm -rf "$bundle"; cleanup' EXIT
-install -d "$bundle/scripts" "$bundle/docker/nginx/templates" "$bundle/docker/nginx" "$bundle/docker/scripts" "$bundle/apps"
+install -d "$bundle/scripts/deploy/application/remote" "$bundle/docker/nginx/templates" "$bundle/docker/nginx" "$bundle/apps"
 cp "$root/compose.production.yml" "$bundle/"
 cp "$root/scripts/deploy/application/remote-deploy.sh" "$bundle/remote-deploy.sh"
-cp "$root/scripts/production/dotenv.py" "$bundle/dotenv.py"
+cp "$root/scripts/deploy/shared/dotenv.py" "$bundle/dotenv.py"
 cp "$root/docker/nginx/nginx.conf" "$root/docker/nginx/proxy_params" "$bundle/docker/nginx/"
 cp "$root/docker/nginx/templates/"*.template "$bundle/docker/nginx/templates/"
-cp "$root/docker/scripts/"{common.sh,verify-remote-services.sh,health-check.sh,migrate-backend.sh,migrate-cms.sh} "$bundle/docker/scripts/"
+cp "$root/scripts/deploy/application/remote/"{common.sh,verify-remote-services.sh,health-check.sh,migrate-backend.sh,migrate-cms.sh} "$bundle/scripts/deploy/application/remote/"
 # Never stage an operator-owned complete dotenv file on the VPS. The remote
 # workflow receives only a short-lived deployment-control subset and the
 # separately minimized Application runtime bundle.

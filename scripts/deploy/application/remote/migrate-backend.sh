@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 COMPOSE_FILE="$ROOT_DIR/compose.production.yml"
 RUNTIME_ENV_FILE="${PETSHOP_RUNTIME_ENV_FILE:-/opt/pet-shop-application/.env.runtime}"
 : "${MIGRATION_TIMEOUT_SECONDS:=1800}"
