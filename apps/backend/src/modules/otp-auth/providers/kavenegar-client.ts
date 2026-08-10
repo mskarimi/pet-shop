@@ -41,7 +41,7 @@ type KavenegarResponse = {
     status: number
     message?: string
   }
-  entries: Record<string, unknown> | Array<Record<string, unknown>>
+  entries: Array<Record<string, unknown>>
 }
 
 const isKavenegarResponse = (value: unknown): value is KavenegarResponse => {
@@ -56,7 +56,9 @@ const isKavenegarResponse = (value: unknown): value is KavenegarResponse => {
       typeof result === "object" &&
       "status" in result &&
       typeof result.status === "number" &&
-      ((typeof entries === "object" && entries !== null) || Array.isArray(entries))
+      Array.isArray(entries) &&
+      entries.length > 0 &&
+      entries.every((entry) => typeof entry === "object" && entry !== null && !Array.isArray(entry))
   )
 }
 

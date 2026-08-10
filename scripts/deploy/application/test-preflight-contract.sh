@@ -5,6 +5,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 wrapper="$root/scripts/deploy/application.sh"
 remote="$root/scripts/deploy/application/remote-deploy.sh"
 cleanup="$root/scripts/deploy/application/maintenance/cleanup.sh"
+runtime_env="$root/scripts/deploy/application/runtime-env.mjs"
+compose="$root/compose.production.yml"
 
 require() {
   local pattern=$1 file=$2 description=$3
@@ -47,6 +49,19 @@ require 'classify_cross_bucket_denial\(\)' "$remote" 'one shared cross-bucket cl
 require 'classify_cross_bucket_denial medusa "\$MINIO_STRAPI_BUCKET" 41 43' "$remote" 'Medusa checks the Strapi bucket'
 require 'classify_cross_bucket_denial strapi "\$MINIO_MEDUSA_BUCKET" 42 44' "$remote" 'Strapi checks the Medusa bucket'
 require 'Access Denied\.' "$remote" 'classifier recognizes the observed pinned-mc denial'
+require '"SMS_PROVIDER"' "$runtime_env" 'SMS provider is part of protected Application runtime'
+require '"KAVENEGAR_API_KEY"' "$runtime_env" 'Kavenegar API key is part of protected Application runtime'
+require '"KAVENEGAR_OTP_TEMPLATE"' "$runtime_env" 'Kavenegar template is part of protected Application runtime'
+require '"KAVENEGAR_REQUEST_TIMEOUT_MS"' "$runtime_env" 'Kavenegar timeout is part of protected Application runtime'
+require 'function validateSmsProvider' "$runtime_env" 'runtime renderer validates production SMS configuration'
+require 'SMS_PROVIDER: \$\{SMS_PROVIDER:\?SMS_PROVIDER is required\}' "$compose" 'backend Compose requires SMS provider'
+require 'KAVENEGAR_API_KEY: \$\{KAVENEGAR_API_KEY:\?KAVENEGAR_API_KEY is required\}' "$compose" 'backend Compose requires Kavenegar API key'
+require 'KAVENEGAR_OTP_TEMPLATE: \$\{KAVENEGAR_OTP_TEMPLATE:\?KAVENEGAR_OTP_TEMPLATE is required\}' "$compose" 'backend Compose requires Kavenegar template'
+require 'KAVENEGAR_REQUEST_TIMEOUT_MS: \$\{KAVENEGAR_REQUEST_TIMEOUT_MS:-5000\}' "$compose" 'backend Compose passes Kavenegar timeout'
+if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'KAVENEGAR|SMS_PROVIDER'; then
+  echo '[FAIL] Storefront receives a backend OTP provider variable' >&2
+  exit 1
+fi
 
 classify_sanitized_mc_result() {
   local status=$1 diagnostic=$2 line access_denied=false

@@ -58,15 +58,18 @@ const readKavenegarTimeout = (): number => {
 
 export const createSmsProvider = (options: ProviderOptions): SmsProvider => {
   const provider = process.env.SMS_PROVIDER || "dev"
-  if (provider === "disabled") return { sendOtp: async () => undefined }
+  if (provider === "disabled") {
+    if (options.nodeEnv === "production") throw new Error("SMS_PROVIDER=disabled is not allowed in production")
+    return { sendOtp: async () => undefined }
+  }
   if (provider === "dev") {
     if (options.nodeEnv === "production") throw new Error("SMS_PROVIDER=dev is not allowed in production")
     return new DevSmsProvider(options)
   }
   if (provider === "kavenegar") {
-    const apiKey = process.env.KAVENEGAR_API_KEY
-    const template = process.env.KAVENEGAR_OTP_TEMPLATE
-    if (!apiKey?.trim() || !template?.trim()) throw new Error("KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are required when SMS_PROVIDER=kavenegar")
+    const apiKey = process.env.KAVENEGAR_API_KEY?.trim()
+    const template = process.env.KAVENEGAR_OTP_TEMPLATE?.trim()
+    if (!apiKey || !template) throw new Error("KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are required when SMS_PROVIDER=kavenegar")
     return new KavenegarOtpDeliveryProvider({ apiKey, template, timeoutMs: readKavenegarTimeout() })
   }
   throw new Error(`Unsupported SMS_PROVIDER "${provider}"`)

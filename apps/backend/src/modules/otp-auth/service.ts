@@ -36,6 +36,18 @@ type Dependencies = {
     }
   }
   [ContainerRegistrationKeys.LOGGER]?: Logger
+  otpChallengeRepository: OtpChallengeRepository
+}
+
+type OtpChallengeRepository = {
+  entity: unknown
+  getActiveManager(): {
+    nativeUpdate(
+      entity: unknown,
+      where: { id: string; consumed_at: null },
+      data: { consumed_at: Date }
+    ): Promise<number>
+  }
 }
 
 type OtpConfig = {
@@ -83,10 +95,29 @@ const readPositiveInteger = (key: string, defaultValue: number): number => {
 
 const toDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value))
 
+const isOtpChallengeUniqueViolation = (error: unknown): boolean => {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "23505")
+}
+
+export const claimOtpChallenge = async (
+  repository: OtpChallengeRepository,
+  id: string,
+  consumedAt = new Date()
+): Promise<boolean> => {
+  const affected = await repository.getActiveManager().nativeUpdate(
+    repository.entity,
+    { id, consumed_at: null },
+    { consumed_at: consumedAt }
+  )
+
+  return affected === 1
+}
+
 class OtpAuthService extends MedusaService({ OtpChallenge }) {
   private readonly authService: IAuthModuleService
   private readonly customerService: ICustomerModuleService
   private readonly logger?: Logger
+  private readonly otpChallengeRepository: OtpChallengeRepository
   private readonly smsProvider: SmsProvider
   private readonly config: OtpConfig
   private readonly jwtConfig: Dependencies[typeof ContainerRegistrationKeys.CONFIG_MODULE]["projectConfig"]["http"]
@@ -97,6 +128,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     this.authService = dependencies[Modules.AUTH]
     this.customerService = dependencies[Modules.CUSTOMER]
     this.logger = dependencies[ContainerRegistrationKeys.LOGGER]
+    this.otpChallengeRepository = dependencies.otpChallengeRepository
     this.jwtConfig = dependencies[ContainerRegistrationKeys.CONFIG_MODULE].projectConfig.http
     this.config = this.readConfig()
     this.smsProvider = createSmsProvider({
@@ -115,11 +147,25 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     const userAgent = this.cleanMetadata(input.userAgent, 512)
 
     await this.enforceRequestRateLimit(phone, ipAddress)
+    await this.expireOtpChallenges(phone)
 
     const otp = this.generateOtp()
     const codeHash = this.hashOtp(phone, otp)
-    await this.createOtpChallenge(phone, codeHash, ipAddress, userAgent)
-    await this.sendOtp(phone, otp)
+    let challenge: OtpChallengeDTO
+    try {
+      challenge = await this.createOtpChallenge(phone, codeHash, ipAddress, userAgent)
+    } catch (error) {
+      if (isOtpChallengeUniqueViolation(error)) {
+        throw new OtpAuthError("OTP_REQUEST_COOLDOWN")
+      }
+      throw error
+    }
+    try {
+      await this.sendOtp(phone, otp)
+    } catch (error) {
+      await this.softDeleteOtpChallenges(challenge.id)
+      throw error
+    }
   }
 
   async verifyOtp(input: VerifyOtpInput): Promise<VerifyOtpResult> {
@@ -161,7 +207,9 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       throw new OtpAuthError("OTP_INVALID")
     }
 
-    await this.consumeOtpChallenge(challenge.id)
+    if (!await this.consumeOtpChallenge(challenge.id)) {
+      throw new OtpAuthError("OTP_CONSUMED")
+    }
 
     const customer = await this.findOrCreateCustomer(phone)
     const authIdentity = await this.findOrCreateAuthIdentity(phone, customer.id)
@@ -265,8 +313,15 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     })
   }
 
-  async consumeOtpChallenge(id: string): Promise<void> {
-    await this.updateOtpChallenges({ id, consumed_at: new Date() })
+  async expireOtpChallenges(phone: string): Promise<void> {
+    await this.updateOtpChallenges({
+      selector: { phone, consumed_at: null, expires_at: { $lte: new Date() } },
+      data: { consumed_at: new Date() },
+    })
+  }
+
+  async consumeOtpChallenge(id: string): Promise<boolean> {
+    return await claimOtpChallenge(this.otpChallengeRepository, id)
   }
 
   async sendOtp(phone: string, otp: string): Promise<void> {
