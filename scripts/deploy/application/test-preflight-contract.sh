@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+wrapper="$root/scripts/deploy/application.sh"
+remote="$root/scripts/deploy/application/remote-deploy.sh"
+
+require() {
+  local pattern=$1 file=$2 description=$3
+  grep -Eq "$pattern" "$file" || { echo "[FAIL] $description" >&2; exit 1; }
+}
+
+require 'storefront.*--preflight-only|--preflight-only.*storefront' "$wrapper" 'wrapper accepts Storefront preflight-only mode'
+require 'remote-deploy\.sh.*\$component.*\$mode' "$wrapper" 'wrapper forwards the canonical mode to remote deployer'
+require 'flock -n 9' "$remote" 'canonical lock is retained'
+require 'assert_no_local_infrastructure PostgreSQL' "$remote" 'topology preflight is retained'
+require 'Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity' "$remote" 'private endpoint preflight is retained'
+require 'minio_preflight_container="pet-shop-minio-preflight-\$\$"' "$remote" 'named bounded MinIO utility container is retained'
+require 'com.petshop.lifecycle=minio-preflight' "$remote" 'utility container is provenance-labeled'
+require 'docker run --rm --name "\$minio_preflight_container"' "$remote" 'utility uses task-owned automatic removal'
+require 'docker container ls -a --filter "name=\^/' "$remote" 'cleanup uses an anchored exact-name lookup'
+require 'docker rm "\$minio_preflight_container_id"' "$remote" 'exceptional cleanup removes only the exact task-owned container ID'
+require 'post-cleanup exact utility container absence' "$remote" 'cleanup verifies final exact-container absence'
+require 'duplicate cleanup attempt' "$remote" 'cleanup rejects duplicate lifecycle ownership'
+! rg -q 'No such (object|container)' "$remote" || { echo '[FAIL] cleanup uses human-readable absence matching' >&2; exit 1; }
+require 'timeout --signal=TERM --kill-after=5s 30s docker run' "$remote" 'MinIO utility timeout is bounded'
+require 'Medusa MinIO authentication failure' "$remote" 'Medusa authentication diagnostic exists'
+require 'Strapi MinIO authentication failure' "$remote" 'Strapi authentication diagnostic exists'
+require 'own-bucket access failure' "$remote" 'own-bucket diagnostic exists'
+require 'unexpected cross-bucket access' "$remote" 'cross-bucket diagnostic exists'
+require 'cross-bucket denial was not an AccessDenied policy result' "$remote" 'non-policy cross-bucket failure diagnostic exists'
+require 'exact-container lookup failed|post-cleanup exact-container absence check failed|exact cleanup command failed' "$remote" 'cleanup diagnostic exists'
+require 'utility wrapper/exit-code failure' "$remote" 'wrapper exit diagnostic exists'
+require 'Storefront canonical preflight-only completed before runtime activation, build, or reconciliation' "$remote" 'preflight-only terminates before mutation'
+require 'resource preflight permits sequential source builds' "$remote" 'preflight-only retains the disk gate'
+require 'if \[\[ "\$mode" == --preflight-only \]\]; then' "$remote" 'preflight-only guard exists'
+require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
+require 'if \[\[ "\$component" == full \|\| "\$component" == backend \]\]; then' "$remote" 'Medusa work is scoped to full/backend'
+require 'classify_cross_bucket_denial\(\)' "$remote" 'one shared cross-bucket classifier exists'
+require 'classify_cross_bucket_denial medusa "\$MINIO_STRAPI_BUCKET" 41 43' "$remote" 'Medusa checks the Strapi bucket'
+require 'classify_cross_bucket_denial strapi "\$MINIO_MEDUSA_BUCKET" 42 44' "$remote" 'Strapi checks the Medusa bucket'
+require 'Access Denied\.' "$remote" 'classifier recognizes the observed pinned-mc denial'
+
+classify_sanitized_mc_result() {
+  local status=$1 diagnostic=$2 line access_denied=false
+  [[ "$status" -ne 0 ]] || return 1
+  while IFS= read -r line; do
+    case "$line" in *"Access Denied."*) access_denied=true; break ;; esac
+  done <<<"$diagnostic"
+  [[ "$access_denied" == true ]]
+}
+classify_sanitized_mc_result 1 'mc: <ERROR> Unable to list folder. Access Denied.' || { echo '[FAIL] expected authorization denial' >&2; exit 1; }
+for scenario in \
+  '0|unexpected successful access' \
+  '1|invalid access key' \
+  '1|dial tcp: connection refused' \
+  '124|context deadline exceeded' \
+  '1|mc: internal error' \
+  '1|'; do
+  status=${scenario%%|*}
+  diagnostic=${scenario#*|}
+  if classify_sanitized_mc_result "$status" "$diagnostic"; then
+    echo '[FAIL] non-authorization failure accepted' >&2
+    exit 1
+  fi
+done
+
+cleanup_result() {
+  local exists=$1 task_owned=$2 running=$3 rm_status=$4 absent_after=$5 auto_removed=$6
+  if [[ "$exists" == no ]]; then [[ "$auto_removed" == yes && "$absent_after" == yes ]]; return; fi
+  [[ "$task_owned" == yes && "$running" == no && "$rm_status" == 0 && "$absent_after" == yes ]]
+}
+cleanup_result yes yes no 0 yes no || { echo '[FAIL] owned stopped container removal should pass' >&2; exit 1; }
+cleanup_result no no no 1 yes yes || { echo '[FAIL] task-owned auto-removal should pass after exact absence verification' >&2; exit 1; }
+for scenario in 'no yes no 0 yes no' 'yes yes no 0 no no' 'yes no no 0 yes no' 'yes yes yes 0 yes no' 'yes yes no 1 yes no'; do
+  if cleanup_result $scenario; then
+    echo '[FAIL] invalid cleanup lifecycle accepted' >&2
+    exit 1
+  fi
+done
+
+echo '[PASS] canonical Storefront preflight contract assertions'

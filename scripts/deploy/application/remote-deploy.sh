@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 component="${1:-full}"
+mode="${2:-}"
 case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; exit 1 ;; esac
+case "$mode" in '') ;; --preflight-only) [[ "$component" == storefront ]] || { echo '[BLOCKED] preflight-only target'; exit 1; } ;; *) echo '[BLOCKED] deployment mode'; exit 1 ;; esac
 export COMPOSE_PARALLEL_LIMIT=1
 root=/opt/pet-shop-application
 stage="$root/staging"
@@ -10,19 +12,96 @@ runtime="$root/runtime/.env.runtime"
 control="$stage/input-control"
 key_file=""
 minio_preflight_container=""
+minio_preflight_log=""
+minio_preflight_cleanup_attempted=false
+minio_preflight_run_status=""
 previous_runtime_release=""
 existing_publishable_key=""
 existing_publishable_key_count=0
 staged_publishable_key_count=0
 getenv() { python3 "$stage/dotenv.py" --file "$control" --get "$1"; }
+lookup_exact_minio_preflight_container() {
+  local output status
+  set +e
+  output="$(docker container ls -a --filter "name=^/$minio_preflight_container$" --format '{{.ID}}' 2>&1)"
+  status=$?
+  set -e
+  if [[ "$status" -ne 0 ]]; then
+    echo "[BLOCKED] MinIO exact-container lookup failed (exit $status): ${output:0:240}" >&2
+    return 2
+  fi
+  mapfile -t minio_preflight_matches <<<"$output"
+  if [[ -z "$output" ]]; then return 1; fi
+  if [[ "${#minio_preflight_matches[@]}" -ne 1 || -z "${minio_preflight_matches[0]}" ]]; then
+    echo '[BLOCKED] MinIO exact-container lookup is ambiguous' >&2
+    return 2
+  fi
+  minio_preflight_container_id="${minio_preflight_matches[0]}"
+  return 0
+}
 cleanup_minio_preflight() {
   [[ -n "$minio_preflight_container" ]] || return 0
-  timeout --signal=TERM --kill-after=5s 15s docker rm -f "$minio_preflight_container" >/dev/null 2>&1 || { echo '[BLOCKED] exact MinIO preflight cleanup failed' >&2; return 1; }
-  docker inspect "$minio_preflight_container" >/dev/null 2>&1 && { echo '[BLOCKED] MinIO preflight container remains after cleanup' >&2; return 1; }
+  if [[ "$minio_preflight_cleanup_attempted" == true ]]; then
+    echo '[BLOCKED] MinIO cleanup provenance is ambiguous (duplicate cleanup attempt)' >&2
+    return 1
+  fi
+  minio_preflight_cleanup_attempted=true
+  local inspect_output inspect_status cleanup_output cleanup_status lookup_status
+  set +e
+  lookup_exact_minio_preflight_container
+  lookup_status=$?
+  set -e
+  if [[ "$lookup_status" -eq 1 ]]; then
+    [[ "$minio_preflight_run_status" == 0 ]] && echo '[PASS] utility container creation, execution, and exit completed'
+    minio_preflight_container=""
+    echo '[PASS] utility cleanup disposition: absent as expected from --rm'
+    echo '[PASS] post-cleanup exact utility container absence'
+    return 0
+  fi
+  [[ "$lookup_status" -eq 0 ]] || return 1
+  set +e
+  inspect_output="$(docker inspect --format '{{.Name}} {{.State.Running}} {{index .Config.Labels "com.petshop.lifecycle"}} {{index .Config.Labels "com.petshop.preflight-name"}}' "$minio_preflight_container_id" 2>&1)"
+  inspect_status=$?
+  set -e
+  [[ "$inspect_status" -eq 0 ]] || { echo "[BLOCKED] MinIO exact-container inspect failed (exit $inspect_status): ${inspect_output:0:240}" >&2; return 1; }
+  [[ "$inspect_output" == "/$minio_preflight_container false minio-preflight $minio_preflight_container" ]] || { echo "[BLOCKED] MinIO exact container is running or provenance does not match (id $minio_preflight_container_id)" >&2; return 1; }
+  [[ "$minio_preflight_run_status" == 0 ]] && echo '[PASS] utility container creation, execution, and exit completed'
+  echo "[INFO] exceptional stale task container cleanup requested: YES (id $minio_preflight_container_id)"
+  set +e
+  cleanup_output="$(timeout --signal=TERM --kill-after=5s 15s docker rm "$minio_preflight_container_id" 2>&1)"
+  cleanup_status=$?
+  set -e
+  if [[ "$cleanup_status" -ne 0 ]]; then
+    echo "[BLOCKED] MinIO exact cleanup command failed (exit $cleanup_status): ${cleanup_output:0:240}" >&2
+    return 1
+  fi
+  set +e
+  lookup_exact_minio_preflight_container
+  lookup_status=$?
+  set -e
+  [[ "$lookup_status" -eq 1 ]] || { echo '[BLOCKED] MinIO post-cleanup exact-container absence check failed' >&2; return 1; }
   minio_preflight_container=""
+  echo '[PASS] exceptional stale task container disposition: removed'
+  echo '[PASS] post-cleanup exact utility container absence'
 }
-cleanup() { cleanup_minio_preflight || true; rm -f "$control" "$stage/runtime" "${key_file:-}"; }
+cleanup() { [[ "$minio_preflight_cleanup_attempted" == true ]] || cleanup_minio_preflight || true; rm -f "$control" "$stage/runtime" "${key_file:-}" "${minio_preflight_log:-}"; }
 trap cleanup EXIT
+safe_minio_diagnostic() {
+  MINIO_PREFLIGHT_LOG="$minio_preflight_log" python3 - <<'PY'
+import os
+import re
+
+path = os.environ["MINIO_PREFLIGHT_LOG"]
+with open(path, encoding="utf-8", errors="replace") as source:
+    text = source.read()[-8192:]
+for key in ("MEDUSA_MINIO_ACCESS_KEY", "MEDUSA_MINIO_SECRET_KEY", "STRAPI_MINIO_ACCESS_KEY", "STRAPI_MINIO_SECRET_KEY"):
+    value = os.environ.get(key)
+    if value:
+        text = text.replace(value, "[REDACTED]")
+text = re.sub(r"(?i)(authorization|credential|signature|secret|token)([=:][^\s,;]+)", r"\1=[REDACTED]", text)
+print(" ".join(text.split()))
+PY
+}
 chmod 0600 "$control"
 command -v flock >/dev/null || { echo '[BLOCKED] flock'; echo 'Required for: one canonical deployment process at a time' >&2; exit 1; }
 exec 9>"$root/deploy.lock"
@@ -132,29 +211,90 @@ if [[ -n "$existing_publishable_key" ]]; then
     printf "NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY='%s'\n" "$existing_publishable_key" >>"$stage/runtime"
   fi
 fi
-install -m 0600 "$stage/runtime" "$runtime"
-printf "IMAGE_TAG='source-%s'\n" "$(git -C "$repo" rev-parse --short=12 HEAD)" >>"$runtime"
-chmod 0600 "$runtime"
+printf "IMAGE_TAG='source-%s'\n" "$(git -C "$repo" rev-parse --short=12 HEAD)" >>"$stage/runtime"
+chmod 0600 "$stage/runtime"
 set -a
-. "$runtime"
+. "$stage/runtime"
 set +a
 install -d -m 0755 "$ACME_WEBROOT" "$SSL_CERTIFICATE_HOST_DIR"
 if [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/privkey.pem" ]]; then
-  sed -i "s/^NGINX_PHASE=.*/NGINX_PHASE='production'/" "$runtime"
+  sed -i "s/^NGINX_PHASE=.*/NGINX_PHASE='production'/" "$stage/runtime"
   NGINX_PHASE=production
 else
   echo '[PASS] No existing certificate found; using HTTP bootstrap Nginx'
 fi
 minio_preflight_container="pet-shop-minio-preflight-$$"
-if ! timeout --signal=TERM --kill-after=5s 30s docker run --name "$minio_preflight_container" --entrypoint /bin/sh \
+minio_preflight_log="$(mktemp "$root/logs/minio-preflight.XXXXXX")"
+chmod 0600 "$minio_preflight_log"
+set +e
+timeout --signal=TERM --kill-after=5s 30s docker run --rm --name "$minio_preflight_container" --label com.petshop.lifecycle=minio-preflight --label "com.petshop.preflight-name=$minio_preflight_container" --entrypoint /bin/sh \
   -e MINIO_S3_ENDPOINT -e MEDUSA_MINIO_ACCESS_KEY -e MEDUSA_MINIO_SECRET_KEY -e STRAPI_MINIO_ACCESS_KEY -e STRAPI_MINIO_SECRET_KEY -e MINIO_MEDUSA_BUCKET -e MINIO_STRAPI_BUCKET \
-  minio/mc:RELEASE.2025-03-12T17-29-24Z -ec 'mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; mc alias set strapi "$MINIO_S3_ENDPOINT" "$STRAPI_MINIO_ACCESS_KEY" "$STRAPI_MINIO_SECRET_KEY" >/dev/null; mc ls "medusa/$MINIO_MEDUSA_BUCKET" >/dev/null; mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null; ! mc ls "medusa/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1; ! mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null 2>&1'; then
-  cleanup_minio_preflight
-  echo '[BLOCKED] MinIO application bucket access policy validation failed'
-  exit 1
+  minio/mc:RELEASE.2025-03-12T17-29-24Z -ec '
+    if mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; then :; else exit 21; fi
+    if mc alias set strapi "$MINIO_S3_ENDPOINT" "$STRAPI_MINIO_ACCESS_KEY" "$STRAPI_MINIO_SECRET_KEY" >/dev/null; then :; else exit 22; fi
+    if mc ls "medusa/$MINIO_MEDUSA_BUCKET" >/dev/null; then :; else exit 31; fi
+    if mc ls "strapi/$MINIO_STRAPI_BUCKET" >/dev/null; then :; else exit 32; fi
+
+    classify_cross_bucket_denial() {
+      cross_alias=$1
+      cross_bucket=$2
+      allowed_exit=$3
+      unrecognized_exit=$4
+      cross_output="/tmp/${cross_alias}-cross-bucket.out"
+      if mc ls "$cross_alias/$cross_bucket" >"$cross_output" 2>&1; then
+        cross_status=0
+      else
+        cross_status=$?
+      fi
+      if [ "$cross_status" -eq 0 ]; then
+        rm -f "$cross_output"
+        exit "$allowed_exit"
+      fi
+      access_denied=false
+      while IFS= read -r cross_line; do
+        case "$cross_line" in *"Access Denied."*) access_denied=true; break ;; esac
+      done <"$cross_output"
+      if [ "$access_denied" = true ]; then
+        rm -f "$cross_output"
+        return 0
+      fi
+      printf "[mc %s cross-bucket stderr]\\n" "$cross_alias"
+      cat "$cross_output"
+      rm -f "$cross_output"
+      exit "$unrecognized_exit"
+    }
+    classify_cross_bucket_denial medusa "$MINIO_STRAPI_BUCKET" 41 43
+    classify_cross_bucket_denial strapi "$MINIO_MEDUSA_BUCKET" 42 44
+  ' >"$minio_preflight_log" 2>&1
+minio_preflight_status=$?
+minio_preflight_run_status=$minio_preflight_status
+set -e
+if [[ "$minio_preflight_status" -ne 0 ]]; then
+  case "$minio_preflight_status" in
+    124|137) echo "[BLOCKED] MinIO timeout (bounded utility lifecycle; exit $minio_preflight_status)" ;;
+    125) echo "[BLOCKED] MinIO container creation failure (exit $minio_preflight_status)" ;;
+    21) echo '[BLOCKED] Medusa MinIO authentication failure' ;;
+    22) echo '[BLOCKED] Strapi MinIO authentication failure' ;;
+    31) echo '[BLOCKED] Medusa MinIO own-bucket access failure' ;;
+    32) echo '[BLOCKED] Strapi MinIO own-bucket access failure' ;;
+    41) echo '[BLOCKED] Medusa unexpected cross-bucket access' ;;
+    42) echo '[BLOCKED] Strapi unexpected cross-bucket access' ;;
+    43) echo '[BLOCKED] Medusa cross-bucket denial was not an AccessDenied policy result' ;;
+    44) echo '[BLOCKED] Strapi cross-bucket denial was not an AccessDenied policy result' ;;
+    *) echo "[BLOCKED] MinIO utility wrapper/exit-code failure (exit $minio_preflight_status)" ;;
+  esac
+  echo "[INFO] pinned mc diagnostic: $(safe_minio_diagnostic)"
+  cleanup_minio_preflight || true
+  exit "$minio_preflight_status"
 fi
+rm -f "$minio_preflight_log"
 cleanup_minio_preflight || { echo '[BLOCKED] MinIO application bucket cleanup failed' >&2; exit 1; }
-echo '[PASS] authenticated private MinIO application bucket preflight completed and cleaned up'
+echo '[PASS] Medusa authentication'
+echo '[PASS] Medusa own bucket'
+echo '[PASS] Strapi authentication'
+echo '[PASS] Strapi own bucket'
+echo '[PASS] Medusa cross-bucket isolation (authorization denied as expected)'
+echo '[PASS] Strapi cross-bucket isolation (authorization denied as expected)'
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
 cd "$repo"
@@ -164,6 +304,11 @@ docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 [[ "$available_mem_mb" -ge 1024 ]] || { echo '[BLOCKED] available memory'; echo 'Required for: sequential production image build (minimum 1024 MiB available)' >&2; exit 1; }
 [[ "$available_disk_mb" -ge 8192 ]] || { echo '[BLOCKED] available disk'; echo 'Required for: sequential production image build (minimum 8192 MiB available)' >&2; exit 1; }
 echo '[PASS] resource preflight permits sequential source builds'
+if [[ "$mode" == --preflight-only ]]; then
+  echo '[PASS] Storefront canonical preflight-only completed before runtime activation, build, or reconciliation'
+  exit 0
+fi
+install -m 0600 "$stage/runtime" "$runtime"
 
 compose() { docker compose --env-file "$runtime" -f compose.production.yml "$@"; }
 compose_logged() {

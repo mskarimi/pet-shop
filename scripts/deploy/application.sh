@@ -3,7 +3,9 @@ set -Eeuo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 component="${1:-full}"
+mode="${2:-}"
 case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; echo 'Required for: full, backend, storefront, or cms deployment selection' >&2; exit 1 ;; esac
+case "$mode" in '') ;; --preflight-only) [[ "$component" == storefront ]] || { echo '[BLOCKED] preflight-only target'; echo 'Required for: Storefront-only canonical preflight' >&2; exit 1; } ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use storefront --preflight-only' >&2; exit 1 ;; esac
 primary="${APPLICATION_ENV_FILE:-$root/.env.production}"
 supplemental="${APPLICATION_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
 inputs=("$primary")
@@ -51,4 +53,4 @@ node "$root/scripts/deploy/application/runtime-env.mjs" --render-control "${inpu
 chmod 0600 "$bundle/input-control"
 node "$root/scripts/deploy/application/runtime-env.mjs" --render "${inputs[@]}" >"$bundle/runtime"
 chmod 0600 "$bundle/runtime"
-COPYFILE_DISABLE=1 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" "sudo install -d -m 0700 /opt/pet-shop-application/staging && sudo tar -xzf - -C /opt/pet-shop-application/staging && sudo bash /opt/pet-shop-application/staging/remote-deploy.sh '$component'"
+COPYFILE_DISABLE=1 tar -C "$bundle" -czf - . | ssh "${ssh_options[@]}" "$user@$host" "sudo install -d -m 0700 /opt/pet-shop-application/staging && sudo tar -xzf - -C /opt/pet-shop-application/staging && sudo bash /opt/pet-shop-application/staging/remote-deploy.sh '$component' '$mode'"
