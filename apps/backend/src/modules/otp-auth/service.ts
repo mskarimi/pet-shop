@@ -44,7 +44,12 @@ type OtpChallengeRepository = {
   getActiveManager(): {
     nativeUpdate(
       entity: unknown,
-      where: { id: string; consumed_at: null },
+      where: {
+        id: string
+        consumed_at: null
+        expires_at: { $gt: Date }
+        attempts: { $lt: number }
+      },
       data: { consumed_at: Date }
     ): Promise<number>
   }
@@ -102,11 +107,18 @@ const isOtpChallengeUniqueViolation = (error: unknown): boolean => {
 export const claimOtpChallenge = async (
   repository: OtpChallengeRepository,
   id: string,
+  expiresAt: Date | string,
+  maxAttempts: number,
   consumedAt = new Date()
 ): Promise<boolean> => {
   const affected = await repository.getActiveManager().nativeUpdate(
     repository.entity,
-    { id, consumed_at: null },
+    {
+      id,
+      consumed_at: null,
+      expires_at: { $gt: toDate(expiresAt) },
+      attempts: { $lt: maxAttempts },
+    },
     { consumed_at: consumedAt }
   )
 
@@ -163,7 +175,13 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     try {
       await this.sendOtp(phone, otp)
     } catch (error) {
-      await this.softDeleteOtpChallenges(challenge.id)
+      try {
+        await this.updateOtpChallenges({ id: challenge.id, consumed_at: new Date() })
+      } catch {
+        // Preserve the controlled delivery error. The request was never reported as sent,
+        // and this log intentionally carries no provider response, URL, or OTP.
+        this.logger?.error(`OTP_DELIVERY_COMPENSATION_FAILED provider=${this.config.smsProvider} phone=${maskPhone(phone)}`)
+      }
       throw error
     }
   }
@@ -207,7 +225,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       throw new OtpAuthError("OTP_INVALID")
     }
 
-    if (!await this.consumeOtpChallenge(challenge.id)) {
+    if (!await this.consumeOtpChallenge(challenge)) {
       throw new OtpAuthError("OTP_CONSUMED")
     }
 
@@ -320,8 +338,13 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     })
   }
 
-  async consumeOtpChallenge(id: string): Promise<boolean> {
-    return await claimOtpChallenge(this.otpChallengeRepository, id)
+  async consumeOtpChallenge(challenge: OtpChallengeDTO): Promise<boolean> {
+    return await claimOtpChallenge(
+      this.otpChallengeRepository,
+      challenge.id,
+      challenge.expires_at,
+      challenge.max_attempts
+    )
   }
 
   async sendOtp(phone: string, otp: string): Promise<void> {

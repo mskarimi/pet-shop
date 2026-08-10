@@ -16,20 +16,32 @@ const createService = (): TestService => {
   service.hashOtp = jest.fn(() => "hash")
   service.createOtpChallenge = jest.fn().mockResolvedValue({ id: "otpch_1" })
   service.sendOtp = jest.fn().mockResolvedValue(undefined)
-  service.softDeleteOtpChallenges = jest.fn().mockResolvedValue(undefined)
+  service.updateOtpChallenges = jest.fn().mockResolvedValue(undefined)
   return service
 }
 
 describe("OTP request lifecycle", () => {
-  it("invalidates the persisted challenge when delivery fails and never reports success", async () => {
+  it("consumes the persisted challenge when delivery fails, preserving cooldown accounting and never reporting success", async () => {
     const service = createService()
     const deliveryError = new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
     service.sendOtp.mockRejectedValue(deliveryError)
 
     await expect(service.requestOtp({ phone: "+989121234567" })).rejects.toBe(deliveryError)
 
-    expect(service.softDeleteOtpChallenges).toHaveBeenCalledWith("otpch_1")
+    expect(service.updateOtpChallenges).toHaveBeenCalledWith(expect.objectContaining({
+      id: "otpch_1",
+      consumed_at: expect.any(Date),
+    }))
     expect(service.createOtpChallenge).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves the controlled delivery error if failure compensation also fails", async () => {
+    const service = createService()
+    const deliveryError = new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
+    service.sendOtp.mockRejectedValue(deliveryError)
+    service.updateOtpChallenges.mockRejectedValue(new Error("database unavailable"))
+
+    await expect(service.requestOtp({ phone: "+989121234567" })).rejects.toBe(deliveryError)
   })
 
   it("maps the database one-active-challenge conflict to the existing cooldown response", async () => {
