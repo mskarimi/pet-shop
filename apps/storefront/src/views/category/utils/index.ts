@@ -163,7 +163,7 @@ export const getColumnCount = (width: number) => {
 
 export const getRowHeightCount = (width: number) => {
   if (width >= 1000) {
-    return 330
+    return 360
   }
 
   if (width >= 820) {
