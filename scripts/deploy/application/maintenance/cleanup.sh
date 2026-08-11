@@ -267,6 +267,14 @@ recorded_release() {
   printf '%s\n' "$value"
 }
 
+recorded_rollback_state() {
+  local service=$1 value
+  [[ -r "$RELEASE_RECORD_FILE" ]] || return 1
+  value="$(awk -F= -v key="${service}_ROLLBACK_STATE" '$1 == key { print $2; exit }' "$RELEASE_RECORD_FILE")"
+  [[ "$value" == available || "$value" == none ]] || return 1
+  printf '%s\n' "$value"
+}
+
 image_is_container_referenced() {
   local image_id=$1 container_id container_image container_ids
   container_ids="$(docker ps -aq)" || return 2
@@ -287,7 +295,7 @@ image_has_retained_tag() {
 }
 
 clean_image_retention() {
-  local apply=${1:-false} service repository current rollback tag image_id ref
+  local apply=${1:-false} service repository current rollback rollback_state tag image_id ref
   command -v flock >/dev/null || { echo '[BLOCKED] flock cleanup lock' >&2; exit 1; }
   exec 9>"$DEPLOY_LOCK_FILE"
   flock -n 9 || { echo '[BLOCKED] active Application deployment lock' >&2; exit 1; }
@@ -308,9 +316,16 @@ clean_image_retention() {
     repository="${SERVICE_REPOSITORIES[$service]}"
     current="$(recorded_release "$service" CURRENT 2>/dev/null || true)"
     rollback="$(recorded_release "$service" PREVIOUS 2>/dev/null || true)"
-    [[ -n "$current" && -n "$rollback" && "$current" != "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
-    docker image inspect "$repository:$current" "$repository:$rollback" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
-    printf '%s current=%s rollback=%s\n' "$service" "$current" "$rollback"
+    rollback_state="$(recorded_rollback_state "$service" 2>/dev/null || true)"
+    [[ -n "$current" && -n "$rollback_state" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
+    if [[ "$rollback_state" == available ]]; then
+      [[ -n "$rollback" && "$current" != "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
+      docker image inspect "$repository:$current" "$repository:$rollback" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
+    else
+      [[ -z "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
+      docker image inspect "$repository:$current" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
+    fi
+    printf '%s current=%s rollback=%s\n' "$service" "$current" "${rollback:--}"
   done
   while read -r repository tag image_id; do
     service=""

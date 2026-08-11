@@ -10,6 +10,7 @@ context:
   - '{project-root}/docs/deployment/policy.md'
   - '{project-root}/docs/deployment/application-vps.md'
   - '{project-root}/docs/deployment/docker.md'
+  - '{project-root}/README.md'
   - '{project-root}/docker/scripts/clean.sh'
   - '{project-root}/compose.production.yml'
 ---
@@ -45,7 +46,7 @@ context:
 
 - Affected applications: deployment operations only; no storefront, backend, or CMS source scope changes.
 - Instructions reviewed: `AGENTS.md` and `_bmad/custom/project-rule-enforcement.md`; deployment maintenance must preserve two-VPS isolation and use the existing canonical mechanism.
-- Documentation reviewed: `docs/deployment/{policy,application-vps,docker}.md`; provenance-only exact cleanup, no broad prune, no UFW mutation.
+- Documentation reviewed: `README.md` (canonical operator guide) and `docs/deployment/{policy,application-vps,docker}.md`; provenance-only exact cleanup, no broad prune, no UFW mutation.
 - Architecture and local patterns: `scripts/deploy/application/remote-deploy.sh` derives runtime `IMAGE_TAG`; `compose.production.yml` defines all four image families; `docker/scripts/clean.sh` is the existing cleanup entry point and must remain fail-safe.
 - Implementation constraints: dynamically derive current and predecessor tags; use Docker `inspect` exact container/image IDs before each mutation; do not output runtime secrets.
 - Validation and documentation updates: Bash syntax, static policy checks, remote read-only inventory before/after, and `git diff --check`.
@@ -56,6 +57,7 @@ context:
 - `docs/deployment/policy.md` -- controlling provenance and retention invariant.
 - `docs/deployment/application-vps.md` -- Application rollback/release-record evidence and operator procedure.
 - `docs/deployment/docker.md` -- cleanup command contract, exact deletion and failure semantics.
+- `README.md` -- canonical Application-VPS operator invocation and maintenance procedure.
 - `scripts/deploy/application/remote-deploy.sh` -- source of dynamic current runtime tag and protected deployment records.
 - `compose.production.yml` -- canonical services/image families used to validate coherent releases.
 
@@ -67,6 +69,10 @@ context:
 - [x] `docker/scripts/clean.sh` -- preserve its stopped-container behavior and rejected aggressive mode; add a documented, deterministic bounded-retention mode that discovers current/previous tags, verifies all container references, and removes only exact approved obsolete application images.
 - [x] Application VPS -- identify `source-ec9e75e00242` as the predecessor only if deployment records confirm it is the latest coherent full image generation before current; remove exact unreferenced older image IDs and any separately proven stale stopped containers.
 - [x] Application VPS -- capture before/after Docker usage and verify production containers and retained utility images without a deployment.
+- [ ] README / operator documentation -- before changing the cleanup execution contract, locate the canonical deployment-maintenance guide (prefer the existing `README.md`; do not create a duplicate guide). Update it if, and only if, the validated fix changes the `cleanup.sh` command, required environment variables, `PETSHOP_RUNTIME_ENV_FILE` handling, `sudo`/`bash` requirement, working directory, supported flags, image-retention or dry-run behavior, release-provenance/rollback semantics, or prerequisites. Remove obsolete commands.
+- [ ] README / operator documentation -- document the exact validated `--image-retention` command, including `cd /opt/pet-shop-application/repository` when required, and explain the purpose—but never contents—of `PETSHOP_RUNTIME_ENV_FILE=/opt/pet-shop-application/runtime/.env.runtime`. Document other cleanup modes only when they are already supported by the intended operator interface.
+- [ ] README / operator documentation -- if direct execution remains supported, ensure the executable bit for `scripts/deploy/application/maintenance/cleanup.sh` is tracked in Git; do not prescribe recurring `chmod +x`. If the deliberate supported interface is `bash ./scripts/deploy/application/maintenance/cleanup.sh`, document that exact interface instead.
+- [ ] Application VPS -- follow the README verbatim from the stated working directory, using the documented command against the actual Application VPS. Verify it reaches image-retention cleanup, does not falsely block on `[BLOCKED] BACKEND current/rollback release provenance` when actual release state is valid, preserves protected current/rollback images, and removes only eligible images. If the server state is intentionally invalid, verify fail-closed behavior and document the prerequisite/state that must be corrected.
 
 **Acceptance Criteria:**
 
@@ -75,8 +81,11 @@ context:
 - Given any referenced candidate image, when cleanup evaluates it, then it is preserved and cleanup reports the reason.
 - Given uncertain predecessor provenance, when cleanup evaluates the release set, then it performs no historical-release image removal.
 - Given cleanup completes, when Docker state is inspected, then backend, CMS, storefront, and Nginx remain healthy/running; current migration, MinIO client, and Certbot remain available.
+- Given the cleanup interface changes, when the task is completed, then the canonical README contains only the exact command successfully validated on the Application VPS, along with its working directory, runtime-environment purpose, prerequisites, and semantics.
 
 ## Spec Change Log
+
+- 2026-08-11 — Added README/operator-documentation discovery, accuracy, executable-permission, and verbatim Application-VPS validation requirements. Final BMAD report must state whether invocation changed; exact final command; README/documentation files modified; executable-bit change; required runtime variables and working directory; whether `sudo` is required; and whether the README command was copied and successfully validated on the Application VPS.
 
 ## Design Notes
 

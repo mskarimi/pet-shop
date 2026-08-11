@@ -20,6 +20,9 @@ previous_backend_tag=""
 previous_backend_migration_tag=""
 previous_cms_tag=""
 previous_storefront_tag=""
+pre_deploy_backend_tag=""
+pre_deploy_cms_tag=""
+pre_deploy_storefront_tag=""
 existing_publishable_key=""
 existing_publishable_key_count=0
 staged_publishable_key_count=0
@@ -320,6 +323,22 @@ echo '[PASS] Strapi cross-bucket isolation (authorization denied as expected)'
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
 cd "$repo"
+live_service_release() {
+  local service=$1 repository=$2 container_ids container_id image
+  container_ids="$(docker ps -q --filter "label=com.docker.compose.service=$service")" || return 1
+  [[ "$(printf '%s\n' "$container_ids" | sed '/^$/d' | wc -l)" -eq 1 ]] || return 1
+  container_id="$container_ids"
+  image="$(docker inspect --format '{{.Config.Image}}' "$container_id")" || return 1
+  [[ "$image" =~ ^${repository}:source-[0-9a-f]{12}$ ]] || return 1
+  printf '%s\n' "${image#*:}"
+}
+
+# Capture the live release before runtime activation/reconciliation. Runtime
+# dotenv values can describe a staged scoped deployment and are not proof of
+# the image a service is currently running.
+pre_deploy_backend_tag="$(live_service_release backend "$BACKEND_IMAGE" 2>/dev/null || true)"
+pre_deploy_cms_tag="$(live_service_release cms "$CMS_IMAGE" 2>/dev/null || true)"
+pre_deploy_storefront_tag="$(live_service_release storefront "$STOREFRONT_IMAGE" 2>/dev/null || true)"
 available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
 available_disk_mb="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
@@ -440,17 +459,35 @@ if [[ "$component" == full && "$NGINX_PHASE" == bootstrap ]]; then
 fi
 if [[ "$component" == full ]]; then PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/health-check.sh; fi
 record_successful_releases() {
-  local record="$root/runtime/successful-release.env" temp service key current previous tag
+  local record="$root/runtime/successful-release.env" temp service key current previous tag prior_live repository
+  local backend_live cms_live storefront_live migration_live
+  backend_live="$(live_service_release backend "$BACKEND_IMAGE")" || { echo '[BLOCKED] successful Backend runtime release provenance' >&2; exit 1; }
+  cms_live="$(live_service_release cms "$CMS_IMAGE")" || { echo '[BLOCKED] successful CMS runtime release provenance' >&2; exit 1; }
+  storefront_live="$(live_service_release storefront "$STOREFRONT_IMAGE")" || { echo '[BLOCKED] successful Storefront runtime release provenance' >&2; exit 1; }
+  migration_live="$backend_live"
+  docker image inspect "$BACKEND_MIGRATION_IMAGE:$migration_live" >/dev/null 2>&1 || { echo '[BLOCKED] successful Backend migration runtime release provenance' >&2; exit 1; }
   temp="$(mktemp "$root/runtime/.successful-release.XXXXXX")"
   chmod 0600 "$temp"
   for service in BACKEND BACKEND_MIGRATION CMS STOREFRONT; do
     key="${service}_CURRENT_RELEASE"
     current="$(awk -F= -v key="$key" '$1 == key { print $2; exit }' "$record" 2>/dev/null || awk -F= '$1 == "CURRENT_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
-    previous="$(awk -F= -v key="${service}_PREVIOUS_RELEASE" '$1 == key { print $2; exit }' "$record" 2>/dev/null || awk -F= '$1 == "PREVIOUS_RELEASE" { print $2; exit }' "$record" 2>/dev/null || true)"
-    case "$service" in BACKEND) tag="$backend_tag" ;; BACKEND_MIGRATION) tag="$backend_migration_tag" ;; CMS) tag="$cms_tag" ;; STOREFRONT) tag="$storefront_tag" ;; esac
+    previous="$(awk -F= -v key="${service}_PREVIOUS_RELEASE" '$1 == key { print $2; exit }' "$record" 2>/dev/null || true)"
+    case "$service" in
+      BACKEND) tag="$backend_live"; prior_live="$pre_deploy_backend_tag"; repository="$BACKEND_IMAGE" ;;
+      BACKEND_MIGRATION) tag="$migration_live"; prior_live="$pre_deploy_backend_tag"; repository="$BACKEND_MIGRATION_IMAGE" ;;
+      CMS) tag="$cms_live"; prior_live="$pre_deploy_cms_tag"; repository="$CMS_IMAGE" ;;
+      STOREFRONT) tag="$storefront_live"; prior_live="$pre_deploy_storefront_tag"; repository="$STOREFRONT_IMAGE" ;;
+    esac
     [[ "$tag" =~ ^source-[0-9a-f]{12}$ ]] || { echo '[BLOCKED] successful service release image tag format' >&2; rm -f "$temp"; exit 1; }
-    if [[ "$current" != "$tag" && "$current" =~ ^source-[0-9a-f]{12}$ ]]; then previous="$current"; fi
-    printf '%s_CURRENT_RELEASE=%s\n%s_PREVIOUS_RELEASE=%s\n' "$service" "$tag" "$service" "$previous" >>"$temp"
+    if [[ "$prior_live" =~ ^source-[0-9a-f]{12}$ && "$prior_live" != "$tag" ]] && docker image inspect "$repository:$prior_live" >/dev/null 2>&1; then
+      previous="$prior_live"
+    elif [[ "$current" == "$tag" && "$previous" =~ ^source-[0-9a-f]{12}$ && "$previous" != "$tag" ]] && docker image inspect "$repository:$previous" >/dev/null 2>&1; then
+      : # unchanged service: preserve its already-proven rollback image
+    else
+      previous=""
+    fi
+    if [[ -n "$previous" ]]; then rollback_state=available; else rollback_state=none; fi
+    printf '%s_CURRENT_RELEASE=%s\n%s_PREVIOUS_RELEASE=%s\n%s_ROLLBACK_STATE=%s\n' "$service" "$tag" "$service" "$previous" "$service" "$rollback_state" >>"$temp"
   done
   mv -f "$temp" "$record"; chmod 0600 "$record"
   echo '[PASS] successful per-service release retention record updated'
