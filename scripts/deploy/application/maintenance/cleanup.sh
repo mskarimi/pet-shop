@@ -6,6 +6,29 @@ readonly RELEASE_RECORD_FILE="${PETSHOP_RELEASE_RECORD_FILE:-/opt/pet-shop-appli
 readonly DEPLOY_LOCK_FILE="${PETSHOP_DEPLOY_LOCK_FILE:-$(dirname "$ROOT_DIR")/deploy.lock}"
 declare -A SERVICE_REPOSITORIES=()
 
+# This list is deliberately literal.  --image-history is a narrowly-scoped
+# retention mode: it never considers dangling images, build cache, or images
+# outside these application image families.
+readonly -a IMAGE_HISTORY_REPOSITORIES=(
+  pet-shop-backend
+  pet-shop-backend-migration
+  pet-shop-cms
+  pet-shop-storefront
+)
+
+declare -A HISTORY_IMAGE_CREATED=()
+declare -A HISTORY_IMAGE_CREATED_EPOCH=()
+declare -A HISTORY_IMAGE_TAGS=()
+declare -A HISTORY_IMAGE_REFERENCES=()
+declare -A HISTORY_IMAGE_NON_TARGET=()
+declare -A HISTORY_IMAGE_FALLBACK=()
+declare -A HISTORY_REPOSITORY_BLOCKED=()
+declare -A HISTORY_ALIAS_IMAGE=()
+declare -A HISTORY_ALIAS_CREATED=()
+declare -A HISTORY_IMAGE_DECISION=()
+declare -A HISTORY_IMAGE_REASON=()
+declare -A HISTORY_DELETE_CANDIDATES=()
+
 is_source_tag() {
   [[ "$1" =~ ^source-[0-9a-f]{12}$ ]]
 }
@@ -16,6 +39,201 @@ is_application_repository() {
     [[ "$repository" == "$1" ]] && return 0
   done
   return 1
+}
+
+is_history_repository() {
+  local repository
+  for repository in "${IMAGE_HISTORY_REPOSITORIES[@]}"; do
+    [[ "$repository" == "$1" ]] && return 0
+  done
+  return 1
+}
+
+is_history_source_tag() {
+  # Docker tags cannot contain whitespace.  Do not encode a release format
+  # here: the mode intentionally covers every source-* application tag.
+  [[ "$1" == source-* && "$1" != 'source-' ]]
+}
+
+history_reset_inventory() {
+  HISTORY_IMAGE_CREATED=(); HISTORY_IMAGE_CREATED_EPOCH=(); HISTORY_IMAGE_TAGS=()
+  HISTORY_IMAGE_REFERENCES=(); HISTORY_IMAGE_NON_TARGET=(); HISTORY_IMAGE_FALLBACK=()
+  HISTORY_REPOSITORY_BLOCKED=(); HISTORY_ALIAS_IMAGE=(); HISTORY_ALIAS_CREATED=()
+  HISTORY_IMAGE_DECISION=()
+  HISTORY_IMAGE_REASON=(); HISTORY_DELETE_CANDIDATES=()
+}
+
+history_block() {
+  echo "[BLOCKED] $*" >&2
+  return 1
+}
+
+history_acquire_lock() {
+  command -v flock >/dev/null || history_block 'flock cleanup lock unavailable'
+  exec 9>"$DEPLOY_LOCK_FILE"
+  flock -n 9 || history_block 'another Application deployment is active'
+}
+
+history_snapshot_container_references() {
+  local container_ids container_id image_id
+  container_ids="$(docker ps -aq)" || history_block 'unable to list all Docker containers'
+  while IFS= read -r container_id; do
+    [[ -n "$container_id" ]] || continue
+    image_id="$(docker inspect --format '{{.Image}}' "$container_id")" || {
+      history_block "unable to resolve immutable image ID for container $container_id"; return 1;
+    }
+    [[ -n "$image_id" ]] || { history_block "empty image ID for container $container_id"; return 1; }
+    HISTORY_IMAGE_REFERENCES["$image_id"]+="${HISTORY_IMAGE_REFERENCES[$image_id]:+$'\n'}$container_id"
+  done <<<"$container_ids"
+}
+
+history_created_epoch() {
+  # Ubuntu production supplies GNU date.  A failed parse is intentionally not
+  # guessed: its repository is blocked below.
+  date -d "$1" +%s 2>/dev/null
+}
+
+history_add_image_alias() {
+  local repository=$1 tag=$2 listed_id=$3 image_id created created_epoch alias
+  alias="$repository:$tag"
+  image_id="$(docker image inspect --format '{{.Id}}' "$listed_id")" || {
+    history_block "unable to resolve $alias to an immutable image ID"; return 1;
+  }
+  created="$(docker image inspect --format '{{.Created}}' "$image_id")" || {
+    history_block "unable to inspect creation time for $alias"; return 1;
+  }
+  created_epoch="$(history_created_epoch "$created" || true)"
+  HISTORY_IMAGE_CREATED["$image_id"]="$created"
+  HISTORY_IMAGE_CREATED_EPOCH["$image_id"]="$created_epoch"
+  HISTORY_IMAGE_TAGS["$image_id"]+="${HISTORY_IMAGE_TAGS[$image_id]:+$'\n'}$alias"
+  HISTORY_ALIAS_IMAGE["$alias"]="$image_id"
+  HISTORY_ALIAS_CREATED["$alias"]="$created"
+  if ! is_history_repository "$repository" || ! is_history_source_tag "$tag"; then
+    HISTORY_IMAGE_NON_TARGET["$image_id"]=1
+  fi
+}
+
+history_snapshot_images() {
+  local repository tag listed_id
+  while IFS=$'\t' read -r repository tag listed_id; do
+    [[ -n "$repository" && -n "$tag" && -n "$listed_id" ]] || continue
+    # <none> and every unrelated image are outside this mode.  We retain them
+    # implicitly by never selecting their IDs.
+    [[ "$repository" != '<none>' && "$tag" != '<none>' ]] || continue
+    history_add_image_alias "$repository" "$tag" "$listed_id" || return 1
+  done < <(docker image ls --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}')
+}
+
+history_select_fallbacks() {
+  local repository alias image_id epoch newest='' blocked=false
+  for repository in "${IMAGE_HISTORY_REPOSITORIES[@]}"; do
+    newest=''; blocked=false
+    for alias in "${!HISTORY_ALIAS_IMAGE[@]}"; do
+      [[ "${alias%%:*}" == "$repository" ]] || continue
+      is_history_source_tag "${alias#*:}" || continue
+      image_id="${HISTORY_ALIAS_IMAGE[$alias]}"
+      [[ -z "${HISTORY_IMAGE_REFERENCES[$image_id]:-}" ]] || continue
+      epoch="${HISTORY_IMAGE_CREATED_EPOCH[$image_id]:-}"
+      if [[ -z "$epoch" ]]; then
+        HISTORY_REPOSITORY_BLOCKED["$repository"]=1; blocked=true
+        continue
+      fi
+      if [[ -z "$newest" || "$epoch" -gt "$newest" ]]; then newest="$epoch"; fi
+    done
+    [[ "$blocked" == true ]] && continue
+    [[ -n "$newest" ]] || continue
+    for alias in "${!HISTORY_ALIAS_IMAGE[@]}"; do
+      [[ "${alias%%:*}" == "$repository" ]] || continue
+      is_history_source_tag "${alias#*:}" || continue
+      image_id="${HISTORY_ALIAS_IMAGE[$alias]}"
+      [[ -z "${HISTORY_IMAGE_REFERENCES[$image_id]:-}" ]] || continue
+      [[ "${HISTORY_IMAGE_CREATED_EPOCH[$image_id]}" == "$newest" ]] && HISTORY_IMAGE_FALLBACK["$image_id"]=1
+    done
+  done
+}
+
+history_decide_images() {
+  local image_id tags repository tag has_blocked
+  for image_id in "${!HISTORY_IMAGE_TAGS[@]}"; do
+    tags="${HISTORY_IMAGE_TAGS[$image_id]}"; has_blocked=false
+    while IFS= read -r tag; do
+      repository="${tag%%:*}"
+      [[ -n "${HISTORY_REPOSITORY_BLOCKED[$repository]:-}" ]] && has_blocked=true
+    done <<<"$tags"
+    if [[ -n "${HISTORY_IMAGE_REFERENCES[$image_id]:-}" ]]; then
+      HISTORY_IMAGE_DECISION["$image_id"]=KEEP_CONTAINER_REFERENCE; HISTORY_IMAGE_REASON["$image_id"]='referenced by an existing running or stopped container'
+    elif [[ -n "${HISTORY_IMAGE_NON_TARGET[$image_id]:-}" ]]; then
+      HISTORY_IMAGE_DECISION["$image_id"]=KEEP_NON_TARGET_TAG; HISTORY_IMAGE_REASON["$image_id"]='has an alias outside target source-* history'
+    elif [[ -n "${HISTORY_IMAGE_FALLBACK[$image_id]:-}" ]]; then
+      HISTORY_IMAGE_DECISION["$image_id"]=KEEP_HISTORICAL_FALLBACK; HISTORY_IMAGE_REASON["$image_id"]='newest unreferenced source-* creation generation'
+    elif [[ "$has_blocked" == true ]]; then
+      HISTORY_IMAGE_DECISION["$image_id"]=BLOCKED_REPOSITORY; HISTORY_IMAGE_REASON["$image_id"]='repository has an unparseable creation timestamp'
+    else
+      HISTORY_IMAGE_DECISION["$image_id"]=DELETE_OBSOLETE_HISTORY; HISTORY_IMAGE_REASON["$image_id"]='older unreferenced source-* history'; HISTORY_DELETE_CANDIDATES["$image_id"]=1
+    fi
+  done
+}
+
+history_build_inventory() {
+  history_reset_inventory
+  history_snapshot_container_references || return 1
+  history_snapshot_images || return 1
+  history_select_fallbacks
+  history_decide_images
+}
+
+history_print_preview() {
+  local repository alias image_id refs decision reason bytes=0 total_bytes=0 delete_bytes=0
+  echo 'REPOSITORY|TAG|IMAGE_ID|CREATED_AT|CONTAINER_REFERENCES|GLOBAL_DECISION|REASON'
+  for repository in "${IMAGE_HISTORY_REPOSITORIES[@]}"; do
+    for alias in "${!HISTORY_ALIAS_IMAGE[@]}"; do
+      [[ "${alias%%:*}" == "$repository" ]] || continue
+      image_id="${HISTORY_ALIAS_IMAGE[$alias]}"; refs="${HISTORY_IMAGE_REFERENCES[$image_id]:--}"
+      decision="${HISTORY_IMAGE_DECISION[$image_id]}"; reason="${HISTORY_IMAGE_REASON[$image_id]}"
+      printf '%s|%s|%s|%s|%s|%s|%s\n' "$repository" "${alias#*:}" "$image_id" "${HISTORY_ALIAS_CREATED[$alias]}" "${refs//$'\n'/,}" "$decision" "$reason"
+    done
+    echo "SUMMARY $repository: Referenced=$(history_count_repository "$repository" KEEP_CONTAINER_REFERENCE) Historical_fallback=$(history_count_repository "$repository" KEEP_HISTORICAL_FALLBACK) Delete_candidates=$(history_count_repository "$repository" DELETE_OBSOLETE_HISTORY) Blocked=${HISTORY_REPOSITORY_BLOCKED[$repository]:-0}"
+  done
+  for image_id in "${!HISTORY_IMAGE_TAGS[@]}"; do
+    bytes="$(docker image inspect --format '{{.Size}}' "$image_id" 2>/dev/null || printf 0)"
+    total_bytes=$((total_bytes + bytes))
+    [[ "${HISTORY_IMAGE_DECISION[$image_id]}" == DELETE_OBSOLETE_HISTORY ]] && delete_bytes=$((delete_bytes + bytes))
+  done
+  echo "GLOBAL Unique_image_IDs=${#HISTORY_IMAGE_TAGS[@]} Protected=$((${#HISTORY_IMAGE_TAGS[@]} - ${#HISTORY_DELETE_CANDIDATES[@]})) Delete_candidates=${#HISTORY_DELETE_CANDIDATES[@]} Estimated_reclaimable_logical_bytes=$delete_bytes Total_logical_image_bytes=$total_bytes"
+  echo 'NOTE: estimated logical image size can exceed actual reclaimed disk space because Docker layers may be shared.'
+}
+
+history_count_repository() {
+  local repository=$1 decision=$2 alias image_id count=0
+  for alias in "${!HISTORY_ALIAS_IMAGE[@]}"; do
+    [[ "${alias%%:*}" == "$repository" ]] || continue
+    image_id="${HISTORY_ALIAS_IMAGE[$alias]}"
+    [[ "${HISTORY_IMAGE_DECISION[$image_id]}" == "$decision" ]] && ((count += 1))
+  done
+  printf '%s' "$count"
+}
+
+clean_image_history() {
+  local apply=${1:-false} image_id before_decision
+  history_acquire_lock || exit 1
+  history_build_inventory || exit 1
+  history_print_preview
+  [[ "$apply" == true ]] || return 0
+  for image_id in "${!HISTORY_DELETE_CANDIDATES[@]}"; do
+    # Full recomputation immediately before each exact-ID removal closes the
+    # preview/apply race for container refs, tags, and creation timestamps.
+    history_build_inventory || { echo "SKIP_CHANGED_STATE $image_id: unable to revalidate" >&2; continue; }
+    before_decision="${HISTORY_IMAGE_DECISION[$image_id]:-MISSING}"
+    if [[ "$before_decision" != DELETE_OBSOLETE_HISTORY ]]; then
+      echo "SKIP_CHANGED_STATE $image_id: $before_decision"
+      continue
+    fi
+    if docker image rm "$image_id"; then
+      echo "REMOVED $image_id"
+    else
+      echo "SKIP_CHANGED_STATE $image_id: Docker refused exact non-force removal" >&2
+    fi
+  done
 }
 
 recorded_release() {
@@ -124,13 +342,20 @@ case "${1:-}" in
       *) echo 'Usage: clean.sh --image-retention [--apply]' >&2; exit 2 ;;
     esac
     ;;
+  --image-history)
+    case "${2:-}" in
+      '') clean_image_history false ;;
+      --apply) [[ $# -eq 2 ]] || { echo 'Usage: clean.sh --image-history [--apply]' >&2; exit 2; }; clean_image_history true ;;
+      *) echo 'Usage: clean.sh --image-history [--apply]' >&2; exit 2 ;;
+    esac
+    ;;
   --aggressive)
     echo '[BLOCKED] --aggressive image pruning is not provenance-safe' >&2
     echo 'Required for: retain the current and one rollback release plus live application images' >&2
     exit 2
     ;;
   *)
-    echo 'Usage: clean.sh [--image-retention [--apply]]' >&2
+    echo 'Usage: clean.sh [--image-retention [--apply] | --image-history [--apply]]' >&2
     exit 2
     ;;
 esac
