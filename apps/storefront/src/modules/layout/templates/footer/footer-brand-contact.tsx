@@ -42,5 +42,22 @@ export const FooterBrandContact = () => (
         <span>{t("footer.contact.hoursPlaceholder")}</span>
       </div>
     </div>
+
+    <a
+      href="https://trustseal.enamad.ir/?id=6736486&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
+      target="_blank"
+      rel="noopener"
+      referrerPolicy="origin"
+      className="inline-flex w-fit shrink-0 rounded-large focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
+      <img
+        src="https://trustseal.enamad.ir/logo.aspx?id=6736486&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
+        alt={t("footer.enamadAlt")}
+        width={100}
+        height={110}
+        referrerPolicy="origin"
+        className="h-auto w-auto max-h-[110px] max-w-[100px] shrink-0 cursor-pointer object-contain"
+      />
+    </a>
   </div>
 )
