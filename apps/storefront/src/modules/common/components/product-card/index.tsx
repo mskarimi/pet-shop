@@ -135,7 +135,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const selectedPrice = lowestAvailableVariant?.price ?? null
   const selectedVariantLabel =
     selectedPrice && (product.variants?.length ?? 0) > 1
-      ? getVariantLabel(selectedVariant)
+      ? getVariantLabel(selectedVariant, product.options)
       : null
   const { inStock, maxQuantity } = useMemo(
     () => getVariantStockStatus(selectedVariant),
@@ -319,6 +319,12 @@ export default function ProductCard({ product }: ProductCardProps) {
             {product.title}
           </h3>
 
+          {selectedVariantLabel && (
+            <span className="block truncate text-right text-xs text-ui-fg-muted">
+              {selectedVariantLabel}
+            </span>
+          )}
+
           <div className="mt-auto flex flex-col gap-1">
             {selectedPrice ? (
               <div className="flex flex-wrap items-baseline justify-end gap-x-2 gap-y-1">
@@ -341,15 +347,6 @@ export default function ProductCard({ product }: ProductCardProps) {
                 {t("product.outOfStock")}
               </span>
             )}
-
-            {selectedVariantLabel && (
-              <span className="block truncate text-right text-xs text-ui-fg-muted">
-                {t("category.productCard.variantLabel", {
-                  label: selectedVariantLabel,
-                })}
-              </span>
-            )}
-
             {discountText && (
               <span className="text-right text-xs font-semibold text-destructive">
                 {discountText}

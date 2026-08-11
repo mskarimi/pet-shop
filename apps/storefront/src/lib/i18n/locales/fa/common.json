@@ -577,7 +577,6 @@
     "noProducts": "محصولی پیدا نشد.",
     "productCard": {
       "discount": "{{percentage}}٪ تخفیف",
-      "variantLabel": "مدل: {{label}}",
       "productImageAlt": "تصویر محصول",
       "errors": {
         "variantUnavailable": "این محصول تنوع قابل خرید ندارد",

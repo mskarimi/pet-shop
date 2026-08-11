@@ -76,18 +76,36 @@ function getMeaningfulVariantText(value?: string | null) {
 
 export function getVariantLabel(
   variant?: HttpTypes.StoreProductVariant,
+  productOptions?: HttpTypes.StoreProduct["options"],
 ): string | null {
-  const title = getMeaningfulVariantText(variant?.title)
+  const optionTitles = new Map(
+    (productOptions ?? []).map((option) => [
+      option.id,
+      getMeaningfulVariantText(option.title),
+    ]),
+  )
 
-  if (title) {
-    return title
+  const optionLabels = (variant?.options ?? [])
+    .map((option) => {
+      const value = getMeaningfulVariantText(option.value)
+
+      if (!value) {
+        return null
+      }
+
+      const title =
+        getMeaningfulVariantText(option.option?.title) ??
+        (option.option_id ? optionTitles.get(option.option_id) : null)
+
+      return title ? `${title}: ${value}` : value
+    })
+    .filter((label): label is string => Boolean(label))
+
+  if (optionLabels.length > 0) {
+    return optionLabels.join("، ")
   }
 
-  const optionValues = (variant?.options ?? [])
-    .map((option) => getMeaningfulVariantText(option.value))
-    .filter((value): value is string => Boolean(value))
-
-  return optionValues.length > 0 ? optionValues.join("، ") : null
+  return getMeaningfulVariantText(variant?.title)
 }
 
 export function getVariantStockStatus(variant?: HttpTypes.StoreProductVariant): {
