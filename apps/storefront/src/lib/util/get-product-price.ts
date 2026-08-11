@@ -42,7 +42,7 @@ export const getPricesForVariant = (variant?: VariantWithPrice) => {
       currency_code: currencyCode,
     }),
     currency_code: currencyCode,
-    price_type: variant.calculated_price.calculated_price.price_list_type,
+    price_type: variant?.calculated_price?.calculated_price?.price_list_type,
     percentage_diff: getPercentageDiff(originalAmount, calculatedAmount),
   }
 }
