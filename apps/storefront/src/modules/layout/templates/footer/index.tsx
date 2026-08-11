@@ -15,20 +15,10 @@ export default async function Footer() {
     { href: "/categories", label: t("footer.links.company.categories") },
     { href: "/blog", label: t("footer.links.company.blog") },
     { href: "/account", label: t("footer.links.company.account") },
-    {
-      href: "#footer-todo-about",
-      label: t("footer.links.company.aboutPlaceholder"),
-      isPlaceholder: true,
-    },
   ]
 
   const supportLinks: FooterLink[] = [
     { href: "/cart", label: t("footer.links.support.cart") },
-    {
-      href: "#footer-todo-faq",
-      label: t("footer.links.support.faqPlaceholder"),
-      isPlaceholder: true,
-    },
     {
       href: "/shipping",
       label: t("footer.links.support.shippingPlaceholder"),

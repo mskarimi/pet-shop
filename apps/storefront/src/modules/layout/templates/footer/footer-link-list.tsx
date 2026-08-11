@@ -1,10 +1,8 @@
-import { clx } from "@modules/common/components/ui"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 
 export type FooterLink = {
   href: string
   label: string
-  isPlaceholder?: boolean
 }
 
 export type FooterSection = {
@@ -29,15 +27,11 @@ export const FooterLinkList = ({ section }: FooterLinkListProps) => (
       {section.links.map((link) => (
         <li key={`${section.title}-${link.label}`}>
           <LocalizedClientLink
-            className={clx(
-              "transition-colors hover:text-ui-fg-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              link.isPlaceholder && "text-ui-fg-muted",
-            )}
+            className="transition-colors hover:text-ui-fg-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             href={link.href}
             data-testid={
               section.testId === "footer-categories" ? "category-link" : undefined
             }
-            aria-disabled={link.isPlaceholder}
           >
             {link.label}
           </LocalizedClientLink>

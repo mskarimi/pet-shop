@@ -452,12 +452,10 @@
         "home": "خانه",
         "account": "حساب کاربری",
         "blog": "وبلاگ",
-        "aboutPlaceholder": "درباره ما (TODO)",
         "categories": "محصولات"
       },
       "support": {
         "cart": "سبد خرید",
-        "faqPlaceholder": "پرسش‌های پرتکرار (TODO)",
         "shippingPlaceholder": "روش‌های ارسال",
         "returnsPlaceholder": "شرایط بازگشت کالا"
       },
