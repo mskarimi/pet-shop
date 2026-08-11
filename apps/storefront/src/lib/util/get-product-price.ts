@@ -47,6 +47,49 @@ export const getPricesForVariant = (variant?: VariantWithPrice) => {
   }
 }
 
+export type VariantPrice = NonNullable<ReturnType<typeof getPricesForVariant>>
+
+export type MinimumVariantPrice = {
+  variant: VariantWithPrice
+  price: VariantPrice
+}
+
+const DEFAULT_VARIANT_TITLE = "default variant"
+const VARIANT_LABEL_PREFIX = /^(?:مدل|model)\s*:\s*/i
+const SKU_LABEL = /^sku[\s:_-]*\S+$/i
+const MEDUSA_ID_LABEL = /^(?:variant|prod|pv)_[a-z0-9]+$/i
+
+function getMeaningfulVariantText(value?: string | null) {
+  const text = value?.trim().replace(VARIANT_LABEL_PREFIX, "").trim()
+
+  if (
+    !text ||
+    text.toLocaleLowerCase("en-US") === DEFAULT_VARIANT_TITLE ||
+    SKU_LABEL.test(text) ||
+    MEDUSA_ID_LABEL.test(text)
+  ) {
+    return null
+  }
+
+  return text
+}
+
+export function getVariantLabel(
+  variant?: HttpTypes.StoreProductVariant,
+): string | null {
+  const title = getMeaningfulVariantText(variant?.title)
+
+  if (title) {
+    return title
+  }
+
+  const optionValues = (variant?.options ?? [])
+    .map((option) => getMeaningfulVariantText(option.value))
+    .filter((value): value is string => Boolean(value))
+
+  return optionValues.length > 0 ? optionValues.join("، ") : null
+}
+
 export function getVariantStockStatus(variant?: HttpTypes.StoreProductVariant): {
   inStock: boolean
   maxQuantity: number
@@ -75,20 +118,29 @@ export function isVariantPurchasable(variant?: VariantWithPrice) {
   )
 }
 
-export function getLowestAvailableVariant(product: HttpTypes.StoreProduct) {
+export function getLowestAvailableVariant(
+  product: HttpTypes.StoreProduct,
+): MinimumVariantPrice | null {
   const variants = (product.variants ?? []) as VariantWithPrice[]
+  let lowestAvailableVariant: MinimumVariantPrice | null = null
 
-  return variants
-    .map((variant) => ({ variant, price: getPricesForVariant(variant) }))
-    .filter(({ variant, price }) =>
-      Boolean(variant.id && price && getVariantStockStatus(variant).inStock),
-    )
-    .sort((a, b) => {
-      return (
-        (a.price?.calculated_price_number ?? Number.POSITIVE_INFINITY) -
-        (b.price?.calculated_price_number ?? Number.POSITIVE_INFINITY)
-      )
-    })[0] ?? null
+  for (const variant of variants) {
+    const price = getPricesForVariant(variant)
+
+    if (!variant.id || !price || !getVariantStockStatus(variant).inStock) {
+      continue
+    }
+
+    if (
+      !lowestAvailableVariant ||
+      price.calculated_price_number <
+        lowestAvailableVariant.price.calculated_price_number
+    ) {
+      lowestAvailableVariant = { variant, price }
+    }
+  }
+
+  return lowestAvailableVariant
 }
 
 export function getProductPrice({

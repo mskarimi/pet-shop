@@ -7,6 +7,7 @@ import { cn } from "@lib/utils"
 import { normalizeCommerceMediaUrl } from "@lib/media/public-url"
 import {
   getLowestAvailableVariant,
+  getVariantLabel,
   getVariantStockStatus,
 } from "@lib/util/get-product-price"
 import type { HttpTypes } from "@medusajs/types"
@@ -132,6 +133,10 @@ export default function ProductCard({ product }: ProductCardProps) {
   )
   const selectedVariant = lowestAvailableVariant?.variant
   const selectedPrice = lowestAvailableVariant?.price ?? null
+  const selectedVariantLabel =
+    selectedPrice && (product.variants?.length ?? 0) > 1
+      ? getVariantLabel(selectedVariant)
+      : null
   const { inStock, maxQuantity } = useMemo(
     () => getVariantStockStatus(selectedVariant),
     [selectedVariant],
@@ -334,6 +339,14 @@ export default function ProductCard({ product }: ProductCardProps) {
             ) : (
               <span className="text-sm text-ui-fg-muted">
                 {t("product.outOfStock")}
+              </span>
+            )}
+
+            {selectedVariantLabel && (
+              <span className="block truncate text-right text-xs text-ui-fg-muted">
+                {t("category.productCard.variantLabel", {
+                  label: selectedVariantLabel,
+                })}
               </span>
             )}
 
