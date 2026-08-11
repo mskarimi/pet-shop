@@ -82,7 +82,7 @@ history_snapshot_container_references() {
     image_id="$(docker inspect --format '{{.Image}}' "$container_id")" || {
       history_block "unable to resolve immutable image ID for container $container_id"; return 1;
     }
-    [[ -n "$image_id" ]] || { history_block "empty image ID for container $container_id"; return 1; }
+    [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || { history_block 'incomplete container image-reference inventory'; return 1; }
     HISTORY_IMAGE_REFERENCES["$image_id"]+="${HISTORY_IMAGE_REFERENCES[$image_id]:+$'\n'}$container_id"
   done <<<"$container_ids"
 }
@@ -99,6 +99,12 @@ history_add_image_alias() {
   image_id="$(docker image inspect --format '{{.Id}}' "$listed_id")" || {
     history_block "unable to resolve $alias to an immutable image ID"; return 1;
   }
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+    history_block "invalid immutable image ID for $alias"; return 1;
+  }
+  [[ "$image_id" == "$listed_id" ]] || {
+    history_block "inconsistent immutable image ID for $alias"; return 1;
+  }
   created="$(docker image inspect --format '{{.Created}}' "$image_id")" || {
     history_block "unable to inspect creation time for $alias"; return 1;
   }
@@ -114,14 +120,19 @@ history_add_image_alias() {
 }
 
 history_snapshot_images() {
-  local repository tag listed_id
-  while IFS=$'\t' read -r repository tag listed_id; do
-    [[ -n "$repository" && -n "$tag" && -n "$listed_id" ]] || continue
+  local repository tag listed_id image_rows image_row
+  local image_row_pattern=$'^[^\t]+\t[^\t]+\tsha256:[0-9a-f]{64}$'
+  image_rows="$(docker image ls --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}')" || { history_block 'incomplete Docker image inventory'; return 1; }
+  # A successful empty inventory is valid (and therefore a safe no-op).
+  [[ -z "$image_rows" ]] && return 0
+  while IFS= read -r image_row; do
+    [[ "$image_row" =~ $image_row_pattern ]] || { history_block 'incomplete Docker image inventory'; return 1; }
+    IFS=$'\t' read -r repository tag listed_id <<<"$image_row"
     # <none> and every unrelated image are outside this mode.  We retain them
     # implicitly by never selecting their IDs.
     [[ "$repository" != '<none>' && "$tag" != '<none>' ]] || continue
     history_add_image_alias "$repository" "$tag" "$listed_id" || return 1
-  done < <(docker image ls --no-trunc --format '{{.Repository}}\t{{.Tag}}\t{{.ID}}')
+  done <<<"$image_rows"
 }
 
 history_select_fallbacks() {
@@ -176,14 +187,18 @@ history_decide_images() {
 
 history_build_inventory() {
   history_reset_inventory
-  history_snapshot_container_references || return 1
+  # Enumerate aliases first, then take the container snapshot that actually
+  # drives the decision.  On apply this is repeated immediately before every
+  # exact-ID removal, so a container created during alias enumeration is still
+  # protected by the final reference snapshot.
   history_snapshot_images || return 1
+  history_snapshot_container_references || return 1
   history_select_fallbacks
   history_decide_images
 }
 
 history_print_preview() {
-  local repository alias image_id refs decision reason bytes=0 total_bytes=0 delete_bytes=0
+  local repository alias image_id refs decision reason bytes total_bytes=0 delete_bytes=0 size_unknown=false
   echo 'REPOSITORY|TAG|IMAGE_ID|CREATED_AT|CONTAINER_REFERENCES|GLOBAL_DECISION|REASON'
   for repository in "${IMAGE_HISTORY_REPOSITORIES[@]}"; do
     for alias in "${!HISTORY_ALIAS_IMAGE[@]}"; do
@@ -195,10 +210,12 @@ history_print_preview() {
     echo "SUMMARY $repository: Referenced=$(history_count_repository "$repository" KEEP_CONTAINER_REFERENCE) Historical_fallback=$(history_count_repository "$repository" KEEP_HISTORICAL_FALLBACK) Delete_candidates=$(history_count_repository "$repository" DELETE_OBSOLETE_HISTORY) Blocked=${HISTORY_REPOSITORY_BLOCKED[$repository]:-0}"
   done
   for image_id in "${!HISTORY_IMAGE_TAGS[@]}"; do
-    bytes="$(docker image inspect --format '{{.Size}}' "$image_id" 2>/dev/null || printf 0)"
+    bytes="$(docker image inspect --format '{{.Size}}' "$image_id" 2>/dev/null || true)"
+    if [[ ! "$bytes" =~ ^[0-9]+$ ]]; then size_unknown=true; continue; fi
     total_bytes=$((total_bytes + bytes))
     [[ "${HISTORY_IMAGE_DECISION[$image_id]}" == DELETE_OBSOLETE_HISTORY ]] && delete_bytes=$((delete_bytes + bytes))
   done
+  [[ "$size_unknown" == true ]] && delete_bytes=UNKNOWN
   echo "GLOBAL Unique_image_IDs=${#HISTORY_IMAGE_TAGS[@]} Protected=$((${#HISTORY_IMAGE_TAGS[@]} - ${#HISTORY_DELETE_CANDIDATES[@]})) Delete_candidates=${#HISTORY_DELETE_CANDIDATES[@]} Estimated_reclaimable_logical_bytes=$delete_bytes Total_logical_image_bytes=$total_bytes"
   echo 'NOTE: estimated logical image size can exceed actual reclaimed disk space because Docker layers may be shared.'
 }
