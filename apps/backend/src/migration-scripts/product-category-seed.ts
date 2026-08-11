@@ -80,113 +80,132 @@ const categoryFields = [
 
 export const dogAndCatCategorySeedNodes = flattenHierarchy(productCategoryHierarchy);
 
-const validateHierarchy = (
-  categories: ProductCategoryDTO[],
-  expectedNodes: FlattenedCategorySeedNode[],
-): void => {
-  const categoriesByHandle = new Map(categories.map((category) => [category.handle, category]));
-  const expectedHandles = new Set(expectedNodes.map((node) => node.handle));
+export type CategoryReconciliationPlan = {
+  expected: number;
+  existing: number;
+  missing: FlattenedCategorySeedNode[];
+  inactive: ProductCategoryDTO[];
+  visibilityInternal: ProductCategoryDTO[];
+  statusConflicts: ProductCategoryDTO[];
+  hierarchyConflicts: Array<{ category: ProductCategoryDTO; expectedParentHandle: string | null; actualParentHandle: string | null }>;
+  extras: ProductCategoryDTO[];
+};
 
-  if (categoriesByHandle.size !== categories.length) {
-    throw new Error("Product category seed validation failed: duplicate category handles were discovered.");
-  }
+type ProductCategoryService = Pick<IProductModuleService, "listProductCategories" | "createProductCategories">;
+type SeedLogger = { info(message: string): void };
 
-  for (const node of expectedNodes) {
-    const category = categoriesByHandle.get(node.handle);
-    const expectedParent = node.parentHandle ?? "root";
-    const actualParent = !category
-      ? "missing"
-      : category.parent_category_id
-        ? categories.find((candidate) => candidate.id === category.parent_category_id)?.handle ?? `missing (${category.parent_category_id})`
-        : "root";
-
-    if (!category || category.name !== node.name || actualParent !== expectedParent) {
-      throw new Error(
-        `Product category seed validation failed for "${node.handle}": expected parent "${expectedParent}", actual parent "${actualParent}".`,
-      );
-    }
-
-    if (!category.is_active || category.is_internal || category.rank !== node.rank) {
-      throw new Error(
-        `Product category seed validation failed for "${node.handle}": expected parent "${expectedParent}", actual parent "${actualParent}"; category properties are not synchronized.`,
-      );
-    }
-  }
-
-  const seededRoots = expectedNodes.filter((node) => node.parentHandle === null);
-  if (seededRoots.length !== 2 || !seededRoots.every((node) => ["dog", "cat"].includes(node.handle))) {
-    throw new Error("Product category seed validation failed: expected exactly the dog and cat seeded roots.");
-  }
-
-  if (expectedHandles.size !== expectedNodes.length) {
+const assertCanonicalTaxonomy = (): void => {
+  const handles = dogAndCatCategorySeedNodes.map(({ handle }) => handle);
+  if (new Set(handles).size !== handles.length) {
     throw new Error("Product category seed definition contains duplicate handles.");
   }
 };
 
-export const seedDogAndCatProductCategories = async (
-  container: MedusaContainer,
-): Promise<{ created: number; reusedOrUpdated: number }> => {
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
-  const productModuleService = container.resolve<IProductModuleService>(Modules.PRODUCT);
-  const expectedHandles = dogAndCatCategorySeedNodes.map((node) => node.handle);
-  const existingCategories = await productModuleService.listProductCategories({}, { select: [...categoryFields] });
+const listAllCategories = async (service: ProductCategoryService): Promise<ProductCategoryDTO[]> => {
+  const categories: ProductCategoryDTO[] = [];
+  const take = 100;
+  for (let skip = 0; ; skip += take) {
+    const page = await service.listProductCategories({}, { select: [...categoryFields], skip, take, order: { handle: "ASC" } });
+    categories.push(...page);
+    if (page.length < take) return categories;
+  }
+};
+
+const findCategoryByHandle = async (service: ProductCategoryService, handle: string): Promise<ProductCategoryDTO | undefined> => {
+  const matches = await service.listProductCategories({ handle }, { select: [...categoryFields], take: 2 });
+  if (matches.length > 1) throw new Error(`Product category reconciliation found duplicate handle "${handle}".`);
+  return matches[0];
+};
+
+export const planProductCategoryReconciliation = async (service: ProductCategoryService): Promise<CategoryReconciliationPlan> => {
+  assertCanonicalTaxonomy();
+  const existingCategories = await listAllCategories(service);
   const categoriesByHandle = new Map(existingCategories.map((category) => [category.handle, category]));
+  const categoriesById = new Map(existingCategories.map((category) => [category.id, category]));
+  if (categoriesByHandle.size !== existingCategories.length) {
+    throw new Error("Product category reconciliation found duplicate category handles.");
+  }
+  const expectedHandles = new Set(dogAndCatCategorySeedNodes.map(({ handle }) => handle));
+  const plan: CategoryReconciliationPlan = { expected: expectedHandles.size, existing: existingCategories.length, missing: [], inactive: [], visibilityInternal: [], statusConflicts: [], hierarchyConflicts: [], extras: [] };
+
+  for (const node of dogAndCatCategorySeedNodes) {
+    const category = categoriesByHandle.get(node.handle);
+    if (!category) {
+      plan.missing.push(node);
+      continue;
+    }
+    const actualParentHandle = category.parent_category_id ? categoriesById.get(category.parent_category_id)?.handle ?? `missing (${category.parent_category_id})` : null;
+    if (actualParentHandle !== node.parentHandle) {
+      plan.hierarchyConflicts.push({ category, expectedParentHandle: node.parentHandle, actualParentHandle });
+    }
+    if (!category.is_active) plan.inactive.push(category);
+    // Medusa v2 ProductCategory has no publication field. `is_internal` is its
+    // visibility-related state and is therefore reported, not treated as missing.
+    if (category.is_internal) plan.visibilityInternal.push(category);
+    if (!category.is_active || category.is_internal) plan.statusConflicts.push(category);
+  }
+  plan.extras = existingCategories.filter(({ handle }) => !expectedHandles.has(handle));
+  return plan;
+};
+
+const formatPath = (node: FlattenedCategorySeedNode): string => {
+  const nodes = new Map(dogAndCatCategorySeedNodes.map((candidate) => [candidate.handle, candidate]));
+  const path = [node.handle];
+  for (let parent = node.parentHandle; parent; parent = nodes.get(parent)?.parentHandle ?? null) path.unshift(parent);
+  return path.join(" > ");
+};
+
+const reportPlan = (logger: SeedLogger, plan: CategoryReconciliationPlan, created: number, dryRun: boolean): void => {
+  logger.info("CATEGORY RECONCILIATION\n=======================");
+  logger.info(`Expected: ${plan.expected}\nExisting: ${plan.existing}\nMissing: ${plan.missing.length}\nInactive: ${plan.inactive.length}\nPublication: unsupported by Medusa ProductCategory\nVisibility/internal: ${plan.visibilityInternal.length}\nHierarchy conflicts: ${plan.hierarchyConflicts.length}\nExtra/unmanaged: ${plan.extras.length}`);
+  if (plan.missing.length) logger.info(`\nMISSING — ${dryRun ? "WOULD CREATE" : "CREATED OR ALREADY EXISTS"}\n======================\n\n${plan.missing.map(formatPath).join("\n")}`);
+  if (plan.statusConflicts.length) logger.info(`\nEXISTING STATUS ISSUES\n======================\n\n${plan.statusConflicts.map((category) => `${category.handle}\nStatus: ${!category.is_active ? "inactive" : "active"}${category.is_internal ? "; internal" : ""}`).join("\n\n")}`);
+  if (plan.hierarchyConflicts.length) logger.info(`\nHIERARCHY CONFLICTS\n===================\n\n${plan.hierarchyConflicts.map(({ category, expectedParentHandle, actualParentHandle }) => `${category.handle}\nExpected parent: ${expectedParentHandle ?? "root"}\nCurrent parent: ${actualParentHandle ?? "root"}`).join("\n\n")}`);
+  if (plan.extras.length) logger.info(`\nEXTRA / UNMANAGED\n=================\n\n${plan.extras.map(({ handle }) => handle).join("\n")}`);
+  logger.info(`\nWOULD MODIFY\n============\n\nNONE\n\nWOULD DELETE\n============\n\nNONE\n\nPRODUCTS MODIFIED\n=================\n\nNO\n\nCreated: ${created}`);
+};
+
+const isUniqueHandleConflict = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = typeof error === "object" && error !== null && "code" in error ? (error as { code?: unknown }).code : undefined;
+  return code === "23505" || (/unique|duplicate/i.test(message) && /handle|product_category/i.test(message));
+};
+
+export const reconcileProductCategories = async (service: ProductCategoryService, logger: SeedLogger, options: { dryRun?: boolean } = {}): Promise<{ created: number; plan: CategoryReconciliationPlan }> => {
+  const dryRun = options.dryRun ?? false;
+  const plan = await planProductCategoryReconciliation(service);
+  if (dryRun) {
+    reportPlan(logger, plan, 0, true);
+    return { created: 0, plan };
+  }
+
   let created = 0;
-  let reusedOrUpdated = 0;
-
-  logger.info(`Product category seed discovered ${existingCategories.length} categories.`);
-
-  for (let depth = 0; depth <= Math.max(...dogAndCatCategorySeedNodes.map((node) => node.depth)); depth += 1) {
-    const level = dogAndCatCategorySeedNodes.filter((node) => node.depth === depth);
-    const missing = level.filter((node) => !categoriesByHandle.has(node.handle));
-
-    if (missing.length) {
-      const createdCategories = await productModuleService.createProductCategories(
-        missing.map((node) => ({
-          name: node.name,
-          handle: node.handle,
-          is_active: true,
-          is_internal: false,
-          rank: node.rank,
-          parent_category_id: node.parentHandle ? categoriesByHandle.get(node.parentHandle)?.id : null,
-        })),
-      );
-
-      created += createdCategories.length;
-      createdCategories.forEach((category) => categoriesByHandle.set(category.handle, category));
+  for (const node of plan.missing) {
+    const existing = await findCategoryByHandle(service, node.handle);
+    if (existing) continue;
+    let parentId: string | null = null;
+    if (node.parentHandle) {
+      const parent = await findCategoryByHandle(service, node.parentHandle);
+      if (!parent) throw new Error(`Cannot create category "${node.handle}": expected parent "${node.parentHandle}" is missing.`);
+      parentId = parent.id;
     }
-
-    const existingAtLevel = level.filter((node) => !missing.includes(node));
-    if (existingAtLevel.length) {
-      const updatedCategories = await productModuleService.upsertProductCategories(
-        existingAtLevel.map((node) => ({
-          id: categoriesByHandle.get(node.handle)!.id,
-          name: node.name,
-          handle: node.handle,
-          is_active: true,
-          is_internal: false,
-          rank: node.rank,
-          parent_category_id: node.parentHandle ? categoriesByHandle.get(node.parentHandle)?.id : null,
-        })),
-      );
-
-      reusedOrUpdated += updatedCategories.length;
-      updatedCategories.forEach((category) => categoriesByHandle.set(category.handle, category));
+    try {
+      const result = await service.createProductCategories([{ name: node.name, handle: node.handle, is_active: true, is_internal: false, rank: node.rank, parent_category_id: parentId }]);
+      if (!result[0]) throw new Error(`Product category service did not return created category "${node.handle}".`);
+      created += 1;
+    } catch (error) {
+      if (!isUniqueHandleConflict(error) || !(await findCategoryByHandle(service, node.handle))) throw error;
     }
   }
+  reportPlan(logger, plan, created, false);
+  return { created, plan };
+};
 
-  const categoriesAfterSeed = await productModuleService.listProductCategories({}, { select: [...categoryFields] });
-  const seededCategories = categoriesAfterSeed.filter((category) => expectedHandles.includes(category.handle));
-  validateHierarchy(categoriesAfterSeed, dogAndCatCategorySeedNodes);
-
-  if (seededCategories.length !== dogAndCatCategorySeedNodes.length) {
-    throw new Error(`Product category seed validation failed: expected ${dogAndCatCategorySeedNodes.length} categories, found ${seededCategories.length}.`);
-  }
-
-  logger.info(`Product category seed created ${created} categories and reused or updated ${reusedOrUpdated} categories.`);
-  logger.info("Finished seeding dog and cat product categories.");
-
-  return { created, reusedOrUpdated };
+export const seedDogAndCatProductCategories = async (container: MedusaContainer): Promise<{ created: number; reusedOrUpdated: number }> => {
+  const logger = container.resolve<SeedLogger>(ContainerRegistrationKeys.LOGGER);
+  const service = container.resolve<IProductModuleService>(Modules.PRODUCT);
+  const result = await reconcileProductCategories(service, logger, { dryRun: false });
+  return { created: result.created, reusedOrUpdated: 0 };
 };
 
 export default async function seedDogAndCatProductCategoriesCommand({
@@ -194,5 +213,8 @@ export default async function seedDogAndCatProductCategoriesCommand({
 }: {
   container: MedusaContainer;
 }): Promise<void> {
-  await seedDogAndCatProductCategories(container);
+  const logger = container.resolve<SeedLogger>(ContainerRegistrationKeys.LOGGER);
+  const service = container.resolve<IProductModuleService>(Modules.PRODUCT);
+  const dryRun = process.env.CATEGORY_RECONCILIATION_DRY_RUN === "true";
+  await reconcileProductCategories(service, logger, { dryRun });
 }

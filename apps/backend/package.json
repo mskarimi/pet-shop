@@ -23,6 +23,8 @@
     "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
     "seed": "medusa exec ./src/migration-scripts/initial-data-seed.ts",
     "seed:categories": "medusa exec ./src/migration-scripts/product-category-seed.ts",
+    "seed:categories:dry-run": "CATEGORY_RECONCILIATION_DRY_RUN=true medusa exec ./src/migration-scripts/product-category-seed.ts",
+    "seed:categories:apply": "medusa exec ./src/migration-scripts/product-category-seed.ts",
     "seed:locations": "medusa exec ./src/modules/location/seed.ts",
     "cleanup:orphaned-inventory-levels": "medusa exec ./scripts/cleanup-orphaned-inventory-levels.ts",
     "cleanup:orphaned-inventory-levels:apply": "CLEANUP_ORPHANED_INVENTORY_LEVELS_APPLY=true medusa exec ./scripts/cleanup-orphaned-inventory-levels.ts"
