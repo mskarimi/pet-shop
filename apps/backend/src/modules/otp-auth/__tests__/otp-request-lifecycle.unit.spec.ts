@@ -47,7 +47,7 @@ describe("OTP request lifecycle", () => {
     expect(service.sendOtp.mock.invocationCallOrder[0]).toBeLessThan(service.consumePriorOtpChallenges.mock.invocationCallOrder[0])
   })
 
-  it("consumes the persisted challenge when delivery fails, preserving cooldown accounting and never reporting success", async () => {
+  it("consumes only the undelivered replacement when delivery fails, preserving the prior delivered OTP", async () => {
     const service = createService()
     const deliveryError = new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
     service.sendOtp.mockRejectedValue(deliveryError)
@@ -59,6 +59,7 @@ describe("OTP request lifecycle", () => {
       consumed_at: expect.any(Date),
     }))
     expect(service.createOtpChallenge).toHaveBeenCalledTimes(1)
+    expect(service.consumePriorOtpChallenges).not.toHaveBeenCalled()
   })
 
   it("maps the database one-active-challenge conflict to the existing cooldown response", async () => {

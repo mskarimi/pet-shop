@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 
-import { claimOtpChallenge } from "../service"
+import OtpAuthService, { claimOtpChallenge } from "../service"
 
 describe("OTP challenge consumption", () => {
   it("uses a single conditional database update and accepts exactly one claimant", async () => {
@@ -44,5 +44,22 @@ describe("OTP challenge consumption", () => {
     const where = nativeUpdate.mock.calls[0][1]
     expect(where.expires_at.$gt).toBe(now)
     expect(where.expires_at.$gt.getTime()).toBeLessThan(expiresAt.getTime())
+  })
+
+  it("uses a conditional SQL update for the runtime one-time consumption path", async () => {
+    const execute = jest.fn().mockResolvedValue([{ id: "otpch_1" }])
+    const service = Object.create(OtpAuthService.prototype) as Record<string, unknown> & {
+      consumeOtpChallenge: (challenge: { id: string; max_attempts: number }) => Promise<boolean>
+    }
+    service.otpChallengeRepository = {
+      getActiveManager: () => ({ getConnection: () => ({ execute }) }),
+    }
+
+    await expect(service.consumeOtpChallenge({ id: "otpch_1", max_attempts: 5 })).resolves.toBe(true)
+
+    expect(execute).toHaveBeenCalledWith(
+      expect.stringContaining("consumed_at is null"),
+      ["otpch_1", 5]
+    )
   })
 })

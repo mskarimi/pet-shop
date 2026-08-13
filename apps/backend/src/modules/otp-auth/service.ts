@@ -17,7 +17,6 @@ import type {
 } from "@medusajs/framework/types"
 
 import OtpChallenge from "./models/otp-challenge"
-import OtpVerificationAttempt from "./models/otp-verification-attempt"
 import { OtpAuthError } from "./errors"
 import { normalizeIranianMobilePhone } from "./phone"
 import { createSmsProvider, maskPhone, type SmsProvider } from "./providers/sms-provider"
@@ -56,6 +55,9 @@ type OtpChallengeRepository = {
       },
       data: { consumed_at: Date }
     ): Promise<number>
+    getConnection?(): {
+      execute(query: string, params: unknown[]): Promise<Array<{ count: string | number }>>
+    }
   }
 }
 
@@ -129,7 +131,7 @@ export const claimOtpChallenge = async (
   return affected === 1
 }
 
-class OtpAuthService extends MedusaService({ OtpChallenge, OtpVerificationAttempt }) {
+class OtpAuthService extends MedusaService({ OtpChallenge }) {
   private readonly authService: IAuthModuleService
   private readonly customerService: ICustomerModuleService
   private readonly locking: Dependencies[typeof Modules.LOCKING]
@@ -325,9 +327,20 @@ class OtpAuthService extends MedusaService({ OtpChallenge, OtpVerificationAttemp
       return
     }
 
-    await this.createOtpVerificationAttempts({ ip_address: ipAddress })
+    const connection = this.otpChallengeRepository.getActiveManager().getConnection?.()
+    if (!connection) {
+      throw new Error("OTP persistence connection is unavailable")
+    }
+    await connection.execute(
+      `insert into otp_verification_attempt (id, ip_address, created_at, updated_at) values (?, ?, now(), now())`,
+      [`otpva_${crypto.randomUUID()}`, ipAddress]
+    )
     const windowSince = new Date(Date.now() - this.config.verifyWindowSeconds * 1000)
-    const [, ipCount] = await this.listAndCountOtpVerificationAttempts({ ip_address: ipAddress, created_at: { $gte: windowSince } })
+    const [result] = await connection.execute(
+      `select count(*) as count from otp_verification_attempt where ip_address = ? and created_at >= ? and deleted_at is null`,
+      [ipAddress, windowSince]
+    )
+    const ipCount = Number(result?.count ?? 0)
 
     if (ipCount > this.config.maxVerifyAttemptsPerIp) {
       throw new OtpAuthError("OTP_TOO_MANY_ATTEMPTS")
@@ -367,11 +380,19 @@ class OtpAuthService extends MedusaService({ OtpChallenge, OtpVerificationAttemp
   }
 
   async consumeOtpChallenge(challenge: OtpChallengeDTO): Promise<boolean> {
-    return await claimOtpChallenge(
-      this.otpChallengeRepository,
-      challenge.id,
-      challenge.max_attempts
+    const connection = this.otpChallengeRepository.getActiveManager().getConnection?.()
+    if (!connection) {
+      throw new Error("OTP persistence connection is unavailable")
+    }
+    const result = await connection.execute(
+      `update otp_challenge
+       set consumed_at = now(), updated_at = now()
+       where id = ? and consumed_at is null and expires_at > now() and attempts < ?
+       returning id`,
+      [challenge.id, challenge.max_attempts]
     )
+
+    return result.length === 1
   }
 
   async sendOtp(phone: string, otp: string): Promise<void> {
