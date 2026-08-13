@@ -323,22 +323,14 @@ echo '[PASS] Strapi cross-bucket isolation (authorization denied as expected)'
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
 cd "$repo"
-live_service_release() {
-  local service=$1 repository=$2 container_ids container_id image
-  container_ids="$(docker ps -q --filter "label=com.docker.compose.service=$service")" || return 1
-  [[ "$(printf '%s\n' "$container_ids" | sed '/^$/d' | wc -l)" -eq 1 ]] || return 1
-  container_id="$container_ids"
-  image="$(docker inspect --format '{{.Config.Image}}' "$container_id")" || return 1
-  [[ "$image" =~ ^${repository}:source-[0-9a-f]{12}$ ]] || return 1
-  printf '%s\n' "${image#*:}"
-}
+source "$repo/scripts/deploy/application/remote/release-state.sh"
 
 # Capture the live release before runtime activation/reconciliation. Runtime
 # dotenv values can describe a staged scoped deployment and are not proof of
 # the image a service is currently running.
-pre_deploy_backend_tag="$(live_service_release backend "${BACKEND_IMAGE:-pet-shop-backend}" 2>/dev/null || true)"
-pre_deploy_cms_tag="$(live_service_release cms "${CMS_IMAGE:-pet-shop-cms}" 2>/dev/null || true)"
-pre_deploy_storefront_tag="$(live_service_release storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}" 2>/dev/null || true)"
+pre_deploy_backend_tag="$(release_state_live_service_tag backend "${BACKEND_IMAGE:-pet-shop-backend}" 2>/dev/null || true)"
+pre_deploy_cms_tag="$(release_state_live_service_tag cms "${CMS_IMAGE:-pet-shop-cms}" 2>/dev/null || true)"
+pre_deploy_storefront_tag="$(release_state_live_service_tag storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}" 2>/dev/null || true)"
 available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
 available_disk_mb="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
@@ -461,9 +453,9 @@ if [[ "$component" == full ]]; then PETSHOP_RUNTIME_ENV_FILE="$runtime" ./script
 record_successful_releases() {
   local record="$root/runtime/successful-release.env" temp service key current previous tag prior_live repository
   local backend_live cms_live storefront_live migration_live
-  backend_live="$(live_service_release backend "${BACKEND_IMAGE:-pet-shop-backend}")" || { echo '[BLOCKED] successful Backend runtime release provenance' >&2; exit 1; }
-  cms_live="$(live_service_release cms "${CMS_IMAGE:-pet-shop-cms}")" || { echo '[BLOCKED] successful CMS runtime release provenance' >&2; exit 1; }
-  storefront_live="$(live_service_release storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}")" || { echo '[BLOCKED] successful Storefront runtime release provenance' >&2; exit 1; }
+  backend_live="$(release_state_live_service_tag backend "${BACKEND_IMAGE:-pet-shop-backend}")" || { echo '[BLOCKED] successful Backend runtime release provenance' >&2; exit 1; }
+  cms_live="$(release_state_live_service_tag cms "${CMS_IMAGE:-pet-shop-cms}")" || { echo '[BLOCKED] successful CMS runtime release provenance' >&2; exit 1; }
+  storefront_live="$(release_state_live_service_tag storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}")" || { echo '[BLOCKED] successful Storefront runtime release provenance' >&2; exit 1; }
   migration_live="$backend_live"
   docker image inspect "${BACKEND_MIGRATION_IMAGE:-pet-shop-backend-migration}:$migration_live" >/dev/null 2>&1 || { echo '[BLOCKED] successful Backend migration runtime release provenance' >&2; exit 1; }
   temp="$(mktemp "$root/runtime/.successful-release.XXXXXX")"

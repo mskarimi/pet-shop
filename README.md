@@ -45,6 +45,7 @@ Run every command below from the repository root unless its command block says o
 | `scripts/deploy/infrastructure.sh` | **Local/operator machine** | Canonical Infrastructure VPS deployment | Yes |
 | `scripts/deploy/run-backend-seed.sh` | **Local/operator machine** | Run an allow-listed production backend seed | Yes, controlled |
 | `scripts/deploy/application/maintenance/cleanup.sh` | **Application VPS** | Provenance-aware container/image cleanup | Yes, controlled |
+| `scripts/deploy/application/maintenance/reconcile-release-state.sh` | **Application VPS** | Rebuild authoritative release provenance from healthy running containers | Yes, controlled recovery |
 | `scripts/deploy/application/remote-deploy.sh` | Staged remote implementation | Deployment internals | No |
 | `scripts/deploy/application/remote/*.sh` | Application VPS, deployer-controlled | Health, migration, and dependency helpers | No |
 | `scripts/deploy/infrastructure/remote-deploy.sh` | Infrastructure VPS, staged by launcher | Infrastructure convergence internals | No |
@@ -143,6 +144,19 @@ sudo env PETSHOP_RUNTIME_ENV_FILE=/opt/pet-shop-application/runtime/.env.runtime
 Cleanup retains each service family’s current release, one immediately previous valid rollback release, all images referenced by containers, and required utility images. Release tracking is target-aware: Backend, backend-migration, CMS, and Storefront can legitimately have different current tags. It fails closed when provenance is incomplete.
 
 Never use `docker system prune -a`, `docker image prune -a`, `docker volume prune`, or `docker network prune` for production maintenance.
+
+### Repairing release provenance
+
+Use this only when cleanup reports incomplete/stale release provenance after a recovery or previously interrupted deployment. It validates the healthy running Backend, CMS, and Storefront containers and their exact local image IDs, then atomically rebuilds `successful-release.env`; it does not build images, run migrations, replace containers, or use staged runtime image tags as evidence. When a prior rollback cannot be proven, it records `ROLLBACK_STATE=uncertain`, and cleanup conservatively keeps historical images.
+
+**Run on: APPLICATION VPS**
+
+```bash
+cd /opt/pet-shop-application/repository
+
+sudo env PETSHOP_RUNTIME_ENV_FILE=/opt/pet-shop-application/runtime/.env.runtime \
+  ./scripts/deploy/application/maintenance/reconcile-release-state.sh
+```
 
 ## Common deployment workflows
 

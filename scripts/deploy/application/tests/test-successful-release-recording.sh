@@ -12,7 +12,7 @@ source /dev/stdin <<<"$(awk '
   capture && /^}$/ { exit }
 ' "$remote")"
 
-live_service_release() {
+release_state_live_service_tag() {
   case "$1" in
     backend) printf '%s\n' "$live_backend_tag" ;;
     cms) printf '%s\n' "$live_cms_tag" ;;

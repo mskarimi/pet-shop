@@ -271,7 +271,7 @@ recorded_rollback_state() {
   local service=$1 value
   [[ -r "$RELEASE_RECORD_FILE" ]] || return 1
   value="$(awk -F= -v key="${service}_ROLLBACK_STATE" '$1 == key { print $2; exit }' "$RELEASE_RECORD_FILE")"
-  [[ "$value" == available || "$value" == none ]] || return 1
+  [[ "$value" == available || "$value" == none || "$value" == uncertain ]] || return 1
   printf '%s\n' "$value"
 }
 
@@ -321,6 +321,9 @@ clean_image_retention() {
     if [[ "$rollback_state" == available ]]; then
       [[ -n "$rollback" && "$current" != "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
       docker image inspect "$repository:$current" "$repository:$rollback" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
+    elif [[ "$rollback_state" == none ]]; then
+      [[ -z "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
+      docker image inspect "$repository:$current" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
     else
       [[ -z "$rollback" ]] || { echo "[BLOCKED] $service current/rollback release provenance" >&2; exit 1; }
       docker image inspect "$repository:$current" >/dev/null 2>&1 || { echo "[BLOCKED] $service retained image provenance" >&2; exit 1; }
@@ -332,7 +335,8 @@ clean_image_retention() {
     for candidate in BACKEND BACKEND_MIGRATION CMS STOREFRONT; do [[ "${SERVICE_REPOSITORIES[$candidate]}" == "$repository" ]] && service="$candidate"; done
     [[ -n "$service" ]] || continue
     is_source_tag "$tag" || continue
-    current="$(recorded_release "$service" CURRENT)"; rollback="$(recorded_release "$service" PREVIOUS)"
+    current="$(recorded_release "$service" CURRENT)"; rollback="$(recorded_release "$service" PREVIOUS 2>/dev/null || true)"
+    rollback_state="$(recorded_rollback_state "$service")"
     [[ "$tag" == "$current" || "$tag" == "$rollback" ]] && continue
     ref="$repository:$tag"
     image_id="$(docker image inspect --format '{{.Id}}' "$ref")" || {
@@ -345,6 +349,10 @@ clean_image_retention() {
     elif [[ $? -eq 2 ]]; then
       echo "[BLOCKED] unable to inspect all container references for $ref" >&2
       exit 1
+    fi
+    if [[ "$rollback_state" == uncertain ]]; then
+      printf 'KEEP %s (%s): rollback provenance uncertain after reconciliation\n' "$ref" "$image_id"
+      continue
     fi
     if image_has_retained_tag "$image_id" "$repository" "$current" "$rollback"; then
       printf 'KEEP %s (%s): also tagged as a retained release image\n' "$ref" "$image_id"
