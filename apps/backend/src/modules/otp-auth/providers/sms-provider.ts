@@ -23,6 +23,13 @@ const MAX_REQUEST_TIMEOUT_MS = 2_147_483_647
 
 export const maskPhone = (phone: string): string => phone.length <= 5 ? "***" : `${phone.slice(0, 4)}***${phone.slice(-3)}`
 
+// The OTP domain owns the canonical E.164-ish `+989…` identity. Kavenegar's
+// Lookup documentation uses Iranian domestic receptors, so the provider adapts
+// only the transport value and never changes persisted/customer identity.
+export const toKavenegarReceptor = (phone: string): string => {
+  return phone.startsWith("+989") ? `0${phone.slice(3)}` : phone
+}
+
 export class DevSmsProvider implements SmsProvider {
   constructor(private readonly options: ProviderOptions) {}
 
@@ -43,7 +50,7 @@ export class KavenegarOtpDeliveryProvider implements SmsProvider {
   }
 
   async sendOtp(phone: string, code: string): Promise<void> {
-    await this.client.verifyLookup({ receptor: phone, token: code, template: this.template })
+    await this.client.verifyLookup({ receptor: toKavenegarReceptor(phone), token: code, template: this.template })
   }
 }
 

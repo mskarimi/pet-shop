@@ -17,6 +17,7 @@ import type {
 } from "@medusajs/framework/types"
 
 import OtpChallenge from "./models/otp-challenge"
+import OtpVerificationAttempt from "./models/otp-verification-attempt"
 import { OtpAuthError } from "./errors"
 import { normalizeIranianMobilePhone } from "./phone"
 import { createSmsProvider, maskPhone, type SmsProvider } from "./providers/sms-provider"
@@ -26,6 +27,9 @@ import type { OtpChallengeDTO, RequestOtpInput, VerifyOtpInput, VerifyOtpResult 
 type Dependencies = {
   [Modules.AUTH]: IAuthModuleService
   [Modules.CUSTOMER]: ICustomerModuleService
+  [Modules.LOCKING]: {
+    execute<T>(keys: string | string[], job: () => Promise<T>, options?: { timeout?: number }): Promise<T>
+  }
   [ContainerRegistrationKeys.CONFIG_MODULE]: {
     projectConfig: {
       http: {
@@ -107,16 +111,16 @@ const isOtpChallengeUniqueViolation = (error: unknown): boolean => {
 export const claimOtpChallenge = async (
   repository: OtpChallengeRepository,
   id: string,
-  expiresAt: Date | string,
   maxAttempts: number,
-  consumedAt = new Date()
+  consumedAt = new Date(),
+  now = new Date()
 ): Promise<boolean> => {
   const affected = await repository.getActiveManager().nativeUpdate(
     repository.entity,
     {
       id,
       consumed_at: null,
-      expires_at: { $gt: toDate(expiresAt) },
+      expires_at: { $gt: now },
       attempts: { $lt: maxAttempts },
     },
     { consumed_at: consumedAt }
@@ -125,9 +129,10 @@ export const claimOtpChallenge = async (
   return affected === 1
 }
 
-class OtpAuthService extends MedusaService({ OtpChallenge }) {
+class OtpAuthService extends MedusaService({ OtpChallenge, OtpVerificationAttempt }) {
   private readonly authService: IAuthModuleService
   private readonly customerService: ICustomerModuleService
+  private readonly locking: Dependencies[typeof Modules.LOCKING]
   private readonly logger?: Logger
   private readonly otpChallengeRepository: OtpChallengeRepository
   private readonly smsProvider: SmsProvider
@@ -139,6 +144,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
     this.authService = dependencies[Modules.AUTH]
     this.customerService = dependencies[Modules.CUSTOMER]
+    this.locking = dependencies[Modules.LOCKING]
     this.logger = dependencies[ContainerRegistrationKeys.LOGGER]
     this.otpChallengeRepository = dependencies.otpChallengeRepository
     this.jwtConfig = dependencies[ContainerRegistrationKeys.CONFIG_MODULE].projectConfig.http
@@ -152,6 +158,12 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
   async requestOtp(input: RequestOtpInput): Promise<void> {
     const phone = this.normalizePhone(input.phone)
+    await this.locking.execute(`otp-auth:request:${phone}`, async () => {
+      await this.requestOtpForPhone(phone, input)
+    })
+  }
+
+  private async requestOtpForPhone(phone: string, input: RequestOtpInput): Promise<void> {
     if (this.config.smsDisabled) {
       throw new OtpAuthError("OTP_SMS_PROVIDER_UNAVAILABLE")
     }
@@ -175,26 +187,34 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     try {
       await this.sendOtp(phone, otp)
     } catch (error) {
-      try {
-        await this.updateOtpChallenges({ id: challenge.id, consumed_at: new Date() })
-      } catch {
-        // Preserve the controlled delivery error. The request was never reported as sent,
-        // and this log intentionally carries no provider response, URL, or OTP.
-        this.logger?.error(`OTP_DELIVERY_COMPENSATION_FAILED provider=${this.config.smsProvider} phone=${maskPhone(phone)}`)
-      }
+      // The challenge was never reported as delivered. Consume only this new
+      // challenge; a prior delivered code remains usable during provider failure.
+      await this.updateOtpChallenges({ id: challenge.id, consumed_at: new Date() })
       throw error
     }
+    await this.consumePriorOtpChallenges(phone, challenge.id)
   }
 
   async verifyOtp(input: VerifyOtpInput): Promise<VerifyOtpResult> {
     const phone = this.normalizePhone(input.phone)
+    const ipAddress = this.cleanMetadata(input.ipAddress, 128)
+    const verify = async () => await this.locking.execute(
+      `otp-auth:verify:${phone}`,
+      async () => await this.verifyOtpForPhone(phone, input)
+    )
+    return ipAddress
+      ? await this.locking.execute(`otp-auth:verify-ip:${ipAddress}`, verify)
+      : await verify()
+  }
+
+  private async verifyOtpForPhone(phone: string, input: VerifyOtpInput): Promise<VerifyOtpResult> {
     const ipAddress = this.cleanMetadata(input.ipAddress, 128)
 
     if (!/^\d{6}$/.test(input.otp)) {
       throw new OtpAuthError("OTP_CODE_INVALID_FORMAT")
     }
 
-    await this.enforceVerifyRateLimit(ipAddress)
+    await this.recordAndEnforceVerifyRateLimit(ipAddress)
 
     const challenge = await this.findLatestChallenge(phone)
 
@@ -300,15 +320,16 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     }
   }
 
-  async enforceVerifyRateLimit(ipAddress?: string | null): Promise<void> {
+  async recordAndEnforceVerifyRateLimit(ipAddress?: string | null): Promise<void> {
     if (!ipAddress) {
       return
     }
 
+    await this.createOtpVerificationAttempts({ ip_address: ipAddress })
     const windowSince = new Date(Date.now() - this.config.verifyWindowSeconds * 1000)
-    const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
+    const [, ipCount] = await this.listAndCountOtpVerificationAttempts({ ip_address: ipAddress, created_at: { $gte: windowSince } })
 
-    if (ipCount >= this.config.maxVerifyAttemptsPerIp) {
+    if (ipCount > this.config.maxVerifyAttemptsPerIp) {
       throw new OtpAuthError("OTP_TOO_MANY_ATTEMPTS")
     }
   }
@@ -338,11 +359,17 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     })
   }
 
+  async consumePriorOtpChallenges(phone: string, currentChallengeId: string): Promise<void> {
+    await this.updateOtpChallenges({
+      selector: { phone, id: { $ne: currentChallengeId }, consumed_at: null },
+      data: { consumed_at: new Date() },
+    })
+  }
+
   async consumeOtpChallenge(challenge: OtpChallengeDTO): Promise<boolean> {
     return await claimOtpChallenge(
       this.otpChallengeRepository,
       challenge.id,
-      challenge.expires_at,
       challenge.max_attempts
     )
   }

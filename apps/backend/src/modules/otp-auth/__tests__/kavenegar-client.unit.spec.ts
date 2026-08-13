@@ -12,7 +12,7 @@ const response = (status: number, payload: unknown): Response => ({
 describe("Kavenegar OTP REST client", () => {
   const apiKey = "test-api-key"
 
-  it("posts a Lookup request with configured template, normalized receptor, and OTP token", async () => {
+  it("posts a Lookup request with configured template, domestic Kavenegar receptor, and OTP token", async () => {
     const fetchMock = jest.fn().mockResolvedValue(response(200, { return: { status: 200, message: "OK" }, entries: [{ messageid: 1 }] }))
     const provider = new KavenegarOtpDeliveryProvider({
       apiKey,
@@ -27,7 +27,7 @@ describe("Kavenegar OTP REST client", () => {
     const [url, options] = fetchMock.mock.calls[0]
     expect(url).toBe("https://api.kavenegar.com/v1/test-api-key/verify/lookup.json")
     expect(options).toEqual(expect.objectContaining({ method: "POST" }))
-    expect(options.body).toBe("receptor=%2B989123456789&token=482731&template=pawslandotp")
+    expect(options.body).toBe("receptor=09123456789&token=482731&template=pawslandotp")
   })
 
   it("maps non-success HTTP responses without surfacing the request URL or API key", async () => {

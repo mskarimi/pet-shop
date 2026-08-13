@@ -16,8 +16,8 @@ describe("OTP challenge consumption", () => {
     }
 
     const [first, second] = await Promise.all([
-      claimOtpChallenge(repository, "otpch_1", new Date(Date.now() + 60_000), 5),
-      claimOtpChallenge(repository, "otpch_1", new Date(Date.now() + 60_000), 5),
+      claimOtpChallenge(repository, "otpch_1", 5),
+      claimOtpChallenge(repository, "otpch_1", 5),
     ])
 
     expect([first, second].filter(Boolean)).toHaveLength(1)
@@ -28,5 +28,21 @@ describe("OTP challenge consumption", () => {
       expires_at: expect.objectContaining({ $gt: expect.any(Date) }),
       attempts: { $lt: 5 },
     }), expect.objectContaining({ consumed_at: expect.any(Date) }))
+  })
+
+  it("claims a valid challenge relative to the current time, not its own expiry", async () => {
+    const nativeUpdate = jest.fn().mockResolvedValue(1)
+    const repository = {
+      entity: "OtpChallenge",
+      getActiveManager: () => ({ nativeUpdate }),
+    }
+    const now = new Date("2026-08-13T00:00:00.000Z")
+    const expiresAt = new Date("2026-08-13T00:05:00.000Z")
+
+    await claimOtpChallenge(repository, "otpch_1", 5, now, now)
+
+    const where = nativeUpdate.mock.calls[0][1]
+    expect(where.expires_at.$gt).toBe(now)
+    expect(where.expires_at.$gt.getTime()).toBeLessThan(expiresAt.getTime())
   })
 })

@@ -3,7 +3,7 @@ declare const describe: (name: string, callback: () => void) => void
 declare const expect: (value: unknown) => { resolves: { toBeUndefined: () => Promise<void> }; not: { toHaveBeenCalled: () => void; toThrow: () => void }; toBe: (expected: unknown) => void; toThrow: (message: string) => void }
 declare const it: (name: string, callback: () => void | Promise<void>) => void
 
-import { createSmsProvider } from "../providers/sms-provider"
+import { createSmsProvider, toKavenegarReceptor } from "../providers/sms-provider"
 
 const originalEnvironment = { ...process.env }
 
@@ -12,6 +12,10 @@ afterEach(() => {
 })
 
 describe("SMS provider configuration", () => {
+  it("adapts the canonical Backend identity to Kavenegar's domestic receptor format", () => {
+    expect(toKavenegarReceptor("+989121234567")).toBe("09121234567")
+  })
+
   it("keeps the credential-free development provider available locally", async () => {
     process.env.SMS_PROVIDER = "dev"
     delete process.env.KAVENEGAR_API_KEY
