@@ -44,14 +44,13 @@ export const FooterBrandContact = () => (
     </div>
 
     <a
-      href="https://trustseal.enamad.ir/?id=6736486&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
+      href="https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
       target="_blank"
-      rel="noopener"
       referrerPolicy="origin"
       className="inline-flex w-fit shrink-0 rounded-large focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
       <img
-        src="https://trustseal.enamad.ir/logo.aspx?id=6736486&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
+        src="https://trustseal.enamad.ir/logo.aspx?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
         alt={t("footer.enamadAlt")}
         width={100}
         height={110}
