@@ -78,7 +78,7 @@ module.exports = defineConfig({
     },
     {
       resolve: "./src/modules/otp-auth",
-      dependencies: [Modules.AUTH, Modules.CUSTOMER],
+      dependencies: [Modules.AUTH, Modules.CUSTOMER, Modules.LOCKING],
     },
     {
       resolve: "./src/modules/payment-result",

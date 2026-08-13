@@ -19,12 +19,16 @@ import type {
 import OtpChallenge from "./models/otp-challenge"
 import { OtpAuthError } from "./errors"
 import { normalizeIranianMobilePhone } from "./phone"
-import { createSmsProvider, type SmsProvider } from "./providers/sms-provider"
+import { createSmsProvider, maskPhone, type SmsProvider } from "./providers/sms-provider"
+import { OtpDeliveryError } from "./providers/kavenegar-client"
 import type { OtpChallengeDTO, RequestOtpInput, VerifyOtpInput, VerifyOtpResult } from "./types"
 
 type Dependencies = {
   [Modules.AUTH]: IAuthModuleService
   [Modules.CUSTOMER]: ICustomerModuleService
+  [Modules.LOCKING]: {
+    execute<T>(keys: string | string[], job: () => Promise<T>, options?: { timeout?: number }): Promise<T>
+  }
   [ContainerRegistrationKeys.CONFIG_MODULE]: {
     projectConfig: {
       http: {
@@ -35,6 +39,26 @@ type Dependencies = {
     }
   }
   [ContainerRegistrationKeys.LOGGER]?: Logger
+  otpChallengeRepository: OtpChallengeRepository
+}
+
+type OtpChallengeRepository = {
+  entity: unknown
+  getActiveManager(): {
+    nativeUpdate(
+      entity: unknown,
+      where: {
+        id: string
+        consumed_at: null
+        expires_at: { $gt: Date }
+        attempts: { $lt: number }
+      },
+      data: { consumed_at: Date }
+    ): Promise<number>
+    getConnection?(): {
+      execute(query: string, params: unknown[]): Promise<Array<{ count: string | number }>>
+    }
+  }
 }
 
 type OtpConfig = {
@@ -51,6 +75,7 @@ type OtpConfig = {
   debugFixedCode?: string
   hashSecret: string
   nodeEnv: string
+  smsProvider: string
   smsDisabled: boolean
 }
 
@@ -81,10 +106,37 @@ const readPositiveInteger = (key: string, defaultValue: number): number => {
 
 const toDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value))
 
+const isOtpChallengeUniqueViolation = (error: unknown): boolean => {
+  return Boolean(error && typeof error === "object" && "code" in error && error.code === "23505")
+}
+
+export const claimOtpChallenge = async (
+  repository: OtpChallengeRepository,
+  id: string,
+  maxAttempts: number,
+  consumedAt = new Date(),
+  now = new Date()
+): Promise<boolean> => {
+  const affected = await repository.getActiveManager().nativeUpdate(
+    repository.entity,
+    {
+      id,
+      consumed_at: null,
+      expires_at: { $gt: now },
+      attempts: { $lt: maxAttempts },
+    },
+    { consumed_at: consumedAt }
+  )
+
+  return affected === 1
+}
+
 class OtpAuthService extends MedusaService({ OtpChallenge }) {
   private readonly authService: IAuthModuleService
   private readonly customerService: ICustomerModuleService
+  private readonly locking: Dependencies[typeof Modules.LOCKING]
   private readonly logger?: Logger
+  private readonly otpChallengeRepository: OtpChallengeRepository
   private readonly smsProvider: SmsProvider
   private readonly config: OtpConfig
   private readonly jwtConfig: Dependencies[typeof ContainerRegistrationKeys.CONFIG_MODULE]["projectConfig"]["http"]
@@ -94,7 +146,9 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
     this.authService = dependencies[Modules.AUTH]
     this.customerService = dependencies[Modules.CUSTOMER]
+    this.locking = dependencies[Modules.LOCKING]
     this.logger = dependencies[ContainerRegistrationKeys.LOGGER]
+    this.otpChallengeRepository = dependencies.otpChallengeRepository
     this.jwtConfig = dependencies[ContainerRegistrationKeys.CONFIG_MODULE].projectConfig.http
     this.config = this.readConfig()
     this.smsProvider = createSmsProvider({
@@ -106,6 +160,12 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
 
   async requestOtp(input: RequestOtpInput): Promise<void> {
     const phone = this.normalizePhone(input.phone)
+    await this.locking.execute(`otp-auth:request:${phone}`, async () => {
+      await this.requestOtpForPhone(phone, input)
+    })
+  }
+
+  private async requestOtpForPhone(phone: string, input: RequestOtpInput): Promise<void> {
     if (this.config.smsDisabled) {
       throw new OtpAuthError("OTP_SMS_PROVIDER_UNAVAILABLE")
     }
@@ -113,22 +173,50 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     const userAgent = this.cleanMetadata(input.userAgent, 512)
 
     await this.enforceRequestRateLimit(phone, ipAddress)
+    await this.expireOtpChallenges(phone)
 
     const otp = this.generateOtp()
     const codeHash = this.hashOtp(phone, otp)
-    await this.createOtpChallenge(phone, codeHash, ipAddress, userAgent)
-    await this.sendOtp(phone, otp)
+    let challenge: OtpChallengeDTO
+    try {
+      challenge = await this.createOtpChallenge(phone, codeHash, ipAddress, userAgent)
+    } catch (error) {
+      if (isOtpChallengeUniqueViolation(error)) {
+        throw new OtpAuthError("OTP_REQUEST_COOLDOWN")
+      }
+      throw error
+    }
+    try {
+      await this.sendOtp(phone, otp)
+    } catch (error) {
+      // The challenge was never reported as delivered. Consume only this new
+      // challenge; a prior delivered code remains usable during provider failure.
+      await this.updateOtpChallenges({ id: challenge.id, consumed_at: new Date() })
+      throw error
+    }
+    await this.consumePriorOtpChallenges(phone, challenge.id)
   }
 
   async verifyOtp(input: VerifyOtpInput): Promise<VerifyOtpResult> {
     const phone = this.normalizePhone(input.phone)
+    const ipAddress = this.cleanMetadata(input.ipAddress, 128)
+    const verify = async () => await this.locking.execute(
+      `otp-auth:verify:${phone}`,
+      async () => await this.verifyOtpForPhone(phone, input)
+    )
+    return ipAddress
+      ? await this.locking.execute(`otp-auth:verify-ip:${ipAddress}`, verify)
+      : await verify()
+  }
+
+  private async verifyOtpForPhone(phone: string, input: VerifyOtpInput): Promise<VerifyOtpResult> {
     const ipAddress = this.cleanMetadata(input.ipAddress, 128)
 
     if (!/^\d{6}$/.test(input.otp)) {
       throw new OtpAuthError("OTP_CODE_INVALID_FORMAT")
     }
 
-    await this.enforceVerifyRateLimit(ipAddress)
+    await this.recordAndEnforceVerifyRateLimit(ipAddress)
 
     const challenge = await this.findLatestChallenge(phone)
 
@@ -159,7 +247,9 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       throw new OtpAuthError("OTP_INVALID")
     }
 
-    await this.consumeOtpChallenge(challenge.id)
+    if (!await this.consumeOtpChallenge(challenge)) {
+      throw new OtpAuthError("OTP_CONSUMED")
+    }
 
     const customer = await this.findOrCreateCustomer(phone)
     const authIdentity = await this.findOrCreateAuthIdentity(phone, customer.id)
@@ -232,15 +322,27 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     }
   }
 
-  async enforceVerifyRateLimit(ipAddress?: string | null): Promise<void> {
+  async recordAndEnforceVerifyRateLimit(ipAddress?: string | null): Promise<void> {
     if (!ipAddress) {
       return
     }
 
+    const connection = this.otpChallengeRepository.getActiveManager().getConnection?.()
+    if (!connection) {
+      throw new Error("OTP persistence connection is unavailable")
+    }
+    await connection.execute(
+      `insert into otp_verification_attempt (id, ip_address, created_at, updated_at) values (?, ?, now(), now())`,
+      [`otpva_${crypto.randomUUID()}`, ipAddress]
+    )
     const windowSince = new Date(Date.now() - this.config.verifyWindowSeconds * 1000)
-    const [, ipCount] = await this.listAndCountOtpChallenges({ ip_address: ipAddress, created_at: { $gte: windowSince } })
+    const [result] = await connection.execute(
+      `select count(*) as count from otp_verification_attempt where ip_address = ? and created_at >= ? and deleted_at is null`,
+      [ipAddress, windowSince]
+    )
+    const ipCount = Number(result?.count ?? 0)
 
-    if (ipCount >= this.config.maxVerifyAttemptsPerIp) {
+    if (ipCount > this.config.maxVerifyAttemptsPerIp) {
       throw new OtpAuthError("OTP_TOO_MANY_ATTEMPTS")
     }
   }
@@ -263,15 +365,46 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     })
   }
 
-  async consumeOtpChallenge(id: string): Promise<void> {
-    await this.updateOtpChallenges({ id, consumed_at: new Date() })
+  async expireOtpChallenges(phone: string): Promise<void> {
+    await this.updateOtpChallenges({
+      selector: { phone, consumed_at: null, expires_at: { $lte: new Date() } },
+      data: { consumed_at: new Date() },
+    })
+  }
+
+  async consumePriorOtpChallenges(phone: string, currentChallengeId: string): Promise<void> {
+    await this.updateOtpChallenges({
+      selector: { phone, id: { $ne: currentChallengeId }, consumed_at: null },
+      data: { consumed_at: new Date() },
+    })
+  }
+
+  async consumeOtpChallenge(challenge: OtpChallengeDTO): Promise<boolean> {
+    const connection = this.otpChallengeRepository.getActiveManager().getConnection?.()
+    if (!connection) {
+      throw new Error("OTP persistence connection is unavailable")
+    }
+    const result = await connection.execute(
+      `update otp_challenge
+       set consumed_at = now(), updated_at = now()
+       where id = ? and consumed_at is null and expires_at > now() and attempts < ?
+       returning id`,
+      [challenge.id, challenge.max_attempts]
+    )
+
+    return result.length === 1
   }
 
   async sendOtp(phone: string, otp: string): Promise<void> {
+    const startedAt = Date.now()
+    this.logger?.info(`OTP_DELIVERY_REQUESTED provider=${this.config.smsProvider} phone=${maskPhone(phone)}`)
     try {
       await this.smsProvider.sendOtp(phone, otp)
+      this.logger?.info(`OTP_DELIVERY_SUCCEEDED provider=${this.config.smsProvider} phone=${maskPhone(phone)} duration_ms=${Date.now() - startedAt}`)
     } catch (error) {
-      this.logger?.error(error instanceof Error ? error.message : "OTP SMS provider failed")
+      const providerStatus = error instanceof OtpDeliveryError && error.providerStatus ? ` provider_status=${error.providerStatus}` : ""
+      const kind = error instanceof OtpDeliveryError ? error.kind : "unknown"
+      this.logger?.error(`OTP_DELIVERY_FAILED provider=${this.config.smsProvider} phone=${maskPhone(phone)} kind=${kind}${providerStatus} duration_ms=${Date.now() - startedAt}`)
       throw new OtpAuthError("OTP_SMS_DELIVERY_FAILED")
     }
   }
@@ -287,11 +420,20 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
     if (isProduction && !process.env.OTP_HASH_SECRET) {
       throw new Error("OTP_HASH_SECRET must be configured in production")
     }
-    if (isProduction && smsProvider === "dev") {
-      throw new Error("SMS_PROVIDER=dev is not allowed in production")
+    if (isProduction && smsProvider !== "kavenegar") {
+      throw new Error("SMS_PROVIDER=kavenegar is required in production")
     }
-    if (smsProvider !== "dev" && smsProvider !== "disabled") {
+    if (smsProvider !== "dev" && smsProvider !== "disabled" && smsProvider !== "kavenegar") {
       throw new Error(`Unsupported SMS_PROVIDER "${smsProvider}". Add a SmsProvider implementation before enabling it.`)
+    }
+    if (smsProvider === "kavenegar") {
+      if (!process.env.KAVENEGAR_API_KEY?.trim() || !process.env.KAVENEGAR_OTP_TEMPLATE?.trim()) {
+        throw new Error("KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are required when SMS_PROVIDER=kavenegar")
+      }
+      const timeoutMs = Number(process.env.KAVENEGAR_REQUEST_TIMEOUT_MS || "5000")
+      if (!/^\d+$/.test(process.env.KAVENEGAR_REQUEST_TIMEOUT_MS || "5000") || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647) {
+        throw new Error("KAVENEGAR_REQUEST_TIMEOUT_MS must be a positive integer no greater than 2147483647")
+      }
     }
 
     if (!isProduction && (debugUseFixedCode || debugFixedCode) && !/^\d{6}$/.test(debugFixedCode ?? "")) {
@@ -314,6 +456,7 @@ class OtpAuthService extends MedusaService({ OtpChallenge }) {
       ...(debugUseFixedCode ? { debugFixedCode } : {}),
       hashSecret,
       nodeEnv,
+      smsProvider,
       smsDisabled: smsProvider === "disabled",
     }
   }

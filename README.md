@@ -43,6 +43,7 @@ Run every command below from the repository root unless its command block says o
 | --- | --- | --- | --- |
 | `scripts/deploy/application.sh` | **Local/operator machine** | Canonical Application VPS deployment | Yes |
 | `scripts/deploy/infrastructure.sh` | **Local/operator machine** | Canonical Infrastructure VPS deployment | Yes |
+| `scripts/deploy/run-backend-migration.sh` | **Local/operator machine** | Run Backend migrations without an application deployment | Yes, controlled |
 | `scripts/deploy/run-backend-seed.sh` | **Local/operator machine** | Run an allow-listed production backend seed | Yes, controlled |
 | `scripts/deploy/application/maintenance/cleanup.sh` | **Application VPS** | Provenance-aware container/image cleanup | Yes, controlled |
 | `scripts/deploy/application/maintenance/reconcile-release-state.sh` | **Application VPS** | Rebuild authoritative release provenance from healthy running containers | Yes, controlled recovery |
@@ -67,6 +68,30 @@ Never commit, copy into the checkout, or print complete production environment f
 | Infrastructure VPS: `/opt/pet-shop-infrastructure/.env.runtime` | Protected Infrastructure runtime environment |
 
 The local launchers require one root-level PEM and a trusted SSH host key in addition to `.env.production`. They may read the ignored supplemental `.env.pro.backup.db` when present. Runtime staging is performed by the launchers; do not create a local production runtime file.
+
+## Local Backend migration
+
+**Run on: LOCAL DEVELOPMENT MACHINE**, from the repository root:
+
+```bash
+./scripts/deploy/run-backend-migration.sh --local
+```
+
+The command changes into `apps/backend`, lets Medusa load its normal local environment, and runs the canonical `medusa db:migrate` package command against that configured database. It neither seeds, resets, nor drops data and does not start applications. Re-running it is safe when no migration is pending; the Medusa exit status is returned unchanged. No `sudo` is used.
+
+## Production Backend migration
+
+**Run on: LOCAL / OPERATOR MACHINE**, from the repository root:
+
+```bash
+# Non-mutating gate: strict SSH, runtime, lock, image, Backend health, and private PostgreSQL reachability
+./scripts/deploy/run-backend-migration.sh --production --preflight-only
+
+# Execute one migration only after the preflight succeeds
+./scripts/deploy/run-backend-migration.sh --production
+```
+
+The operator machine needs the protected root `.env.production`, exactly one root PEM, and a verified Application VPS SSH host key. The launcher uses `sudo -n` only on the Application VPS, reads its protected `/opt/pet-shop-application/runtime/.env.runtime`, resolves the current `BACKEND_MIGRATION_IMAGE_TAG` through Compose, verifies that it matches the running Backend image tag, takes the shared deployment lock, and runs the existing `backend-migration` container with the canonical command. It never builds or pulls an image; deploys/restarts Backend, Storefront, CMS, or Nginx; runs bootstrap/seeds; or changes Infrastructure services. A failed preflight or migration stops immediately and is never retried automatically; inspect the protected remote migration output before deciding on a follow-up.
 
 ## Application deployment
 

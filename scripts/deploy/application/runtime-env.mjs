@@ -15,7 +15,7 @@ const runtimeRequired = [
 ];
 const deploymentRequired = ["APPLICATION_VPS_PUBLIC_HOST", "APPLICATION_VPS_SSH_USER", "APPLICATION_VPS_SSH_PORT", "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP", "DEPLOYMENT_GIT_REPOSITORY"];
 const deploymentOnly = new Set(["DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT", ...deploymentRequired]);
-const runtimeOptional = ["SMS_API_KEY", "SMS_SENDER", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG", "BACKEND_IMAGE_TAG", "BACKEND_MIGRATION_IMAGE_TAG", "CMS_IMAGE_TAG", "STOREFRONT_IMAGE_TAG"];
+const runtimeOptional = ["KAVENEGAR_API_KEY", "KAVENEGAR_OTP_TEMPLATE", "KAVENEGAR_REQUEST_TIMEOUT_MS", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG", "BACKEND_IMAGE_TAG", "BACKEND_MIGRATION_IMAGE_TAG", "CMS_IMAGE_TAG", "STOREFRONT_IMAGE_TAG"];
 const deploymentControl = [
   "APPLICATION_VPS_PRIVATE_IP", "APPLICATION_VPS_PUBLIC_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP",
   "DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT",
@@ -90,6 +90,14 @@ function assertPrivateServiceRouting(values) {
   }
 }
 function validDomain(value) { return typeof value === "string" && value.length <= 253 && value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)); }
+function validateSmsProvider(values) {
+  const provider = values.get("SMS_PROVIDER");
+  if (provider !== "kavenegar") throw new Error("[BLOCKED] SMS_PROVIDER\nRequired for: production Kavenegar OTP delivery");
+  required(values, ["KAVENEGAR_API_KEY", "KAVENEGAR_OTP_TEMPLATE"], "Kavenegar OTP delivery");
+  if (values.get("KAVENEGAR_OTP_TEMPLATE") !== "pawslandotp") throw new Error("[BLOCKED] KAVENEGAR_OTP_TEMPLATE\nRequired for: the operator-configured pawslandotp OTP template");
+  const timeout = values.get("KAVENEGAR_REQUEST_TIMEOUT_MS");
+  if (timeout && (!/^\d+$/.test(timeout) || !Number.isSafeInteger(Number(timeout)) || Number(timeout) <= 0 || Number(timeout) > 2147483647)) throw new Error("[BLOCKED] KAVENEGAR_REQUEST_TIMEOUT_MS\nRequired for: a positive Kavenegar request timeout no greater than 2147483647 ms");
+}
 function derive(values) {
   setIfMissing(values, "MEDUSA_MINIO_ACCESS_KEY", values.get("MINIO_MEDUSA_ACCESS_KEY"));
   setIfMissing(values, "MEDUSA_MINIO_SECRET_KEY", values.get("MINIO_MEDUSA_SECRET_KEY"));
@@ -131,7 +139,7 @@ function derive(values) {
     values.set("SSL_CERTIFICATE_PATH", `/etc/nginx/certs/live/${domain}/fullchain.pem`);
     values.set("SSL_CERTIFICATE_KEY_PATH", `/etc/nginx/certs/live/${domain}/privkey.pem`);
   }
-  setIfMissing(values, "SMS_PROVIDER", "disabled");
+  setIfMissing(values, "SMS_PROVIDER", "kavenegar");
   setIfMissing(values, "PAYMENT_PROVIDER_MODE", "disabled");
   setIfMissing(values, "NGINX_PHASE", "bootstrap");
   setIfMissing(values, "ACME_WEBROOT", "/opt/pet-shop-application/acme");
@@ -170,6 +178,7 @@ try {
   if (!url.username || !url.hostname || !/^https:$/.test(url.protocol)) throw new Error();
 } catch { throw new Error("[BLOCKED] DEPLOYMENT_GIT_REPOSITORY\nRequired for: authenticated private repository source"); }
 derive(values);
+validateSmsProvider(values);
 assertPrivateServiceRouting(values);
 if (!render) {
   required(values, runtimeRequired, "protected Application runtime environment");

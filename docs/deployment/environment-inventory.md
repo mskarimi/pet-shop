@@ -25,7 +25,8 @@
 | `STRAPI_MEDIA_URL` | storefront media normalizer | runtime required | public | production via `STRAPI_MEDIA_PUBLIC_URL` | canonical `/media/strapi` URL |
 | `STORE_CORS`, `ADMIN_CORS`, `AUTH_CORS` | backend HTTP config | runtime required | public | derived | canonical storefront, `www`, and panel origins |
 | `MEDUSA_JWT_SECRET`, `MEDUSA_COOKIE_SECRET`, `OTP_HASH_SECRET` | backend auth/OTP | runtime required | secret | production | nonempty and mutually distinct |
-| `SMS_PROVIDER`, `SMS_API_KEY`, `SMS_SENDER` | backend OTP | runtime required; credentials optional when disabled | provider/API secret | production | `disabled` is safe for platform deployment; `dev` is rejected in production |
+| `SMS_PROVIDER` | backend OTP | runtime required | capability | production | must be `kavenegar`; console/dev and disabled modes are non-production only |
+| `KAVENEGAR_API_KEY`, `KAVENEGAR_OTP_TEMPLATE`, `KAVENEGAR_REQUEST_TIMEOUT_MS` | backend OTP | required only when `SMS_PROVIDER=kavenegar` | API key secret; remaining values nonsecret | operator | API key is Backend runtime-only; template is `pawslandotp`; timeout defaults to `5000` ms; never print or expose the API key |
 | `PAYMENT_PROVIDER_MODE` | backend/storefront checkout | build + runtime required | public capability | production | `disabled` is safe for platform deployment; `mock` is rejected in production |
 | `BACKEND_PUBLIC_URL` | backend payment callbacks | runtime required | public | derived | storefront `/api/commerce` |
 | `STOREFRONT_PAYMENT_RESULT_URL`, `STOREFRONT_PAYMENT_FAILURE_URL` | backend redirects | result required; failure optional | public | production | canonical public checkout URL |
@@ -41,4 +42,6 @@
 
 Backend internals are `9000`, storefront internals are `8000`, and CMS internals are `1337`; only Nginx publishes `80` and `443`. Redis is Infrastructure-only; no Application VPS Redis service, listener, volume, or raw password is permitted. The application images build sequentially on this VPS: Backend, CMS, then Storefront.
 
-Platform deployment readiness is separate from live-commerce readiness. With `SMS_PROVIDER=disabled`, OTP login responds with a controlled unavailable error. With `PAYMENT_PROVIDER_MODE=disabled`, online gateway payment and mock Jibimo wallet recharge are unavailable; existing wallet-balance checkout remains independent of the gateway.
+Production runtime validation requires `SMS_PROVIDER=kavenegar`, its protected backend-only API key, and the `pawslandotp` template; local/test console and disabled modes are not deployable. With `PAYMENT_PROVIDER_MODE=disabled`, online gateway payment and mock Jibimo wallet recharge are unavailable; existing wallet-balance checkout remains independent of the gateway.
+
+For local OTP validation, use `SMS_PROVIDER=dev`; an ignored local backend environment may enable the existing fixed-code debugging controls. A deliberate Kavenegar check requires the protected backend runtime key plus `SMS_PROVIDER=kavenegar` and `KAVENEGAR_OTP_TEMPLATE=pawslandotp`; request one code, confirm only masked delivery metadata in backend logs, then remove the credential from the local/runtime input. Never place the key in source, Storefront variables, or deployment output.
