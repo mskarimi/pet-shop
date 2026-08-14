@@ -19,4 +19,6 @@ A route that reads request headers or cookies is request-rendered; do not combin
 
 The root providers are necessarily client boundaries nested inside a server layout. Server prefetch uses `createQueryClient`, query options where available, and `dehydrate`/`HydrationBoundary`. `Legacy/Common inconsistency`: the orders page renders an empty hydration boundary; do not copy that as proof prefetch happened. Loading and not-found files exist, but no `error.tsx` was found. `Needs verification`: a project policy for adding route error boundaries.
 
+`Canonical`: the shared Header category tree is public server data cached with Next `unstable_cache` under `navbar-categories-v1` for 3600 seconds. Its callback must remain request-independent and use the server Axios origin (`MEDUSA_INTERNAL_URL`); `CategoryNavigation` receives the tree as props and never refetches it. Successful empty data is valid; an upstream failure is caught only at the Navbar availability boundary, where the existing Categories link is rendered. Admin category changes can take about one hour to appear unless a deliberately scoped invalidation is introduced.
+
 Use `redirect`/`notFound` on the server when the decision is known there. Sanitize client callback URLs before `router.replace`; the OTP form accepts only a single-slash relative path.

@@ -1,23 +1,15 @@
-import type { StoreProductCategory } from "@lib/data/categories"
-import { listCategories } from "@lib/data/categories"
+import { getNavbarCategoryAvailability } from "@lib/data/navbar-categories"
 import { t } from "@lib/i18n"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import HeaderAccount from "@modules/layout/components/header-account"
-import { getCategoryTree } from "@views/category/utils"
 import BrandLogo from "@modules/common/components/logo"
 
 import CategoryNavigation from "./category-navigation"
 import CategoryNavigationLink from "./category-navigation-link"
 import CartDropdown from "@modules/layout/components/cart-dropdown"
 
-const getNavbarCategories = async () => {
-  return listCategories()
-    .then(getCategoryTree)
-    .catch(() => [] as StoreProductCategory[])
-}
-
 export default async function Nav() {
-  const categories = await getNavbarCategories()
+  const { categories } = await getNavbarCategoryAvailability()
 
   return (
     <div className="sticky inset-x-0 top-0 z-50 group md:pt-3 md:px-4">
