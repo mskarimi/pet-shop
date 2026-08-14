@@ -1,13 +1,13 @@
 "use client"
 
-import { SubmitEventHandler, useEffect, useMemo, useRef, useState } from "react"
+import { type FormEventHandler, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import { Button } from "@components/ui/button"
 import { Input } from "@components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@components/ui/input-otp"
 import { useTranslate } from "@lib/i18n/client"
-import { getMutationErrorMessage, onlyNumberValue } from "@lib/utils"
+import { onlyNumberValue } from "@lib/utils"
 
 import {
   ACCOUNT_OTP_LENGTH,
@@ -25,12 +25,55 @@ const getSafeCallbackUrl = (callbackUrl: string | null) => {
   if (
     !callbackUrl ||
     !callbackUrl.startsWith("/") ||
-    callbackUrl.startsWith("//")
+    callbackUrl.startsWith("//") ||
+    callbackUrl.includes("\\")
   ) {
     return null
   }
 
   return callbackUrl
+}
+
+const OTP_ERROR_TRANSLATION_KEYS: Record<string, string> = {
+  OTP_PHONE_REQUIRED: "accountOtp.errors.invalidPhone",
+  OTP_PHONE_INVALID: "accountOtp.errors.invalidPhone",
+  OTP_CODE_REQUIRED: "accountOtp.errors.invalidOtp",
+  OTP_CODE_INVALID_FORMAT: "accountOtp.errors.invalidOtp",
+  OTP_INVALID: "accountOtp.errors.otpInvalid",
+  OTP_EXPIRED: "accountOtp.errors.otpExpired",
+  OTP_CONSUMED: "accountOtp.errors.otpConsumed",
+  OTP_TOO_MANY_ATTEMPTS: "accountOtp.errors.tooManyAttempts",
+  OTP_REQUEST_COOLDOWN: "accountOtp.errors.requestCooldown",
+  OTP_TOO_MANY_REQUESTS: "accountOtp.errors.tooManyRequests",
+  OTP_SMS_DELIVERY_FAILED: "accountOtp.errors.serviceUnavailable",
+  OTP_SMS_PROVIDER_UNAVAILABLE: "accountOtp.errors.serviceUnavailable",
+  OTP_INTERNAL_ERROR: "accountOtp.errors.serviceUnavailable",
+}
+
+const getOtpErrorCode = (error: unknown): string | null => {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof error.code === "string"
+  ) {
+    return error.code
+  }
+
+  return null
+}
+
+const getOtpErrorStatus = (error: unknown): number | null => {
+  if (
+    error &&
+    typeof error === "object" &&
+    "status" in error &&
+    typeof error.status === "number"
+  ) {
+    return error.status
+  }
+
+  return null
 }
 
 export function OtpAuthForm() {
@@ -41,8 +84,11 @@ export function OtpAuthForm() {
   const [phone, setPhone] = useState("")
   const [otp, setOtp] = useState("")
   const [formError, setFormError] = useState<string | null>(null)
+  const [formStatus, setFormStatus] = useState<string | null>(null)
   const [resendSeconds, setResendSeconds] = useState(0)
   const otpInputRef = useRef<HTMLInputElement>(null)
+  const requestInFlightRef = useRef(false)
+  const verifyInFlightRef = useRef(false)
 
   const requestOtpMutation = useRequestAccountOtpMutation()
   const verifyOtpMutation = useVerifyAccountOtpMutation()
@@ -70,11 +116,36 @@ export function OtpAuthForm() {
     return () => window.clearInterval(timer)
   }, [resendSeconds])
 
-  const requestOtp = async () => {
+  const showOtpError = (error: unknown) => {
+    const code = getOtpErrorCode(error)
+    const status = getOtpErrorStatus(error)
+
+    if (code === "OTP_EXPIRED" || code === "OTP_CONSUMED") {
+      setOtp("")
+      setResendSeconds(0)
+    }
+
+    setFormError(
+      code && OTP_ERROR_TRANSLATION_KEYS[code]
+        ? t(OTP_ERROR_TRANSLATION_KEYS[code])
+        : status === 429
+          ? t("accountOtp.errors.tooManyRequests")
+        : t("accountOtp.errors.serviceUnavailable"),
+    )
+  }
+
+  const requestOtp = async (isResend = false) => {
+    if (requestInFlightRef.current || verifyInFlightRef.current) {
+      return
+    }
+
+    requestInFlightRef.current = true
     setFormError(null)
+    setFormStatus(null)
 
     if (!IRAN_MOBILE_PHONE_REGEX.test(normalizedPhone)) {
       setFormError(t("accountOtp.errors.invalidPhone"))
+      requestInFlightRef.current = false
       return
     }
 
@@ -84,30 +155,35 @@ export function OtpAuthForm() {
       })
 
       if (!response.success) {
-        setFormError(
-          response.message ?? t("accountOtp.errors.serviceUnavailable"),
-        )
+        setFormError(t("accountOtp.errors.serviceUnavailable"))
         return
       }
 
       setStep("otp")
       setOtp("")
       setResendSeconds(ACCOUNT_OTP_RESEND_DELAY_SECONDS)
-    } catch (error) {
-      setFormError(
-        getMutationErrorMessage(
-          error,
-          t("accountOtp.errors.serviceUnavailable"),
-        ),
+      setFormStatus(
+        t(isResend ? "accountOtp.status.resendSent" : "accountOtp.status.sent"),
       )
+    } catch (error) {
+      showOtpError(error)
+    } finally {
+      requestInFlightRef.current = false
     }
   }
 
   const verifyOtp = async () => {
+    if (verifyInFlightRef.current) {
+      return
+    }
+
+    verifyInFlightRef.current = true
     setFormError(null)
+    setFormStatus(null)
 
     if (normalizedOtp.length !== ACCOUNT_OTP_LENGTH) {
       setFormError(t("accountOtp.errors.invalidOtp"))
+      verifyInFlightRef.current = false
       return
     }
 
@@ -122,16 +198,13 @@ export function OtpAuthForm() {
       router.refresh()
       router.push(callbackUrl ?? response.redirectTo ?? "/account/profile")
     } catch (error) {
-      setFormError(
-        getMutationErrorMessage(
-          error,
-          t("accountOtp.errors.serviceUnavailable"),
-        ),
-      )
+      showOtpError(error)
+    } finally {
+      verifyInFlightRef.current = false
     }
   }
 
-  const handleSubmit: SubmitEventHandler<HTMLFormElement> = (event) => {
+  const handleSubmit: FormEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault()
 
     if (step === "phone") {
@@ -143,20 +216,25 @@ export function OtpAuthForm() {
   }
 
   const handleBackToPhone = () => {
+    if (requestInFlightRef.current || verifyInFlightRef.current) {
+      return
+    }
+
     setStep("phone")
     setOtp("")
     setFormError(null)
+    setFormStatus(null)
     setResendSeconds(0)
     requestOtpMutation.reset()
     verifyOtpMutation.reset()
   }
 
   const handleResendOtp = () => {
-    if (resendSeconds || isRequestingOtp) {
+    if (resendSeconds || isRequestingOtp || isVerifyingOtp) {
       return
     }
 
-    void requestOtp()
+    void requestOtp(true)
   }
 
   return (
@@ -203,6 +281,7 @@ export function OtpAuthForm() {
               onChange={(event) => {
                 setPhone(event.target.value)
                 setFormError(null)
+                setFormStatus(null)
               }}
               className="h-12 rounded-2xl border-slate-200 bg-slate-50 text-left text-base tracking-wider focus-visible:ring-emerald-500"
               dir="ltr"
@@ -221,7 +300,7 @@ export function OtpAuthForm() {
               <span>{t("accountOtp.sentTo", { phone: normalizedPhone })}</span>
               <button
                 type="button"
-                className="font-semibold underline underline-offset-4"
+                className="font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
                 onClick={handleBackToPhone}
                 data-testid="account-change-phone-button"
               >
@@ -246,6 +325,7 @@ export function OtpAuthForm() {
                 onChange={(value) => {
                   setOtp(onlyNumberValue(value))
                   setFormError(null)
+                  setFormStatus(null)
                 }}
                 containerClassName="justify-center gap-2 small:gap-3 dir-ltr"
                 aria-describedby="account-otp-error"
@@ -266,9 +346,9 @@ export function OtpAuthForm() {
             <div className="flex justify-center text-sm text-slate-600">
               <button
                 type="button"
-                className="font-semibold text-emerald-700 disabled:text-slate-400"
+                className="font-semibold text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:text-slate-400"
                 onClick={handleResendOtp}
-                disabled={Boolean(resendSeconds) || isRequestingOtp}
+                disabled={Boolean(resendSeconds) || isRequestingOtp || isVerifyingOtp}
                 data-testid="account-resend-otp-button"
               >
                 {resendSeconds
@@ -290,6 +370,16 @@ export function OtpAuthForm() {
           data-testid="account-otp-error"
         >
           {formError}
+        </p>
+      ) : null}
+
+      {formStatus ? (
+        <p
+          className="mt-4 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          role="status"
+          data-testid="account-otp-status"
+        >
+          {formStatus}
         </p>
       ) : null}
 

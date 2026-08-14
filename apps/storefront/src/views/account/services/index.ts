@@ -1,13 +1,14 @@
 "use server"
 
-import { apiPost, ApiError } from "@lib/api"
-import { CACHE_TAGS, revalidateCacheTag, setAuthToken } from "@lib/data/cookies"
+import { ApiError } from "@lib/api"
+import { authService } from "@lib/api/services"
+import {
+  CACHE_TAGS,
+  revalidateCacheTag,
+  setAuthToken,
+} from "@lib/data/cookies"
 import { transferCart } from "@lib/data/customer"
 
-import {
-  ACCOUNT_OTP_REQUEST_ENDPOINT,
-  ACCOUNT_OTP_VERIFY_ENDPOINT,
-} from "../constants"
 import type {
   AccountOtpActionResult,
   AccountOtpErrorResponse,
@@ -15,8 +16,6 @@ import type {
   AccountOtpRequestResponse,
   AccountOtpVerifyInput,
   AccountOtpVerifyResponse,
-  StoreRequestOtpResponse,
-  StoreVerifyOtpResponse,
 } from "../types"
 
 const DEFAULT_ERROR_CODE = "UNKNOWN_OTP_ERROR"
@@ -27,9 +26,8 @@ const toAccountOtpErrorResponse = (error: unknown): AccountOtpErrorResponse => {
     return {
       success: false,
       code: error.code ?? DEFAULT_ERROR_CODE,
-      message: error.message,
+      message: "",
       status: error.status ?? DEFAULT_ERROR_STATUS,
-      details: error.details,
     }
   }
 
@@ -37,7 +35,7 @@ const toAccountOtpErrorResponse = (error: unknown): AccountOtpErrorResponse => {
     return {
       success: false,
       code: DEFAULT_ERROR_CODE,
-      message: error.message,
+      message: "",
       status: DEFAULT_ERROR_STATUS,
     }
   }
@@ -45,9 +43,8 @@ const toAccountOtpErrorResponse = (error: unknown): AccountOtpErrorResponse => {
   return {
     success: false,
     code: DEFAULT_ERROR_CODE,
-    message: "An unknown account OTP error occurred",
+    message: "",
     status: DEFAULT_ERROR_STATUS,
-    details: error,
   }
 }
 
@@ -55,10 +52,7 @@ export async function requestAccountOtp(
   input: AccountOtpRequestInput,
 ): Promise<AccountOtpActionResult<AccountOtpRequestResponse>> {
   try {
-    const response = await apiPost<
-      StoreRequestOtpResponse,
-      AccountOtpRequestInput
-    >(ACCOUNT_OTP_REQUEST_ENDPOINT, input)
+    const response = await authService.requestOtp(input)
 
     return { data: response }
   } catch (error) {
@@ -70,15 +64,16 @@ export async function verifyAccountOtp(
   input: AccountOtpVerifyInput,
 ): Promise<AccountOtpActionResult<AccountOtpVerifyResponse>> {
   try {
-    const response = await apiPost<
-      StoreVerifyOtpResponse,
-      AccountOtpVerifyInput
-    >(ACCOUNT_OTP_VERIFY_ENDPOINT, input)
+    const response = await authService.verifyOtp(input)
 
     await setAuthToken(response.token)
     await revalidateCacheTag(CACHE_TAGS.customers)
 
-    await transferCart()
+    try {
+      await transferCart()
+    } catch {
+      await revalidateCacheTag(CACHE_TAGS.carts)
+    }
 
     return {
       data: {

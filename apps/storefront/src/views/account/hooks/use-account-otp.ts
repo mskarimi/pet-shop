@@ -1,6 +1,8 @@
 "use client"
 
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+
+import { queryKeys } from "@queries/keys"
 
 import { requestAccountOtp, verifyAccountOtp } from "../services"
 import type { AccountOtpActionResult, AccountOtpErrorResponse } from "../types"
@@ -15,7 +17,6 @@ const createAccountOtpMutationError = (
   error.success = errorResponse.success
   error.status = errorResponse.status
   error.code = errorResponse.code
-  error.details = errorResponse.details
 
   return error
 }
@@ -34,10 +35,21 @@ export const useRequestAccountOtpMutation = () =>
   useMutation({
     mutationFn: async (...args: Parameters<typeof requestAccountOtp>) =>
       unwrapAccountOtpActionResult(await requestAccountOtp(...args)),
+    retry: false,
   })
 
-export const useVerifyAccountOtpMutation = () =>
-  useMutation({
+export const useVerifyAccountOtpMutation = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
     mutationFn: async (...args: Parameters<typeof verifyAccountOtp>) =>
       unwrapAccountOtpActionResult(await verifyAccountOtp(...args)),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.customers.me }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),
+      ])
+    },
   })
+}
