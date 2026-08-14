@@ -1,25 +1,32 @@
-import { HttpTypes } from "@medusajs/types"
-import { Text } from "@modules/common/components/ui"
+import type { HttpTypes } from "@medusajs/types"
+import { getLineItemOptions } from "./utils"
 
 type LineItemOptionsProps = {
   variant: HttpTypes.StoreProductVariant | undefined
   "data-testid"?: string
-  "data-value"?: HttpTypes.StoreProductVariant
 }
 
 const LineItemOptions = ({
   variant,
   "data-testid": dataTestid,
-  "data-value": dataValue,
 }: LineItemOptionsProps) => {
+  const options = getLineItemOptions(variant)
+
+  if (!options.length) {
+    return null
+  }
+
   return (
-    <Text
+    <ul
       data-testid={dataTestid}
-      data-value={dataValue}
-      className="inline-block w-full overflow-hidden text-ellipsis text-sm font-semibold text-slate-500"
+      className="m-0 flex w-full list-none flex-col gap-1 overflow-hidden p-0 text-sm font-semibold text-slate-500"
     >
-      {variant?.title}
-    </Text>
+      {options.map((option, index) => (
+        <li key={`${option.title}-${option.value}-${index}`}>
+          {option.title}: {option.value}
+        </li>
+      ))}
+    </ul>
   )
 }
 

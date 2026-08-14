@@ -102,7 +102,6 @@ const CartDropdown = () => {
                             <LineItemOptions
                               variant={item.variant}
                               data-testid="cart-item-variant"
-                              data-value={item.variant}
                             />
                           </div>
                           <div className="shrink-0 text-left">
