@@ -1,8 +1,6 @@
 "use client"
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { HttpTypes } from "@medusajs/types"
-import { useSyncExternalStore } from "react"
 
 import { queryKeys } from "./keys"
 import { customerService } from "@lib/api/services/customers"
@@ -33,18 +31,7 @@ export const useCustomerQuery = () =>
   })
 
 export const useCustomerAuthState = () => {
-  const queryClient = useQueryClient()
-
-  useCustomerQuery()
-
-  return useSyncExternalStore(
-    (onStoreChange) => queryClient.getQueryCache().subscribe(onStoreChange),
-    () =>
-      queryClient.getQueryData<HttpTypes.StoreCustomer | null>(
-        queryKeys.customers.me,
-      ),
-    () => undefined,
-  )
+  return useCustomerQuery().data
 }
 
 export const useCustomerLogoutMutation = () => {
