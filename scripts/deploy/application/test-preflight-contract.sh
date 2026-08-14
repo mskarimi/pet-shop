@@ -15,6 +15,7 @@ require() {
 
 require 'storefront.*--preflight-only|--preflight-only.*storefront' "$wrapper" 'wrapper accepts Storefront preflight-only mode'
 require 'remote-deploy\.sh.*\$component.*\$mode' "$wrapper" 'wrapper forwards the canonical mode to remote deployer'
+require 'migrate-backend\.sh,migrate-cms\.sh' "$wrapper" 'wrapper packages both directly invoked migration helpers'
 require 'flock -n 9' "$remote" 'canonical lock is retained'
 require 'assert_no_local_infrastructure PostgreSQL' "$remote" 'topology preflight is retained'
 require 'Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity' "$remote" 'private endpoint preflight is retained'
@@ -39,6 +40,36 @@ require 'resource preflight permits sequential source builds' "$remote" 'preflig
 require 'if \[\[ "\$mode" == --preflight-only \]\]; then' "$remote" 'preflight-only guard exists'
 require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
 [[ -x "$root/scripts/deploy/application/remote/health-check.sh" ]] || { echo '[FAIL] health-check helper must be executable for direct canonical invocation' >&2; exit 1; }
+require 'run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./scripts/deploy/application/remote/migrate-backend\.sh' "$remote" 'Backend migration helper is directly invoked by the canonical deployment'
+require 'run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./scripts/deploy/application/remote/migrate-cms\.sh' "$remote" 'CMS migration helper is directly invoked by the canonical deployment'
+
+require_index_executable() {
+  local path=$1 mode
+  mode="$(git -C "$root" ls-files --stage -- "$path" | awk 'NR == 1 { print $1 }')"
+  [[ "$mode" == 100755 ]] || { echo "[FAIL] $path must be tracked executable for direct canonical invocation (got ${mode:-missing})" >&2; exit 1; }
+  [[ -x "$root/$path" ]] || { echo "[FAIL] $path must be executable in the source worktree" >&2; exit 1; }
+}
+
+for migration_helper in \
+  scripts/deploy/application/remote/migrate-backend.sh \
+  scripts/deploy/application/remote/migrate-cms.sh; do
+  require_index_executable "$migration_helper"
+done
+
+package_check_dir="$(mktemp -d)"
+trap 'rm -rf "$package_check_dir"' EXIT
+install -d "$package_check_dir/payload/scripts/deploy/application/remote" "$package_check_dir/extracted"
+cp "$root/scripts/deploy/application/remote/migrate-backend.sh" \
+  "$root/scripts/deploy/application/remote/migrate-cms.sh" \
+  "$package_check_dir/payload/scripts/deploy/application/remote/"
+tar -C "$package_check_dir/payload" -czf "$package_check_dir/deployment-bundle.tgz" .
+tar -C "$package_check_dir/extracted" -xzf "$package_check_dir/deployment-bundle.tgz"
+for migration_helper in migrate-backend.sh migrate-cms.sh; do
+  [[ -x "$package_check_dir/extracted/scripts/deploy/application/remote/$migration_helper" ]] || {
+    echo "[FAIL] deployment bundle does not preserve $migration_helper executable mode" >&2
+    exit 1
+  }
+done
 require 'if \[\[ "\$component" == full \|\| "\$component" == backend \]\]; then' "$remote" 'Medusa work is scoped to full/backend'
 require 'BACKEND_IMAGE_TAG|BACKEND_MIGRATION_IMAGE_TAG|CMS_IMAGE_TAG|STOREFRONT_IMAGE_TAG' "$remote" 'target-aware per-service image tags are rendered'
 require 'record_successful_releases' "$remote" 'successful releases are recorded after target validation'
