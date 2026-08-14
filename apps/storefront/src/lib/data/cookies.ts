@@ -95,9 +95,7 @@ export const setAuthToken = async (token: string) => {
 
 export const removeAuthToken = async () => {
   const cookies = await nextCookies()
-  cookies.set("_medusa_jwt", "", {
-    maxAge: -1,
-  })
+  cookies.delete("_medusa_jwt")
 }
 
 export const getCartId = async () => {
@@ -117,7 +115,5 @@ export const setCartId = async (cartId: string) => {
 
 export const removeCartId = async () => {
   const cookies = await nextCookies()
-  cookies.set("_medusa_cart_id", "", {
-    maxAge: -1,
-  })
+  cookies.delete("_medusa_cart_id")
 }

@@ -4,7 +4,10 @@ import type { ComponentType } from "react"
 import { useMemo } from "react"
 
 import { Button } from "@components/ui"
-import { useCustomerLogoutMutation, useCustomerQuery } from "@queries/customers"
+import {
+  useCustomerAuthState,
+  useCustomerLogoutMutation,
+} from "@queries/customers"
 import { t } from "@lib/i18n"
 import { cn, normalizePhoneNumber } from "@lib/utils"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
@@ -76,7 +79,7 @@ const getCustomerDisplayName = (customer?: HttpTypes.StoreCustomer | null) => {
 const AccountNav = () => {
   const route = usePathname()
   const router = useRouter()
-  const { data: customer } = useCustomerQuery()
+  const customer = useCustomerAuthState()
   const logoutMutation = useCustomerLogoutMutation()
 
   const customerName = useMemo(
@@ -108,6 +111,7 @@ const AccountNav = () => {
           <AccountNavHeader
             customerName={customerName}
             secondaryText={secondaryText}
+            isLoading={customer === undefined}
             compact
           />
           <MobileAccountNavList
@@ -123,6 +127,7 @@ const AccountNav = () => {
           <AccountNavHeader
             customerName={customerName}
             secondaryText={secondaryText}
+            isLoading={customer === undefined}
           />
 
           <div className="border-t border-slate-100 p-3">
@@ -162,12 +167,14 @@ const AccountNav = () => {
 type AccountNavHeaderProps = {
   customerName: string
   secondaryText?: string | null
+  isLoading?: boolean
   compact?: boolean
 }
 
 const AccountNavHeader = ({
   customerName,
   secondaryText,
+  isLoading = false,
   compact = false,
 }: AccountNavHeaderProps) => {
   return (
@@ -181,15 +188,25 @@ const AccountNavHeader = ({
       <div className="absolute -bottom-12 right-8 size-24 rounded-full bg-teal-100/60" />
       <div className="relative flex items-center gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-black text-emerald-700">
-            {t("account.nav.greeting")}
-          </p>
-          <h3 className="truncate text-lg font-black tracking-tight text-slate-950">
-            {customerName}
-          </h3>
-          <p className="truncate text-xs font-semibold text-slate-500">
-            {secondaryText || t("account.nav.subtitle")}
-          </p>
+          {isLoading ? (
+            <div aria-hidden="true" className="space-y-2 py-1">
+              <span className="block h-3 w-20 rounded-full bg-emerald-100" />
+              <span className="block h-5 w-32 rounded-full bg-slate-200" />
+              <span className="block h-3 w-44 rounded-full bg-slate-100" />
+            </div>
+          ) : (
+            <>
+              <p className="text-xs font-black text-emerald-700">
+                {t("account.nav.greeting")}
+              </p>
+              <h3 className="truncate text-lg font-black tracking-tight text-slate-950">
+                {customerName}
+              </h3>
+              <p className="truncate text-xs font-semibold text-slate-500">
+                {secondaryText || t("account.nav.subtitle")}
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

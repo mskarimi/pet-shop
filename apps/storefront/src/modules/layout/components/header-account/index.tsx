@@ -5,7 +5,8 @@ import type { HttpTypes } from "@medusajs/types"
 import { t } from "@lib/i18n"
 import { normalizePhoneNumber } from "@lib/utils"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { useCustomerQuery } from "@queries/customers"
+import { useCustomerAuthState } from "@queries/customers"
+import User from "@modules/common/icons/user"
 
 import UserAccountPopover from "./user-account-popover"
 
@@ -35,8 +36,25 @@ export const GuestAccountLink = () => {
   )
 }
 
+const HeaderAccountPlaceholder = () => (
+  <div
+    aria-hidden="true"
+    className="inline-flex min-h-10 w-36 items-center gap-2 rounded-2xl px-3"
+    data-testid="nav-account-placeholder"
+  >
+    <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
+      <User size={16} />
+    </span>
+    <span className="h-3 w-20 rounded-full bg-muted" />
+  </div>
+)
+
 const HeaderAccount = () => {
-  const { data: customer } = useCustomerQuery()
+  const customer = useCustomerAuthState()
+
+  if (customer === undefined) {
+    return <HeaderAccountPlaceholder />
+  }
 
   if (!customer) {
     return <GuestAccountLink />

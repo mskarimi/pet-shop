@@ -5,7 +5,7 @@ import { BookOpen, GridLayout, House, ShoppingCart, User } from "@medusajs/icons
 import type { HttpTypes } from "@medusajs/types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { useCurrentCartQuery } from "@queries/cart"
-import { useCustomerQuery } from "@queries/customers"
+import { useCustomerAuthState } from "@queries/customers"
 import { usePathname } from "next/navigation"
 import { useTranslation } from "react-i18next"
 
@@ -25,10 +25,11 @@ export default function BottomNavigation() {
   const pathname = usePathname()
   const { t } = useTranslation()
   const { data: cart } = useCurrentCartQuery()
-  const { data: customer } = useCustomerQuery()
+  const customer = useCustomerAuthState()
 
   const activePathname = pathname || "/"
   const cartQuantity = getCartQuantity(cart)
+  const isCustomerLoading = customer === undefined
   const accountHref = customer ? "/account/profile" : "/account"
 
   const items: NavigationItem[] = [
@@ -57,7 +58,9 @@ export default function BottomNavigation() {
       href: accountHref,
       icon: User,
       isActive: (path) => path === "/account" || path.startsWith("/account/"),
-      label: customer ? t("navigation.account") : t("navigation.loginRegister"),
+      label: isCustomerLoading || customer
+        ? t("navigation.account")
+        : t("navigation.loginRegister"),
       testId: "bottom-nav-account-link",
     },
     {

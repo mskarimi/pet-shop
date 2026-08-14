@@ -77,6 +77,17 @@ export async function apiGet<TResponse>(
   return response.data
 }
 
+export async function apiGetFromSameOrigin<TResponse>(
+  url: string,
+  config?: ApiRequestOptions,
+) {
+  const response = await apiClient.get<TResponse>(url, {
+    ...config,
+    baseURL: "",
+  })
+  return response.data
+}
+
 export async function apiPost<TResponse, TBody = unknown>(
   url: string,
   body?: TBody,

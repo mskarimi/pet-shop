@@ -5,7 +5,7 @@ import { UIEventHandler, useEffect, useMemo, useState } from "react"
 import { Button, Input } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { cn, getMutationErrorMessage } from "@lib/utils"
-import { useCustomerQuery } from "@queries/customers"
+import { useCustomerAuthState } from "@queries/customers"
 
 import { PROFILE_NAME_MAX_LENGTH } from "../constants"
 import { useUpdateProfileMutation } from "../hooks/use-update-profile"
@@ -14,7 +14,7 @@ import { getProfileDisplayName } from "../utils"
 
 export function ProfileForm() {
   const { t } = useTranslate("common")
-  const { data: customer } = useCustomerQuery()
+  const customer = useCustomerAuthState()
   const updateProfileMutation = useUpdateProfileMutation()
   const [values, setValues] = useState<ProfileFormValues>({
     first_name: customer?.first_name || "",
@@ -39,6 +39,25 @@ export function ProfileForm() {
     values.first_name.trim() !== initialValues.first_name.trim() ||
     values.last_name.trim() !== initialValues.last_name.trim()
   const isPending = updateProfileMutation.isPending
+
+  if (customer === undefined) {
+    return (
+      <div
+        aria-hidden="true"
+        className="min-h-[31rem] overflow-hidden rounded-[2rem] border border-emerald-100 bg-white shadow-xl shadow-emerald-950/5"
+      >
+        <div className="h-48 bg-emerald-100" />
+        <div className="space-y-6 p-5 small:p-8">
+          <div className="grid gap-5 small:grid-cols-2">
+            <div className="h-12 rounded-2xl bg-slate-100" />
+            <div className="h-12 rounded-2xl bg-slate-100" />
+          </div>
+          <div className="h-12 rounded-2xl bg-slate-100" />
+        </div>
+      </div>
+    )
+  }
+
   if (!customer) {
     return null
   }

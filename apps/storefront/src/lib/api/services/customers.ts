@@ -1,4 +1,4 @@
-import { apiGet, ApiRequestOptions } from "@lib/api"
+import { apiGet, apiGetFromSameOrigin, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 
 export const customerService = {
@@ -7,4 +7,9 @@ export const customerService = {
       ...config,
       params,
     }),
+  retrieveMeFromBridge: (config?: ApiRequestOptions) =>
+    apiGetFromSameOrigin<{ customer: HttpTypes.StoreCustomer }>(
+      "/api/app/customer/me",
+      config,
+    ),
 }

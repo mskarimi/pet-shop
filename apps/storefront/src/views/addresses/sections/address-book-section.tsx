@@ -3,7 +3,7 @@
 import { MapPin } from "@medusajs/icons"
 
 import { useTranslate } from "@lib/i18n/client"
-import { useCustomerQuery } from "@queries/customers"
+import { useCustomerAuthState } from "@queries/customers"
 import { useIranRegionQuery } from "@queries/regions"
 
 import { AddAddressCard } from "@views/addresses/components"
@@ -11,8 +11,20 @@ import { AddressCard } from "../components/address-card"
 
 export function AddressBookSection() {
   const { t } = useTranslate("common")
-  const { data: customer } = useCustomerQuery()
+  const customer = useCustomerAuthState()
   const { data: region } = useIranRegionQuery()
+
+  if (customer === undefined) {
+    return (
+      <section aria-hidden="true" className="space-y-6 md:px-6">
+        <div className="h-48 rounded-[2rem] bg-emerald-100" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="min-h-[18rem] rounded-[2rem] bg-slate-100" />
+          <div className="min-h-[18rem] rounded-[2rem] bg-slate-100" />
+        </div>
+      </section>
+    )
+  }
 
   if (!customer || !region) {
     return null
