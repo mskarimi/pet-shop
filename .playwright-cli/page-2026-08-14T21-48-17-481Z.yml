@@ -1,0 +1,480 @@
+- generic [ref=e1]:
+  - main [ref=e2]:
+    - navigation "منو" [ref=e5]:
+      - generic [ref=e6]:
+        - link "سرزمین پنجه ها" [ref=e7] [cursor=pointer]:
+          - /url: /
+          - img "سرزمین پنجه ها" [ref=e8]
+        - generic [ref=e9]:
+          - list [ref=e11]:
+            - listitem [ref=e12]:
+              - link "سگ" [ref=e13] [cursor=pointer]:
+                - /url: /categories/dog
+            - listitem [ref=e15]:
+              - link "گربه" [active] [ref=e16] [cursor=pointer]:
+                - /url: /categories/cat
+          - link "وبلاگ" [ref=e18] [cursor=pointer]:
+            - /url: /blog
+      - generic [ref=e19]:
+        - link "ورود / ثبت‌نام" [ref=e21] [cursor=pointer]:
+          - /url: /account
+        - button "سبد خرید" [ref=e24] [cursor=pointer]
+    - generic [ref=e26]:
+      - main [ref=e2118]:
+        - navigation "مسیر راهنما" [ref=e2119]:
+          - list [ref=e2120]:
+            - listitem [ref=e2121]:
+              - link "خانه" [ref=e2122] [cursor=pointer]:
+                - /url: /
+            - listitem [ref=e2123]:
+              - generic [ref=e2124]: /
+              - generic [ref=e2125]: گربه
+        - generic [ref=e2126]:
+          - complementary [ref=e2127]:
+            - generic [ref=e2129]:
+              - navigation "ناوبری دسته‌بندی محصولات" [ref=e2130]:
+                - searchbox "جستجوی دسته‌بندی" [ref=e2131]
+                - list [ref=e2132]:
+                  - listitem [ref=e2133]:
+                    - link "همه محصولات" [ref=e2134] [cursor=pointer]:
+                      - /url: /categories
+                  - listitem [ref=e2136]:
+                    - link "سگ 11 زیرشاخه" [ref=e2137] [cursor=pointer]:
+                      - /url: /categories/dog
+                      - generic [ref=e2138]: سگ
+                      - generic "11 زیرشاخه" [ref=e2140]: "11"
+                    - list [ref=e2141]:
+                      - listitem [ref=e2142]:
+                        - link "غذای سگ 3 زیرشاخه" [ref=e2143] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-food
+                          - generic [ref=e2144]: غذای سگ
+                          - generic "3 زیرشاخه" [ref=e2146]: "3"
+                        - list [ref=e2147]:
+                          - listitem [ref=e2148]:
+                            - link "غذای خشک سگ" [ref=e2149] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-dry-food
+                          - listitem [ref=e2151]:
+                            - link "سوپ و کنسرو سگ" [ref=e2152] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-wet-food
+                          - listitem [ref=e2154]:
+                            - link "غذای درمانی سگ" [ref=e2155] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-veterinary-food
+                      - listitem [ref=e2157]:
+                        - link "تشویقی و مکمل غذایی سگ 4 زیرشاخه" [ref=e2158] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-treats-and-supplements
+                          - generic [ref=e2159]: تشویقی و مکمل غذایی سگ
+                          - generic "4 زیرشاخه" [ref=e2161]: "4"
+                        - list [ref=e2162]:
+                          - listitem [ref=e2163]:
+                            - link "جویدنی های نرم سگ" [ref=e2164] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-soft-chews
+                          - listitem [ref=e2166]:
+                            - link "مکمل غذایی سگ و ویتامین سگ" [ref=e2167] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-supplements-and-vitamins
+                          - listitem [ref=e2169]:
+                            - link "بیسکویت سگ" [ref=e2170] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-biscuits
+                          - listitem [ref=e2172]:
+                            - link "استخوان و جویدنی های سخت" [ref=e2173] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-bones-and-hard-chews
+                      - listitem [ref=e2175]:
+                        - link "وسایل حمل و سفر سگ 2 زیرشاخه" [ref=e2176] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-travel-and-carriers
+                          - generic [ref=e2177]: وسایل حمل و سفر سگ
+                          - generic "2 زیرشاخه" [ref=e2179]: "2"
+                        - list [ref=e2180]:
+                          - listitem [ref=e2181]:
+                            - link "ساک حمل سگ" [ref=e2182] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-carrier-bags
+                          - listitem [ref=e2184]:
+                            - link "باکس سگ" [ref=e2185] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-crates
+                      - listitem [ref=e2187]:
+                        - link "اسباب بازی سگ 4 زیرشاخه" [ref=e2188] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-toys
+                          - generic [ref=e2189]: اسباب بازی سگ
+                          - generic "4 زیرشاخه" [ref=e2191]: "4"
+                        - list [ref=e2192]:
+                          - listitem [ref=e2193]:
+                            - link "عروسک بازی سگ" [ref=e2194] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-plush-toys
+                          - listitem [ref=e2196]:
+                            - link "اسباب بازی دندانی سگ" [ref=e2197] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-dental-toys
+                          - listitem [ref=e2199]:
+                            - link "توپ اسباب بازی سگ" [ref=e2200] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-balls
+                          - listitem [ref=e2202]:
+                            - link "اسباب بازی طناب سگ" [ref=e2203] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-rope-toys
+                      - listitem [ref=e2205]:
+                        - link "لوازم آموزش و کنترل رفتار سگ 3 زیرشاخه" [ref=e2206] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-training-and-behavior
+                          - generic [ref=e2207]: لوازم آموزش و کنترل رفتار سگ
+                          - generic "3 زیرشاخه" [ref=e2209]: "3"
+                        - list [ref=e2210]:
+                          - listitem [ref=e2211]:
+                            - link "لوازم آموزش ادرار سگ" [ref=e2212] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-toilet-training
+                          - listitem [ref=e2214]:
+                            - link "وسایل آموزشی سگ" [ref=e2215] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-training-tools
+                          - listitem [ref=e2217]:
+                            - link "اسپری باز دارنده سگ" [ref=e2218] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-repellent-sprays
+                      - listitem [ref=e2220]:
+                        - link "وسایل بهداشتی سگ 10 زیرشاخه" [ref=e2221] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-grooming-and-hygiene
+                          - generic [ref=e2222]: وسایل بهداشتی سگ
+                          - generic "10 زیرشاخه" [ref=e2224]: "10"
+                        - list [ref=e2225]:
+                          - listitem [ref=e2226]:
+                            - link "شامپو سگ و لوسیون سگ" [ref=e2227] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-shampoo-and-lotion
+                          - listitem [ref=e2229]:
+                            - link "شانه، برس و گره باز کن سگ" [ref=e2230] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-combs-brushes-and-detanglers
+                          - listitem [ref=e2232]:
+                            - link "موگیر و پرزگیر سگ" [ref=e2233] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-hair-and-lint-removers
+                          - listitem [ref=e2235]:
+                            - link "ناخن گیر سگ و قیچی سگ" [ref=e2236] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-nail-clippers-and-scissors
+                          - listitem [ref=e2238]:
+                            - link "دستمال مرطوب سگ" [ref=e2239] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-wet-wipes
+                          - listitem [ref=e2241]:
+                            - link "لوسیون و مرطوب کننده" [ref=e2242] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-lotions-and-moisturizers
+                          - listitem [ref=e2244]:
+                            - link "تمیز کننده و ضد عفونی کننده سگ" [ref=e2245] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-cleaners-and-disinfectants
+                          - listitem [ref=e2247]:
+                            - link "لوازم بهداشت دهان و دندان سگ" [ref=e2248] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-oral-and-dental-care
+                          - listitem [ref=e2250]:
+                            - link "لوازم مراقبتی چشم و گوش سگ" [ref=e2251] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-eye-and-ear-care
+                          - listitem [ref=e2253]:
+                            - link "پوشک سگ و پد بهداشتی سگ" [ref=e2254] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-diapers-and-hygiene-pads
+                      - listitem [ref=e2256]:
+                        - link "پوشاک و لباس سگ" [ref=e2257] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-clothing
+                      - listitem [ref=e2259]:
+                        - link "ضد کک و کنه سگ 4 زیرشاخه" [ref=e2260] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-flea-and-tick-control
+                          - generic [ref=e2261]: ضد کک و کنه سگ
+                          - generic "4 زیرشاخه" [ref=e2263]: "4"
+                        - list [ref=e2264]:
+                          - listitem [ref=e2265]:
+                            - link "پودر و قطره ضد کک و کنه سگ" [ref=e2266] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-flea-and-tick-powders-and-drops
+                          - listitem [ref=e2268]:
+                            - link "شامپوهای ضد کک و کنه سگ" [ref=e2269] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-flea-and-tick-shampoos
+                          - listitem [ref=e2271]:
+                            - link "قلاده ضد کک و کنه سگ" [ref=e2272] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-flea-and-tick-collars
+                          - listitem [ref=e2274]:
+                            - link "اسپری ضد کک و کنه سگ" [ref=e2275] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-flea-and-tick-sprays
+                      - listitem [ref=e2277]:
+                        - link "ظروف و لوازم جانبی سگ 1 زیرشاخه" [ref=e2278] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-bowls-and-accessories
+                          - generic [ref=e2279]: ظروف و لوازم جانبی سگ
+                          - generic "1 زیرشاخه" [ref=e2281]: "1"
+                        - list [ref=e2282]:
+                          - listitem [ref=e2283]:
+                            - link "ظرف آب و غذای سگ" [ref=e2284] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-food-and-water-bowls
+                      - listitem [ref=e2286]:
+                        - link "جای خواب ، خانه ، پارک و لوازم جانبی 1 زیرشاخه" [ref=e2287] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-beds-houses-and-playpens
+                          - generic [ref=e2288]: جای خواب ، خانه ، پارک و لوازم جانبی
+                          - generic "1 زیرشاخه" [ref=e2290]: "1"
+                        - list [ref=e2291]:
+                          - listitem [ref=e2292]:
+                            - link "جای خواب سگ" [ref=e2293] [cursor=pointer]:
+                              - /url: /categories/dog?category=dog-beds
+                      - listitem [ref=e2295]:
+                        - link "قلاده سگ و لوازم جانبی" [ref=e2296] [cursor=pointer]:
+                          - /url: /categories/dog?category=dog-collars-and-accessories
+                  - listitem [ref=e2298]:
+                    - link "گربه 12 زیرشاخه" [ref=e2299] [cursor=pointer]:
+                      - /url: /categories/cat
+                      - generic [ref=e2300]: گربه
+                      - generic "12 زیرشاخه" [ref=e2303]: "12"
+                    - list [ref=e2304]:
+                      - listitem [ref=e2305]:
+                        - link "تشویقی گربه و مکمل غذایی 5 زیرشاخه" [ref=e2306] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-treats-and-supplements
+                          - generic [ref=e2307]: تشویقی گربه و مکمل غذایی
+                          - generic "5 زیرشاخه" [ref=e2309]: "5"
+                        - list [ref=e2310]:
+                          - listitem [ref=e2311]:
+                            - link "کت نیپ و علف گربه" [ref=e2312] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-catnip-and-grass
+                          - listitem [ref=e2314]:
+                            - link "کرانچی و بیسکویت گربه" [ref=e2315] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-crunchy-treats-and-biscuits
+                          - listitem [ref=e2317]:
+                            - link "مکمل و ویتامین های گربه" [ref=e2318] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-supplements-and-vitamins
+                          - listitem [ref=e2320]:
+                            - link "تشويقى نرم گربه" [ref=e2321] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-soft-treats
+                          - listitem [ref=e2323]:
+                            - link "مالت گربه" [ref=e2324] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-malt
+                      - listitem [ref=e2326]:
+                        - link "لوازم دستشویی گربه 3 زیرشاخه" [ref=e2327] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-litter-and-toilet
+                          - generic [ref=e2328]: لوازم دستشویی گربه
+                          - generic "3 زیرشاخه" [ref=e2330]: "3"
+                        - list [ref=e2331]:
+                          - listitem [ref=e2332]:
+                            - link "توالت و ظرف خاک گربه" [ref=e2333] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-litter-boxes
+                          - listitem [ref=e2335]:
+                            - link "خاک گربه" [ref=e2336] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-litter
+                          - listitem [ref=e2338]:
+                            - link "بیلچه خاک گربه" [ref=e2339] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-litter-scoops
+                      - listitem [ref=e2341]:
+                        - link "لوازم بهداشتی گربه 10 زیرشاخه" [ref=e2342] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-grooming-and-hygiene
+                          - generic [ref=e2343]: لوازم بهداشتی گربه
+                          - generic "10 زیرشاخه" [ref=e2345]: "10"
+                        - list [ref=e2346]:
+                          - listitem [ref=e2347]:
+                            - link "پرزگیر گربه" [ref=e2348] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-lint-removers
+                          - listitem [ref=e2350]:
+                            - link "لوازم مراقبت از چشم و گوش گربه" [ref=e2351] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-eye-and-ear-care
+                          - listitem [ref=e2353]:
+                            - link "دستمال مرطوب گربه" [ref=e2354] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-wet-wipes
+                          - listitem [ref=e2356]:
+                            - link "شامپو گربه و لوسیون گربه" [ref=e2357] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-shampoo-and-lotion
+                          - listitem [ref=e2359]:
+                            - link "عطر و خوشبوکننده گربه" [ref=e2360] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-perfume-and-deodorizer
+                          - listitem [ref=e2362]:
+                            - link "شانه، برس و گره بازکن گربه" [ref=e2363] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-combs-brushes-and-detanglers
+                          - listitem [ref=e2365]:
+                            - link "ناخن گیر گربه و قیچی گربه" [ref=e2366] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-nail-clippers-and-scissors
+                          - listitem [ref=e2368]:
+                            - link "تمیز کننده و ضد عفونی کننده گربه" [ref=e2369] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-cleaners-and-disinfectants
+                          - listitem [ref=e2371]:
+                            - link "آموزش و کنترل رفتار گربه" [ref=e2372] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-training-and-behavior
+                          - listitem [ref=e2374]:
+                            - link "بهداشت دهان و دندان گربه" [ref=e2375] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-oral-and-dental-care
+                      - listitem [ref=e2377]:
+                        - link "وسایل حمل و سفر گربه 2 زیرشاخه" [ref=e2378] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-travel-and-carriers
+                          - generic [ref=e2379]: وسایل حمل و سفر گربه
+                          - generic "2 زیرشاخه" [ref=e2381]: "2"
+                        - list [ref=e2382]:
+                          - listitem [ref=e2383]:
+                            - link "باکس گربه" [ref=e2384] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-crates
+                          - listitem [ref=e2386]:
+                            - link "ساک حمل گربه" [ref=e2387] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-carrier-bags
+                      - listitem [ref=e2389]:
+                        - link "درخت گربه و اسکرچر 2 زیرشاخه" [ref=e2390] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-trees-and-scratchers
+                          - generic [ref=e2391]: درخت گربه و اسکرچر
+                          - generic "2 زیرشاخه" [ref=e2393]: "2"
+                        - list [ref=e2394]:
+                          - listitem [ref=e2395]:
+                            - link "اسکرچر گربه" [ref=e2396] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-scratchers
+                          - listitem [ref=e2398]:
+                            - link "درخت گربه" [ref=e2399] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-trees
+                      - listitem [ref=e2401]:
+                        - link "ضد کک و کنه گربه 4 زیرشاخه" [ref=e2402] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-flea-and-tick-control
+                          - generic [ref=e2403]: ضد کک و کنه گربه
+                          - generic "4 زیرشاخه" [ref=e2405]: "4"
+                        - list [ref=e2406]:
+                          - listitem [ref=e2407]:
+                            - link "پودر و قطره ضد کک و کنه گربه" [ref=e2408] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-flea-and-tick-powders-and-drops
+                          - listitem [ref=e2410]:
+                            - link "شامپوهای ضد کک و کنه گربه" [ref=e2411] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-flea-and-tick-shampoos
+                          - listitem [ref=e2413]:
+                            - link "اسپری ضد کک و کنه گربه" [ref=e2414] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-flea-and-tick-sprays
+                          - listitem [ref=e2416]:
+                            - link "قلاده ضد کک و کنه" [ref=e2417] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-flea-and-tick-collars
+                      - listitem [ref=e2419]:
+                        - link "ظروف و لوازم جانبی گربه 1 زیرشاخه" [ref=e2420] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-bowls-and-accessories
+                          - generic [ref=e2421]: ظروف و لوازم جانبی گربه
+                          - generic "1 زیرشاخه" [ref=e2423]: "1"
+                        - list [ref=e2424]:
+                          - listitem [ref=e2425]:
+                            - link "ظرف آب و غذای گربه" [ref=e2426] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-food-and-water-bowls
+                      - listitem [ref=e2428]:
+                        - link "اسباب بازی گربه 6 زیرشاخه" [ref=e2429] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-toys
+                          - generic [ref=e2430]: اسباب بازی گربه
+                          - generic "6 زیرشاخه" [ref=e2432]: "6"
+                        - list [ref=e2433]:
+                          - listitem [ref=e2434]:
+                            - link "اسباب بازی سرگرمی و فکری گربه" [ref=e2435] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-interactive-and-puzzle-toys
+                          - listitem [ref=e2437]:
+                            - link "اسباب بازی میله بازی گربه" [ref=e2438] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-wand-toys
+                          - listitem [ref=e2440]:
+                            - link "اسباب بازی موش گربه" [ref=e2441] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-mouse-toys
+                          - listitem [ref=e2443]:
+                            - link "اسباب بازی توپ گربه" [ref=e2444] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-ball-toys
+                          - listitem [ref=e2446]:
+                            - link "اسباب بازی لیزر گربه" [ref=e2447] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-laser-toys
+                          - listitem [ref=e2449]:
+                            - link "اسباب بازی تونل گربه" [ref=e2450] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-tunnel-toys
+                      - listitem [ref=e2452]:
+                        - link "قلاده گربه و لوازم جانبی 2 زیرشاخه" [ref=e2453] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-collars-and-accessories
+                          - generic [ref=e2454]: قلاده گربه و لوازم جانبی
+                          - generic "2 زیرشاخه" [ref=e2456]: "2"
+                        - list [ref=e2457]:
+                          - listitem [ref=e2458]:
+                            - link "قلاده گربه" [ref=e2459] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-collars
+                          - listitem [ref=e2461]:
+                            - link "زنگوله و پلاک گربه" [ref=e2462] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-bells-and-tags
+                      - listitem [ref=e2464]:
+                        - link "جای خواب گربه 3 زیرشاخه" [ref=e2465] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-beds
+                          - generic [ref=e2466]: جای خواب گربه
+                          - generic "3 زیرشاخه" [ref=e2468]: "3"
+                        - list [ref=e2469]:
+                          - listitem [ref=e2470]:
+                            - link "جای خواب مسقف گربه" [ref=e2471] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-covered-beds
+                          - listitem [ref=e2473]:
+                            - link "کوسن و مبل گربه" [ref=e2474] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-cushions-and-sofas
+                          - listitem [ref=e2476]:
+                            - link "تشک گربه" [ref=e2477] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-mats
+                      - listitem [ref=e2479]:
+                        - link "بچه گربه" [ref=e2480] [cursor=pointer]:
+                          - /url: /categories/cat?category=kitten
+                      - listitem [ref=e2482]:
+                        - link "غذای گربه 3 زیرشاخه" [ref=e2483] [cursor=pointer]:
+                          - /url: /categories/cat?category=cat-food
+                          - generic [ref=e2484]: غذای گربه
+                          - generic "3 زیرشاخه" [ref=e2486]: "3"
+                        - list [ref=e2487]:
+                          - listitem [ref=e2488]:
+                            - link "غذای خشک گربه" [ref=e2489] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-dry-food
+                          - listitem [ref=e2491]:
+                            - link "سوپ و کنسرو گربه" [ref=e2492] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-wet-food
+                          - listitem [ref=e2494]:
+                            - link "غذای درمانی گربه" [ref=e2495] [cursor=pointer]:
+                              - /url: /categories/cat?category=cat-veterinary-food
+              - group "مرتب‌سازی نتایج" [ref=e2498]:
+                - generic [ref=e2500]:
+                  - generic [ref=e2501] [cursor=pointer]:
+                    - generic [ref=e2502]: جدیدترین
+                    - radio "جدیدترین" [checked] [ref=e2505]
+                  - generic [ref=e2506] [cursor=pointer]:
+                    - generic [ref=e2507]: "قیمت: کم به زیاد"
+                    - 'radio "قیمت: کم به زیاد" [ref=e2509]'
+                  - generic [ref=e2510] [cursor=pointer]:
+                    - generic [ref=e2511]: "قیمت: زیاد به کم"
+                    - 'radio "قیمت: زیاد به کم" [ref=e2513]'
+          - generic [ref=e2514]: محصولی برای این دسته‌بندی پیدا نشد.
+      - generic [ref=e231]:
+        - generic [ref=e233]:
+          - article [ref=e234]:
+            - generic [ref=e240]:
+              - heading "محصولات اصیل" [level=3] [ref=e241]
+              - paragraph [ref=e242]: کالاها از تامین‌کنندگان معتبر تهیه می‌شوند.
+          - article [ref=e243]:
+            - generic [ref=e250]:
+              - heading "بازگشت آسان" [level=3] [ref=e251]
+              - paragraph [ref=e252]: فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود.
+          - article [ref=e253]:
+            - generic [ref=e259]:
+              - heading "بسته‌بندی دقیق" [level=3] [ref=e260]
+              - paragraph [ref=e261]: سفارش‌ها با دقت برای ارسال امن آماده می‌شوند.
+          - article [ref=e262]:
+            - generic [ref=e267]:
+              - heading "ارسال سریع" [level=3] [ref=e268]
+              - paragraph [ref=e269]: گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب.
+        - generic [ref=e270]:
+          - generic [ref=e271]:
+            - link "سرزمین پنجه ها" [ref=e272] [cursor=pointer]:
+              - /url: /
+              - img "سرزمین پنجه ها" [ref=e273]
+            - paragraph [ref=e274]: فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.
+            - generic [ref=e275]:
+              - generic [ref=e281]:
+                - generic [ref=e282]: ارتباط با پشتیبانی
+                - generic [ref=e283]: "آدرس دفتر یا انبار: TODO"
+              - generic [ref=e284]:
+                - generic [ref=e285]: "تلفن پشتیبانی: TODO"
+                - generic [ref=e286]: "ایمیل پشتیبانی: TODO"
+                - generic [ref=e287]: "ساعات پاسخ‌گویی: TODO"
+            - link [ref=e711] [cursor=pointer]:
+              - /url: https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF
+              - img "نماد اعتماد الکترونیکی فروشگاه سرزمین پنجه‌ها" [ref=e712]
+          - generic [ref=e288]:
+            - generic [ref=e289]:
+              - heading "سرزمین پنجه ها" [level=3] [ref=e290]
+              - list [ref=e291]:
+                - listitem [ref=e292]:
+                  - link "خانه" [ref=e293] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=e294]:
+                  - link "محصولات" [ref=e295] [cursor=pointer]:
+                    - /url: /categories
+                - listitem [ref=e296]:
+                  - link "وبلاگ" [ref=e297] [cursor=pointer]:
+                    - /url: /blog
+                - listitem [ref=e298]:
+                  - link "حساب کاربری" [ref=e299] [cursor=pointer]:
+                    - /url: /account
+            - generic [ref=e300]:
+              - heading "راهنما و پشتیبانی" [level=3] [ref=e301]
+              - list [ref=e302]:
+                - listitem [ref=e303]:
+                  - link "سبد خرید" [ref=e304] [cursor=pointer]:
+                    - /url: /cart
+                - listitem [ref=e305]:
+                  - link "روش‌های ارسال" [ref=e306] [cursor=pointer]:
+                    - /url: /shipping
+                - listitem [ref=e307]:
+                  - link "شرایط بازگشت کالا" [ref=e308] [cursor=pointer]:
+                    - /url: /returned
+        - generic [ref=e309]:
+          - paragraph [ref=e310]: © 2026 سرزمین پنجه ها. همه حقوق محفوظ است.
+          - paragraph [ref=e311]: ساخته شده با عشق برای حیوانات خانگی و همراهانشان.
+  - region "Notifications alt+T"
+  - alert [ref=e312]: گربه | سرزمین پنجه ها

@@ -1,0 +1,276 @@
+- generic [ref=e1]:
+  - main [ref=e2]:
+    - navigation "منو" [ref=e5]:
+      - generic [ref=e6]:
+        - link "سرزمین پنجه ها" [active] [ref=e7] [cursor=pointer]:
+          - /url: /
+          - img "سرزمین پنجه ها" [ref=e8]
+        - generic [ref=e9]:
+          - list [ref=e11]:
+            - listitem [ref=e12]:
+              - link "سگ" [ref=e13] [cursor=pointer]:
+                - /url: /categories/dog
+            - listitem [ref=e15]:
+              - link "گربه" [ref=e16] [cursor=pointer]:
+                - /url: /categories/cat
+          - link "وبلاگ" [ref=e18] [cursor=pointer]:
+            - /url: /blog
+      - generic [ref=e19]:
+        - link "ورود / ثبت‌نام" [ref=e21] [cursor=pointer]:
+          - /url: /account
+        - button "سبد خرید" [ref=e24] [cursor=pointer]
+    - generic [ref=e26]:
+      - generic [ref=e2516]:
+        - generic [ref=e2521]:
+          - generic [ref=e2522]:
+            - paragraph [ref=e2523]: سرزمین پنجه‌ها
+            - heading "برای همراه کوچک‌تان، با خیال راحت انتخاب کنید." [level=1] [ref=e2524]
+            - paragraph [ref=e2525]: دسته‌بندی‌های فروشگاه را ببینید و محصول مناسب نیاز روزانه حیوان خانگی خود را پیدا کنید.
+            - generic [ref=e2526]:
+              - link [ref=e2527] [cursor=pointer]:
+                - /url: /categories
+                - button "مشاهده محصولات" [ref=e2528]
+              - link "سگ" [ref=e2529] [cursor=pointer]:
+                - /url: /categories/dog
+              - link "گربه" [ref=e2530] [cursor=pointer]:
+                - /url: /categories/cat
+          - img "سرزمین پنجه ها" [ref=e2531]
+        - region [ref=e2532]:
+          - generic [ref=e2533]:
+            - generic [ref=e2534]:
+              - generic [ref=e2535]:
+                - paragraph [ref=e2536]: مسیرهای اصلی خرید
+                - heading "برای حیوان خانگی‌تان انتخاب کنید" [level=2] [ref=e2537]
+              - link "همه دسته‌بندی‌ها" [ref=e2538] [cursor=pointer]:
+                - /url: /categories
+            - generic [ref=e2539]:
+              - article [ref=e2540]:
+                - generic [ref=e2541]:
+                  - generic [ref=e2542]:
+                    - paragraph [ref=e2543]: خرید برای
+                    - heading "سگ" [level=3] [ref=e2544]
+                  - img "سرزمین پنجه ها" [ref=e2545]
+                - generic [ref=e2546]:
+                  - list "نیازهای سگ" [ref=e2547]:
+                    - listitem [ref=e2548]:
+                      - link "غذای سگ" [ref=e2549] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-food
+                        - generic [ref=e2551]: ←
+                    - listitem [ref=e2552]:
+                      - link "تشویقی و مکمل غذایی سگ" [ref=e2553] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-treats-and-supplements
+                        - generic [ref=e2555]: ←
+                    - listitem [ref=e2556]:
+                      - link "وسایل حمل و سفر سگ" [ref=e2557] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-travel-and-carriers
+                        - generic [ref=e2559]: ←
+                    - listitem [ref=e2560]:
+                      - link "اسباب بازی سگ" [ref=e2561] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-toys
+                        - generic [ref=e2563]: ←
+                    - listitem [ref=e2564]:
+                      - link "قلاده سگ و لوازم جانبی" [ref=e2565] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-collars-and-accessories
+                        - generic [ref=e2567]: ←
+                    - listitem [ref=e2568]:
+                      - link "لوازم آموزش و کنترل رفتار سگ" [ref=e2569] [cursor=pointer]:
+                        - /url: /categories/dog?category=dog-training-and-behavior
+                        - generic [ref=e2571]: ←
+                  - link "مشاهده محصولات سگ" [ref=e2572] [cursor=pointer]:
+                    - /url: /categories/dog
+              - article [ref=e2573]:
+                - generic [ref=e2574]:
+                  - generic [ref=e2575]:
+                    - paragraph [ref=e2576]: خرید برای
+                    - heading "گربه" [level=3] [ref=e2577]
+                  - img "سرزمین پنجه ها" [ref=e2578]
+                - generic [ref=e2579]:
+                  - list "نیازهای گربه" [ref=e2580]:
+                    - listitem [ref=e2581]:
+                      - link "غذای گربه" [ref=e2582] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-food
+                        - generic [ref=e2584]: ←
+                    - listitem [ref=e2585]:
+                      - link "تشویقی گربه و مکمل غذایی" [ref=e2586] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-treats-and-supplements
+                        - generic [ref=e2588]: ←
+                    - listitem [ref=e2589]:
+                      - link "لوازم دستشویی گربه" [ref=e2590] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-litter-and-toilet
+                        - generic [ref=e2592]: ←
+                    - listitem [ref=e2593]:
+                      - link "لوازم بهداشتی گربه" [ref=e2594] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-grooming-and-hygiene
+                        - generic [ref=e2596]: ←
+                    - listitem [ref=e2597]:
+                      - link "وسایل حمل و سفر گربه" [ref=e2598] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-travel-and-carriers
+                        - generic [ref=e2600]: ←
+                    - listitem [ref=e2601]:
+                      - link "درخت گربه و اسکرچر" [ref=e2602] [cursor=pointer]:
+                        - /url: /categories/cat?category=cat-trees-and-scratchers
+                        - generic [ref=e2604]: ←
+                  - link "مشاهده محصولات گربه" [ref=e2605] [cursor=pointer]:
+                    - /url: /categories/cat
+        - generic [ref=e2607]:
+          - generic [ref=e2608]:
+            - generic [ref=e2609]:
+              - heading "محصولات جدید" [level=2] [ref=e2610]
+              - paragraph [ref=e2611]: محصولات به‌ترتیب تاریخ ثبت در فروشگاه نمایش داده می‌شوند.
+            - link [ref=e2612] [cursor=pointer]:
+              - /url: /categories?sortBy=created_at
+              - button "مشاهده همه" [ref=e2613]
+          - region "Product carousel" [ref=e2614]:
+            - generic [ref=e2616]:
+              - group "1 of 5" [ref=e2617]:
+                - article [ref=e2618]:
+                  - link "رویال کنین گربه بالغ سنسیبل" [ref=e2619] [cursor=pointer]:
+                    - /url: /products/sensible-royal-canin
+                    - img "رویال کنین گربه بالغ سنسیبل" [ref=e2621]
+                    - generic [ref=e2622]:
+                      - heading "رویال کنین گربه بالغ سنسیبل" [level=3] [ref=e2623]
+                      - generic [ref=e2624]: "وزن: 2kg"
+                      - generic [ref=e2625]: ۹٬۳۰۰٬۰۰۰ تومان
+                  - button "افزودن به سبد خرید" [ref=e2628] [cursor=pointer]
+              - group "2 of 5" [ref=e2629]:
+                - article [ref=e2630]:
+                  - link "رویال کنین گربه بالغ پرشین" [ref=e2631] [cursor=pointer]:
+                    - /url: /products/persian-royal-canin
+                    - img "رویال کنین گربه بالغ پرشین" [ref=e2633]
+                    - generic [ref=e2634]:
+                      - heading "رویال کنین گربه بالغ پرشین" [level=3] [ref=e2635]
+                      - generic [ref=e2636]: "وزن: 2kg"
+                      - generic [ref=e2637]: ۱۰٬۳۰۰٬۰۰۰ تومان
+                  - button "افزودن به سبد خرید" [ref=e2640] [cursor=pointer]
+              - group "3 of 5" [ref=e2641]:
+                - article [ref=e2642]:
+                  - link "رویال کنین گربه بالغ هیربال" [ref=e2643] [cursor=pointer]:
+                    - /url: /products/hairball-royal-canin
+                    - img "رویال کنین گربه بالغ هیربال" [ref=e2645]
+                    - generic [ref=e2646]:
+                      - heading "رویال کنین گربه بالغ هیربال" [level=3] [ref=e2647]
+                      - generic [ref=e2648]: "وزن: 2kg"
+                      - generic [ref=e2649]: ۹٬۵۰۰٬۰۰۰ تومان
+                  - button "افزودن به سبد خرید" [ref=e2652] [cursor=pointer]
+              - group "4 of 5" [ref=e2653]:
+                - article [ref=e2654]:
+                  - link "رویال کنین گربه بالغ مخصوص بدغذا" [ref=e2655] [cursor=pointer]:
+                    - /url: /products/fussy-exigent-royal-canin
+                    - img "رویال کنین گربه بالغ مخصوص بدغذا" [ref=e2657]
+                    - generic [ref=e2658]:
+                      - heading "رویال کنین گربه بالغ مخصوص بدغذا" [level=3] [ref=e2659]
+                      - generic [ref=e2660]: "وزن: 2kg"
+                      - generic [ref=e2661]: ۹٬۲۰۰٬۰۰۰ تومان
+                  - button "افزودن به سبد خرید" [ref=e2664] [cursor=pointer]
+              - group "5 of 5" [ref=e2665]:
+                - article [ref=e2666]:
+                  - link "روبال کنین گربه بالغ مراقبت پوست و مو" [ref=e2667] [cursor=pointer]:
+                    - /url: /products/hair-and-skin-royal-canin
+                    - img "روبال کنین گربه بالغ مراقبت پوست و مو" [ref=e2669]
+                    - generic [ref=e2670]:
+                      - heading "روبال کنین گربه بالغ مراقبت پوست و مو" [level=3] [ref=e2671]
+                      - generic [ref=e2672]: "وزن: 2kg"
+                      - generic [ref=e2673]: ۸٬۹۰۰٬۰۰۰ تومان
+                  - button "افزودن به سبد خرید" [ref=e2676] [cursor=pointer]
+            - generic:
+              - button "Previous slide" [disabled]
+              - button "Next slide" [ref=e2677] [cursor=pointer]
+        - region [ref=e2680]:
+          - generic [ref=e2682]:
+            - generic [ref=e2683]:
+              - heading "سوالات متداول" [level=2] [ref=e2684]
+              - paragraph [ref=e2685]: پاسخ چند پرسش رایج درباره مرجوعی کالا و بازگشت وجه
+            - generic [ref=e2687]:
+              - generic [ref=e2688]:
+                - heading [level=3] [ref=e2689]:
+                  - button "آیا می‌توان کالای استفاده‌شده را مرجوع کرد؟" [expanded] [ref=e2690] [cursor=pointer]:
+                    - generic [ref=e2692]: +
+                - region "آیا می‌توان کالای استفاده‌شده را مرجوع کرد؟" [ref=e2693]:
+                  - paragraph [ref=e2694]: در حالت عادی، کالای استفاده‌شده قابل مرجوعی نیست؛ مگر اینکه کالا دارای ایراد یا نقص فنی باشد.
+              - heading [level=3] [ref=e2696]:
+                - button "هزینه ارسال کالای مرجوعی بر عهده چه کسی است؟" [ref=e2697] [cursor=pointer]:
+                  - generic [ref=e2699]: +
+              - heading [level=3] [ref=e2701]:
+                - button "چه مدت طول می‌کشد تا وجه بازگردانده شود؟" [ref=e2702] [cursor=pointer]:
+                  - generic [ref=e2704]: +
+              - heading [level=3] [ref=e2706]:
+                - button "اگر کالای دریافتی با سفارش من متفاوت باشد چه کنم؟" [ref=e2707] [cursor=pointer]:
+                  - generic [ref=e2709]: +
+        - region [ref=e2710]:
+          - generic [ref=e2712]:
+            - generic [ref=e2713]:
+              - heading "خریدتان را ادامه دهید" [level=2] [ref=e2714]
+              - paragraph [ref=e2715]: سبد خرید و حساب کاربری خود را در یک مسیر ساده مدیریت کنید.
+            - generic [ref=e2716]:
+              - link "سبد خرید" [ref=e2717] [cursor=pointer]:
+                - /url: /cart
+              - link "حساب کاربری" [ref=e2718] [cursor=pointer]:
+                - /url: /account
+      - generic [ref=e231]:
+        - generic [ref=e233]:
+          - article [ref=e234]:
+            - generic [ref=e240]:
+              - heading "محصولات اصیل" [level=3] [ref=e241]
+              - paragraph [ref=e242]: کالاها از تامین‌کنندگان معتبر تهیه می‌شوند.
+          - article [ref=e243]:
+            - generic [ref=e250]:
+              - heading "بازگشت آسان" [level=3] [ref=e251]
+              - paragraph [ref=e252]: فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود.
+          - article [ref=e253]:
+            - generic [ref=e259]:
+              - heading "بسته‌بندی دقیق" [level=3] [ref=e260]
+              - paragraph [ref=e261]: سفارش‌ها با دقت برای ارسال امن آماده می‌شوند.
+          - article [ref=e262]:
+            - generic [ref=e267]:
+              - heading "ارسال سریع" [level=3] [ref=e268]
+              - paragraph [ref=e269]: گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب.
+        - generic [ref=e270]:
+          - generic [ref=e271]:
+            - link "سرزمین پنجه ها" [ref=e272] [cursor=pointer]:
+              - /url: /
+              - img "سرزمین پنجه ها" [ref=e273]
+            - paragraph [ref=e274]: فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.
+            - generic [ref=e275]:
+              - generic [ref=e281]:
+                - generic [ref=e282]: ارتباط با پشتیبانی
+                - generic [ref=e283]: "آدرس دفتر یا انبار: TODO"
+              - generic [ref=e284]:
+                - generic [ref=e285]: "تلفن پشتیبانی: TODO"
+                - generic [ref=e286]: "ایمیل پشتیبانی: TODO"
+                - generic [ref=e287]: "ساعات پاسخ‌گویی: TODO"
+            - link [ref=e711] [cursor=pointer]:
+              - /url: https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF
+              - img "نماد اعتماد الکترونیکی فروشگاه سرزمین پنجه‌ها" [ref=e712]
+          - generic [ref=e288]:
+            - generic [ref=e289]:
+              - heading "سرزمین پنجه ها" [level=3] [ref=e290]
+              - list [ref=e291]:
+                - listitem [ref=e292]:
+                  - link "خانه" [ref=e293] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=e294]:
+                  - link "محصولات" [ref=e295] [cursor=pointer]:
+                    - /url: /categories
+                - listitem [ref=e296]:
+                  - link "وبلاگ" [ref=e297] [cursor=pointer]:
+                    - /url: /blog
+                - listitem [ref=e298]:
+                  - link "حساب کاربری" [ref=e299] [cursor=pointer]:
+                    - /url: /account
+            - generic [ref=e300]:
+              - heading "راهنما و پشتیبانی" [level=3] [ref=e301]
+              - list [ref=e302]:
+                - listitem [ref=e303]:
+                  - link "سبد خرید" [ref=e304] [cursor=pointer]:
+                    - /url: /cart
+                - listitem [ref=e305]:
+                  - link "روش‌های ارسال" [ref=e306] [cursor=pointer]:
+                    - /url: /shipping
+                - listitem [ref=e307]:
+                  - link "شرایط بازگشت کالا" [ref=e308] [cursor=pointer]:
+                    - /url: /returned
+        - generic [ref=e309]:
+          - paragraph [ref=e310]: © 2026 سرزمین پنجه ها. همه حقوق محفوظ است.
+          - paragraph [ref=e311]: ساخته شده با عشق برای حیوانات خانگی و همراهانشان.
+  - region "Notifications alt+T"
+  - alert [ref=e312]: سرزمین پنجه ها | غذای حیوانات، مراقبت و ملزومات
