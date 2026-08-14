@@ -7,7 +7,7 @@ The File Module uses MinIO through the server-only `MINIO_ENDPOINT`, credentials
 - `src/api`: filesystem routes plus central middleware. Custom store routes cover OTP, locations, wallet, wallet checkout/top-up, cancellation, and payment results; public routes cover Jibimo mock/callback.
 - `src/workflows`: store-credit cart completion and cancellation-to-wallet orchestration.
 - `src/modules`: MedusaService-backed custom models/services, OTP logic, and payment provider/completion logic.
-- `src/migration-scripts`: initial commerce seed; module-local `migrations` evolve custom tables.
+- `src/migration-scripts`: only true release-specific data migrations; module-local `migrations` evolve custom tables. Environment bootstrap lives in `src/scripts/seeds` and runs only through explicit seed commands.
 - `src/admin`, `src/jobs`, `src/links`, `src/subscribers`: only templates/README/i18n scaffolding were found, not project behavior.
 
 Medusa core is authoritative for carts, orders, payment collections/sessions/payments/captures, fulfillment, regions, products, inventory, and customers. Loyalty plugin is authoritative for store-credit accounts/transactions. Custom models record OTP challenges, locations, payment-result projection, wallet top-up attempts, and cancellation audits.

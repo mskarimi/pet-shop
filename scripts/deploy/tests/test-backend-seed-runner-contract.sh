@@ -120,7 +120,7 @@ assert_contains '-O exit test-user@test-host' "$tmp/runner.args"
 : >"$tmp/runner.args"
 PATH="$tmp/bin:$PATH" APPLICATION_ENV_FILE="$tmp/application.env" RUNNER_LOG="$tmp/runner.log" RUNNER_ARGS="$tmp/runner.args" RUNNER_DOCKER_LOG="$tmp/docker.log" RUNNER_REPOSITORY="$tmp/repository" RUNNER_RUNTIME="$tmp/runtime/.env.runtime" RUNNER_LOCK="$tmp/deploy.lock" "$runner" --dry-run categories >"$tmp/stdout" 2>"$tmp/stderr"
 assert_contains 'seed=categories' "$tmp/stdout"
-assert_contains 'command=pnpm exec medusa exec ./src/migration-scripts/product-category-seed.js' "$tmp/stdout"
+assert_contains 'command=pnpm exec medusa exec ./src/scripts/seeds/product-category-seed.js' "$tmp/stdout"
 [[ ! -s "$tmp/runner.args" ]] || { echo '[FAIL] legacy rendering invoked SSH' >&2; exit 1; }
 
 # Locations remain a normal registered apply seed; it cannot receive the

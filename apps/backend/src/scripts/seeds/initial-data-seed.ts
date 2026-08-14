@@ -42,7 +42,7 @@ import {
   updateTaxRatesWorkflow,
 } from "@medusajs/medusa/core-flows";
 
-import { seedIranLocations } from "../modules/location/seed";
+import { seedIranLocations } from "../../modules/location/seed";
 import { seedDogAndCatProductCategories } from "./product-category-seed";
 
 const IRAN_COUNTRY_CODE = "ir";

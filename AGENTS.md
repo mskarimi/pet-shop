@@ -13,6 +13,7 @@ This pnpm 10 monorepo contains the Medusa backend, Next.js storefront, and a Str
 7. Blog delivery uses Strapi only: map Strapi payloads once in the storefront server boundary, fetch published content only, render Markdown without raw HTML, and keep tokens/webhook secrets server-only. See `apps/storefront/docs/architecture/blog-system.md`.
 8. For any server provisioning, deployment, deployment maintenance, or deployment review, read and enforce [deployment policy](docs/deployment/policy.md). UFW is externally managed and project tooling must not mutate it.
 9. Production is a non-negotiable two-VPS topology: Infrastructure owns PostgreSQL, Redis, and MinIO; Application owns Medusa, Strapi, Storefront, Nginx, `backend-migration`, and the `minio/mc` client only. Normal Application deployment must never provision/reset Infrastructure services, rotate Infrastructure credentials, or create/reset Admin accounts. Use only the registered `categories` and `locations` production seeds when their explicit idempotent contract requires them.
+10. Classify Backend database work before implementing it: schema/module changes use framework migrations; true release-specific data migrations alone belong in `apps/backend/src/migration-scripts/`; environment/bootstrap data (Store, Region, shipping, tax, locations, categories) belongs in `apps/backend/src/scripts/seeds/` and is explicit-only. Use `pnpm --filter @petshop/backend migration`, not raw `medusa db:migrate`, as the canonical migration command.
 
 ## Commands
 

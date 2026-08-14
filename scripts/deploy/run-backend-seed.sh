@@ -24,7 +24,7 @@ case "$#:${1:-}:${2:-}" in
 esac
 
 case "$seed" in
-  categories) artifact='./src/migration-scripts/product-category-seed.js' ;;
+  categories) artifact='./src/scripts/seeds/product-category-seed.js' ;;
   locations) artifact='./src/modules/location/seed.js' ;;
   *) echo "[BLOCKED] unknown production backend seed: $seed (allowed: categories, locations)" >&2; exit 2 ;;
 esac
@@ -67,7 +67,7 @@ compose=(docker compose --env-file "$runtime" -f compose.production.yml)
 if [[ "$category_dry_run" == true ]]; then
   "${compose[@]}" run --rm --no-deps -T --entrypoint sh backend-migration -ec "grep -Fq 'CATEGORY_RECONCILIATION_DRY_RUN' '$artifact'" || { echo '[BLOCKED] backend-migration image lacks category reconciliation dry-run support; update through the normal backend image lifecycle' >&2; exit 1; }
   timeout --signal=TERM --kill-after=30s 10m "${compose[@]}" run --rm --no-deps -T -e CATEGORY_RECONCILIATION_DRY_RUN=true backend-migration pnpm exec medusa exec "$artifact"
-elif [[ "$artifact" == './src/migration-scripts/product-category-seed.js' ]]; then
+elif [[ "$artifact" == './src/scripts/seeds/product-category-seed.js' ]]; then
   "${compose[@]}" run --rm --no-deps -T -e CATEGORY_RECONCILIATION_DRY_RUN=false backend-migration pnpm exec medusa exec "$artifact"
 else
   "${compose[@]}" run --rm --no-deps -T backend-migration pnpm exec medusa exec "$artifact"

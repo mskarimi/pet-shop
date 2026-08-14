@@ -23,7 +23,8 @@ require 'Backend and backend-migration image tags differ' "$runner" 'production 
 require 'run --rm --no-deps -T --entrypoint node backend-migration' "$runner" 'production validates authenticated private PostgreSQL from the migration image'
 require 'PETSHOP_RUNTIME_ENV_FILE="\$runtime" ./scripts/deploy/application/remote/migrate-backend\.sh' "$runner" 'production reuses the canonical migration execution helper'
 require 'Backend is unhealthy after migration' "$runner" 'production validates Backend health after migration'
-require 'pnpm migration' "$remote" 'remote helper retains the canonical migration command'
+require 'run_phase schema migration:schema' "$remote" 'remote helper runs the fail-closed schema migration phase'
+require 'run_phase script migration:scripts' "$remote" 'remote helper runs the fail-closed migration-script phase'
 ! rg -q 'docker compose .*\b(build|pull|up)\b|backend-migration-build|backend-reconcile|storefront-reconcile|cms-reconcile|nginx-bootstrap-reconcile|bootstrap_publishable_key' "$runner" || {
   echo '[FAIL] standalone runner includes deployment work' >&2
   exit 1

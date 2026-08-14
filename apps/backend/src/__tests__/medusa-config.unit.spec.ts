@@ -45,6 +45,18 @@ describe("production database driver configuration", () => {
       })
     )
   })
+
+  it("rejects mock checkout configuration in production while allowing disabled mode", () => {
+    process.env.NODE_ENV = "production"
+    process.env.PAYMENT_PROVIDER_MODE = "mock"
+    expect(() => require("../../medusa-config")).toThrow(
+      "PAYMENT_PROVIDER_MODE=mock is not allowed in production"
+    )
+
+    jest.resetModules()
+    process.env.PAYMENT_PROVIDER_MODE = "disabled"
+    expect(() => require("../../medusa-config")).not.toThrow()
+  })
 })
 
 function restoreEnv(name: string, value: string | undefined) {

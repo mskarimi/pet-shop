@@ -77,7 +77,7 @@ The local launchers require one root-level PEM and a trusted SSH host key in add
 ./scripts/deploy/run-backend-migration.sh --local
 ```
 
-The command changes into `apps/backend`, lets Medusa load its normal local environment, and runs the canonical `medusa db:migrate` package command against that configured database. It neither seeds, resets, nor drops data and does not start applications. Re-running it is safe when no migration is pending; the Medusa exit status is returned unchanged. No `sudo` is used.
+The command changes into `apps/backend`, lets Medusa load its normal local environment, and runs the canonical fail-closed migration package command: schema/module work first, then true release-specific data migration scripts. It neither seeds, resets, nor drops data and does not start applications. Re-running it is safe when no migration is pending; a failed phase returns non-zero. No `sudo` is used.
 
 ## Production Backend migration
 
