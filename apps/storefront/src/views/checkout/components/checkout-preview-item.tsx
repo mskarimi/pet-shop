@@ -5,6 +5,7 @@ import type { HttpTypes } from "@medusajs/types"
 
 import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
+import { getCartLineItemImage } from "@lib/cart/line-item-image"
 import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
 import LineItemUnitPrice from "@modules/common/components/line-item-unit-price"
@@ -39,8 +40,7 @@ export function CheckoutPreviewItem({
         className="block overflow-hidden rounded-2xl bg-white"
       >
         <Thumbnail
-          thumbnail={item.thumbnail}
-          images={item.variant?.product?.images}
+          thumbnail={getCartLineItemImage(item)}
           size="square"
           className="!rounded-2xl"
         />

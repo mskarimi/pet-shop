@@ -2,6 +2,7 @@
 
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@components/ui"
 import { t } from "@lib/i18n"
+import { getCartLineItemImage } from "@lib/cart/line-item-image"
 import { convertToLocale } from "@lib/util/money"
 import DeleteButton from "@modules/common/components/delete-button"
 import LineItemOptions from "@modules/common/components/line-item-options"
@@ -80,8 +81,7 @@ const CartDropdown = () => {
                         onClick={close}
                       >
                         <Thumbnail
-                          thumbnail={item.thumbnail}
-                          images={item.variant?.product?.images}
+                          thumbnail={getCartLineItemImage(item)}
                           size="square"
                           className="!w-full !rounded-2xl !bg-muted !p-0 shadow-none"
                         />

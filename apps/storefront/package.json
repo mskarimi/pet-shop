@@ -13,6 +13,7 @@
     "build": "next build",
     "start": "next start -p 8000",
     "lint": "eslint .",
+    "test:cart-image": "node scripts/test-cart-line-item-image.mjs",
     "analyze": "ANALYZE=true next build",
     "fetch-openapi": "node scripts/fetch-openapi.js"
   },

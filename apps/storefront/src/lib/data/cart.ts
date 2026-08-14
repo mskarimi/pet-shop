@@ -17,6 +17,7 @@ import {
 import { PERSIAN_LOCALE } from "@lib/constants"
 import { getIranRegion } from "./regions"
 import { ApiError } from "@lib/api"
+import { DEFAULT_CART_FIELDS } from "./cart-fields"
 
 type CartCompletionState = HttpTypes.StoreCart & {
   status?: string | null
@@ -104,8 +105,7 @@ export async function clearActiveCart() {
  */
 export async function retrieveCart(cartId?: string, fields?: string) {
   const id = cartId || (await getCartId())
-  fields ??=
-    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, completed_at"
+  fields ??= DEFAULT_CART_FIELDS
 
   if (!id) {
     return null

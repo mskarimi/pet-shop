@@ -1,6 +1,7 @@
 "use client"
 
 import { t } from "@lib/i18n"
+import { getCartLineItemImage } from "@lib/cart/line-item-image"
 import { HttpTypes } from "@medusajs/types"
 import ErrorMessage from "@modules/common/components/error-message"
 import DeleteButton from "@modules/common/components/delete-button"
@@ -64,8 +65,7 @@ export function CartItem({
             className="flex w-16"
           >
             <Thumbnail
-              thumbnail={item.thumbnail}
-              images={item.variant?.product?.images}
+              thumbnail={getCartLineItemImage(item)}
               size="square"
             />
           </LocalizedClientLink>
@@ -115,8 +115,7 @@ export function CartItem({
         className="block overflow-hidden rounded-2xl bg-slate-50"
       >
         <Thumbnail
-          thumbnail={item.thumbnail}
-          images={item.variant?.product?.images}
+          thumbnail={getCartLineItemImage(item)}
           size="square"
           className="!w-full !rounded-2xl !bg-slate-50 !p-0 shadow-none"
           data-testid="product-thumbnail"
