@@ -1,11 +1,10 @@
 "use client"
 
 import type { ComponentType } from "react"
-import { useMemo, useTransition } from "react"
+import { useMemo } from "react"
 
 import { Button } from "@components/ui"
-import { signout } from "@lib/data/customer"
-import { useCustomerQuery } from "@queries/customers"
+import { useCustomerLogoutMutation, useCustomerQuery } from "@queries/customers"
 import { t } from "@lib/i18n"
 import { cn, normalizePhoneNumber } from "@lib/utils"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
@@ -15,7 +14,8 @@ import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
 import Wallet from "@modules/common/icons/wallet"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 const ACCOUNT_ROUTES = [
   {
@@ -75,18 +75,23 @@ const getCustomerDisplayName = (customer?: HttpTypes.StoreCustomer | null) => {
 
 const AccountNav = () => {
   const route = usePathname()
-  const [isPending, startTransition] = useTransition()
+  const router = useRouter()
   const { data: customer } = useCustomerQuery()
+  const logoutMutation = useCustomerLogoutMutation()
 
   const customerName = useMemo(
     () => getCustomerDisplayName(customer),
     [customer],
   )
   const secondaryText = normalizePhoneNumber(customer?.phone) || customer?.email
-  const handleLogout = () => {
-    startTransition(async () => {
-      await signout()
-    })
+  const handleLogout = async () => {
+    try {
+      await logoutMutation.mutateAsync()
+      router.refresh()
+      router.replace("/account")
+    } catch {
+      toast.error(t("account.header.logoutFailed"))
+    }
   }
 
   if (route === "/account/checkout") {
@@ -108,7 +113,7 @@ const AccountNav = () => {
           <MobileAccountNavList
             route={route}
             onLogout={handleLogout}
-            isPending={isPending}
+            isPending={logoutMutation.isPending}
           />
         </div>
       </div>
@@ -137,12 +142,12 @@ const AccountNav = () => {
               size="md"
               className="w-full justify-start rounded-2xl px-3 font-bold text-slate-600 hover:bg-red-50 hover:text-red-600"
               onClick={handleLogout}
-              disabled={isPending}
+              disabled={logoutMutation.isPending}
               data-testid="logout-button"
             >
               <ArrowRightOnRectangle aria-hidden="true" />
               <span>
-                {isPending
+                {logoutMutation.isPending
                   ? t("account.header.loggingOut")
                   : t("account.logout")}
               </span>

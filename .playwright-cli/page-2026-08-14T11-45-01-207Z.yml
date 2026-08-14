@@ -1,0 +1,121 @@
+- generic [ref=f2e1]:
+  - main [ref=f2e2]:
+    - navigation "منو" [ref=f2e5]:
+      - generic [ref=f2e6]:
+        - link "سرزمین پنجه ها" [ref=f2e7] [cursor=pointer]:
+          - /url: /
+          - img "سرزمین پنجه ها" [ref=f2e8]
+        - generic [ref=f2e9]:
+          - list [ref=f2e11]:
+            - listitem [ref=f2e12]:
+              - link "سگ" [ref=f2e13] [cursor=pointer]:
+                - /url: /categories/dog
+            - listitem [ref=f2e15]:
+              - link "گربه" [ref=f2e16] [cursor=pointer]:
+                - /url: /categories/cat
+          - link "وبلاگ" [ref=f2e18] [cursor=pointer]:
+            - /url: /blog
+      - generic [ref=f2e19]:
+        - button "باز کردن منوی حساب 09123456787" [expanded] [ref=f2e21] [cursor=pointer]:
+          - generic [ref=f2e26]: "09123456787"
+        - button "سبد خرید" [ref=f2e30] [cursor=pointer]
+    - generic [ref=f2e32]:
+      - main [ref=f2e36]:
+        - generic [ref=f2e37]:
+          - heading "تسویه حساب" [level=1] [ref=f2e38]
+          - paragraph [ref=f2e39]: آدرس ارسال را انتخاب کنید و سپس سبد خرید خود را برای پرداخت بازبینی کنید.
+        - generic [ref=f2e40]:
+          - heading "سبد خرید شما خالی است" [level=2] [ref=f2e41]
+          - paragraph [ref=f2e42]: هنوز محصولی به سبد خرید اضافه نکرده‌اید. محصولات موردنیاز حیوان خانگی خود را ببینید و خرید را شروع کنید.
+      - generic [ref=f2e44]:
+        - generic [ref=f2e46]:
+          - article [ref=f2e47]:
+            - generic [ref=f2e53]:
+              - heading "محصولات اصیل" [level=3] [ref=f2e54]
+              - paragraph [ref=f2e55]: کالاها از تامین‌کنندگان معتبر تهیه می‌شوند.
+          - article [ref=f2e56]:
+            - generic [ref=f2e63]:
+              - heading "بازگشت آسان" [level=3] [ref=f2e64]
+              - paragraph [ref=f2e65]: فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود.
+          - article [ref=f2e66]:
+            - generic [ref=f2e72]:
+              - heading "بسته‌بندی دقیق" [level=3] [ref=f2e73]
+              - paragraph [ref=f2e74]: سفارش‌ها با دقت برای ارسال امن آماده می‌شوند.
+          - article [ref=f2e75]:
+            - generic [ref=f2e80]:
+              - heading "ارسال سریع" [level=3] [ref=f2e81]
+              - paragraph [ref=f2e82]: گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب.
+        - generic [ref=f2e83]:
+          - generic [ref=f2e84]:
+            - link "سرزمین پنجه ها" [ref=f2e85] [cursor=pointer]:
+              - /url: /
+              - img "سرزمین پنجه ها" [ref=f2e86]
+            - paragraph [ref=f2e87]: فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.
+            - generic [ref=f2e88]:
+              - generic [ref=f2e94]:
+                - generic [ref=f2e95]: ارتباط با پشتیبانی
+                - generic [ref=f2e96]: "آدرس دفتر یا انبار: TODO"
+              - generic [ref=f2e97]:
+                - generic [ref=f2e98]: "تلفن پشتیبانی: TODO"
+                - generic [ref=f2e99]: "ایمیل پشتیبانی: TODO"
+                - generic [ref=f2e100]: "ساعات پاسخ‌گویی: TODO"
+            - link [ref=f2e243] [cursor=pointer]:
+              - /url: https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF
+              - img "نماد اعتماد الکترونیکی فروشگاه سرزمین پنجه‌ها" [ref=f2e244]
+          - generic [ref=f2e101]:
+            - generic [ref=f2e102]:
+              - heading "سرزمین پنجه ها" [level=3] [ref=f2e103]
+              - list [ref=f2e104]:
+                - listitem [ref=f2e105]:
+                  - link "خانه" [ref=f2e106] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=f2e107]:
+                  - link "محصولات" [ref=f2e108] [cursor=pointer]:
+                    - /url: /categories
+                - listitem [ref=f2e109]:
+                  - link "وبلاگ" [ref=f2e110] [cursor=pointer]:
+                    - /url: /blog
+                - listitem [ref=f2e111]:
+                  - link "حساب کاربری" [ref=f2e112] [cursor=pointer]:
+                    - /url: /account
+            - generic [ref=f2e113]:
+              - heading "راهنما و پشتیبانی" [level=3] [ref=f2e114]
+              - list [ref=f2e115]:
+                - listitem [ref=f2e116]:
+                  - link "سبد خرید" [ref=f2e117] [cursor=pointer]:
+                    - /url: /cart
+                - listitem [ref=f2e118]:
+                  - link "روش‌های ارسال" [ref=f2e119] [cursor=pointer]:
+                    - /url: /shipping
+                - listitem [ref=f2e120]:
+                  - link "شرایط بازگشت کالا" [ref=f2e121] [cursor=pointer]:
+                    - /url: /returned
+        - generic [ref=f2e122]:
+          - paragraph [ref=f2e123]: © 2026 سرزمین پنجه ها. همه حقوق محفوظ است.
+          - paragraph [ref=f2e124]: ساخته شده با عشق برای حیوانات خانگی و همراهانشان.
+  - region "Notifications alt+T"
+  - button "Open Tanstack query devtools" [ref=f2e175] [cursor=pointer]
+  - generic [ref=f2e228] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=f2e229]
+    - generic [ref=f2e233]:
+      - button "Open issues overlay" [ref=f2e234]:
+        - generic [ref=f2e235]:
+          - generic [ref=f2e236]: "0"
+          - generic [ref=f2e237]: "1"
+        - generic [ref=f2e238]: Issue
+      - button "Collapse issues badge" [ref=f2e239]
+  - alert [ref=f2e242]
+  - dialog [ref=f2e246]:
+    - generic [ref=f2e253]:
+      - paragraph [ref=f2e254]: "09123456787"
+      - paragraph [ref=f2e255]: "09123456787"
+    - generic [ref=f2e256]:
+      - link "پروفایل" [ref=f2e257] [cursor=pointer]:
+        - /url: /account/profile
+      - link "آدرس‌ها" [ref=f2e262] [cursor=pointer]:
+        - /url: /account/addresses
+      - link "سفارش‌ها" [ref=f2e267] [cursor=pointer]:
+        - /url: /account/orders
+      - link "کیف پول" [ref=f2e273] [cursor=pointer]:
+        - /url: /account/wallet
+    - button "خروج" [active] [ref=f2e279] [cursor=pointer]

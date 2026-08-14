@@ -1,7 +1,6 @@
 "use client"
 
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@components/ui"
-import { signout } from "@lib/data/customer"
 import { t } from "@lib/i18n"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
@@ -9,7 +8,10 @@ import MapPin from "@modules/common/icons/map-pin"
 import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
 import Wallet from "@modules/common/icons/wallet"
-import { useState, useTransition } from "react"
+import { useCustomerLogoutMutation } from "@queries/customers"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
+import { toast } from "sonner"
 
 type UserAccountPopoverProps = {
   customerName: string
@@ -23,15 +25,21 @@ const UserAccountPopover = ({
   customerPhone,
 }: UserAccountPopoverProps) => {
   const [open, setOpen] = useState(false)
-  const [isPending, startTransition] = useTransition()
+  const router = useRouter()
+  const logoutMutation = useCustomerLogoutMutation()
 
   const close = () => setOpen(false)
   const secondaryText = customerPhone || customerEmail
 
-  const handleLogout = () => {
-    startTransition(async () => {
-      await signout()
-    })
+  const handleLogout = async () => {
+    try {
+      await logoutMutation.mutateAsync()
+      close()
+      router.refresh()
+      router.replace("/account")
+    } catch {
+      toast.error(t("account.header.logoutFailed"))
+    }
   }
 
   return (
@@ -130,12 +138,14 @@ const UserAccountPopover = ({
             size="md"
             className="w-full justify-start rounded-2xl px-3 text-sm font-bold text-slate-700 hover:text-red-600"
             onClick={handleLogout}
-            disabled={isPending}
+            disabled={logoutMutation.isPending}
             data-testid="nav-account-logout-button"
           >
             <ArrowRightOnRectangle aria-hidden="true" />
             <span>
-              {isPending ? t("account.header.loggingOut") : t("account.logout")}
+              {logoutMutation.isPending
+                ? t("account.header.loggingOut")
+                : t("account.logout")}
             </span>
           </Button>
         </div>

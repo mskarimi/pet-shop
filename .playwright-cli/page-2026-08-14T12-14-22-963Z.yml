@@ -1,0 +1,121 @@
+- generic [active] [ref=f4e1]:
+  - main [ref=f4e2]:
+    - navigation "منو" [ref=f4e5]:
+      - generic [ref=f4e6]:
+        - link "سرزمین پنجه ها" [ref=f4e7] [cursor=pointer]:
+          - /url: /
+          - img "سرزمین پنجه ها" [ref=f4e8]
+        - generic [ref=f4e9]:
+          - list [ref=f4e11]:
+            - listitem [ref=f4e12]:
+              - link "سگ" [ref=f4e13] [cursor=pointer]:
+                - /url: /categories/dog
+            - listitem [ref=f4e15]:
+              - link "گربه" [ref=f4e16] [cursor=pointer]:
+                - /url: /categories/cat
+          - link "وبلاگ" [ref=f4e18] [cursor=pointer]:
+            - /url: /blog
+      - generic [ref=f4e19]:
+        - link "ورود / ثبت‌نام" [ref=f4e836] [cursor=pointer]:
+          - /url: /account
+        - button "سبد خرید" [ref=f4e24] [cursor=pointer]
+    - generic [ref=f4e26]:
+      - generic [ref=f4e838]:
+        - generic [ref=f4e839]:
+          - generic [ref=f4e840]:
+            - paragraph [ref=f4e841]: ورود سریع و امن
+            - heading "با شماره موبایل وارد حساب سرزمین پنجه ها شوید." [level=2] [ref=f4e842]
+            - paragraph [ref=f4e843]: برای خرید سریع‌تر، پیگیری سفارش‌ها و مدیریت آدرس‌ها کافی است شماره موبایل خود را تأیید کنید.
+          - generic [ref=f4e844]:
+            - generic [ref=f4e845]: دریافت کد یک‌بارمصرف بدون نیاز به رمز عبور ثابت
+            - generic [ref=f4e846]: حفظ امنیت حساب با تأیید شماره موبایل در هر ورود
+            - generic [ref=f4e847]: ورود و ثبت‌نام در یک مسیر ساده برای همه مشتریان
+        - generic [ref=f4e848]:
+          - generic [ref=f4e849]:
+            - paragraph [ref=f4e850]: حساب کاربری
+            - heading "ورود یا ثبت‌نام" [level=1] [ref=f4e851]
+            - paragraph [ref=f4e852]: شماره موبایل خود را وارد کنید تا کد تأیید برای شما ارسال شود.
+          - generic [ref=f4e854]:
+            - text: شماره موبایل
+            - textbox "شماره موبایل" [ref=f4e855]:
+              - /placeholder: "09123456789"
+            - paragraph [ref=f4e856]: شماره موبایل ایران را با 09 وارد کنید.
+          - button "دریافت کد تأیید" [ref=f4e857] [cursor=pointer]
+      - generic [ref=f4e89]:
+        - generic [ref=f4e91]:
+          - article [ref=f4e92]:
+            - generic [ref=f4e98]:
+              - heading "محصولات اصیل" [level=3] [ref=f4e99]
+              - paragraph [ref=f4e100]: کالاها از تامین‌کنندگان معتبر تهیه می‌شوند.
+          - article [ref=f4e101]:
+            - generic [ref=f4e108]:
+              - heading "بازگشت آسان" [level=3] [ref=f4e109]
+              - paragraph [ref=f4e110]: فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود.
+          - article [ref=f4e111]:
+            - generic [ref=f4e117]:
+              - heading "بسته‌بندی دقیق" [level=3] [ref=f4e118]
+              - paragraph [ref=f4e119]: سفارش‌ها با دقت برای ارسال امن آماده می‌شوند.
+          - article [ref=f4e120]:
+            - generic [ref=f4e125]:
+              - heading "ارسال سریع" [level=3] [ref=f4e126]
+              - paragraph [ref=f4e127]: گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب.
+        - generic [ref=f4e128]:
+          - generic [ref=f4e129]:
+            - link "سرزمین پنجه ها" [ref=f4e130] [cursor=pointer]:
+              - /url: /
+              - img "سرزمین پنجه ها" [ref=f4e131]
+            - paragraph [ref=f4e132]: فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.
+            - generic [ref=f4e133]:
+              - generic [ref=f4e139]:
+                - generic [ref=f4e140]: ارتباط با پشتیبانی
+                - generic [ref=f4e141]: "آدرس دفتر یا انبار: TODO"
+              - generic [ref=f4e142]:
+                - generic [ref=f4e143]: "تلفن پشتیبانی: TODO"
+                - generic [ref=f4e144]: "ایمیل پشتیبانی: TODO"
+                - generic [ref=f4e145]: "ساعات پاسخ‌گویی: TODO"
+            - link [ref=f4e146] [cursor=pointer]:
+              - /url: https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF
+              - img "نماد اعتماد الکترونیکی فروشگاه سرزمین پنجه‌ها" [ref=f4e147]
+          - generic [ref=f4e148]:
+            - generic [ref=f4e149]:
+              - heading "سرزمین پنجه ها" [level=3] [ref=f4e150]
+              - list [ref=f4e151]:
+                - listitem [ref=f4e152]:
+                  - link "خانه" [ref=f4e153] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=f4e154]:
+                  - link "محصولات" [ref=f4e155] [cursor=pointer]:
+                    - /url: /categories
+                - listitem [ref=f4e156]:
+                  - link "وبلاگ" [ref=f4e157] [cursor=pointer]:
+                    - /url: /blog
+                - listitem [ref=f4e158]:
+                  - link "حساب کاربری" [ref=f4e159] [cursor=pointer]:
+                    - /url: /account
+            - generic [ref=f4e160]:
+              - heading "راهنما و پشتیبانی" [level=3] [ref=f4e161]
+              - list [ref=f4e162]:
+                - listitem [ref=f4e163]:
+                  - link "سبد خرید" [ref=f4e164] [cursor=pointer]:
+                    - /url: /cart
+                - listitem [ref=f4e165]:
+                  - link "روش‌های ارسال" [ref=f4e166] [cursor=pointer]:
+                    - /url: /shipping
+                - listitem [ref=f4e167]:
+                  - link "شرایط بازگشت کالا" [ref=f4e168] [cursor=pointer]:
+                    - /url: /returned
+        - generic [ref=f4e169]:
+          - paragraph [ref=f4e170]: © 2026 سرزمین پنجه ها. همه حقوق محفوظ است.
+          - paragraph [ref=f4e171]: ساخته شده با عشق برای حیوانات خانگی و همراهانشان.
+  - region "Notifications alt+T"
+  - button "Open Tanstack query devtools" [ref=f4e787] [cursor=pointer]
+  - generic [ref=f4e363] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=f4e364]
+    - generic [ref=f4e368]:
+      - button "Open issues overlay" [ref=f4e369]:
+        - generic [ref=f4e370]:
+          - generic [ref=f4e371]: "0"
+          - generic [ref=f4e372]: "1"
+        - generic [ref=f4e373]: Issue
+      - button "Collapse issues badge" [ref=f4e374]
+  - alert [ref=f4e377]: ورود یا ثبت‌نام

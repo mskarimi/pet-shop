@@ -4,7 +4,6 @@ import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
 import { customerService } from "@lib/api/services/customers"
-import { redirect } from "next/navigation"
 import {
   CACHE_TAGS,
   getStoreRequestHeaders,
@@ -113,8 +112,6 @@ export async function signout(_countryCode?: string) {
 
   await removeCartId()
   await revalidateCacheTag(CACHE_TAGS.carts)
-
-  redirect("/account")
 }
 
 export async function transferCart() {

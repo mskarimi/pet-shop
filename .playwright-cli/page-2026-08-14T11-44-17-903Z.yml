@@ -1,0 +1,117 @@
+- generic [ref=f1e1]:
+  - main [ref=f1e2]:
+    - navigation "منو" [ref=f1e5]:
+      - generic [ref=f1e6]:
+        - link "سرزمین پنجه ها" [ref=f1e7] [cursor=pointer]:
+          - /url: /
+          - img "سرزمین پنجه ها" [ref=f1e8]
+        - generic [ref=f1e9]:
+          - list [ref=f1e11]:
+            - listitem [ref=f1e12]:
+              - link "سگ" [ref=f1e13] [cursor=pointer]:
+                - /url: /categories/dog
+            - listitem [ref=f1e15]:
+              - link "گربه" [ref=f1e16] [cursor=pointer]:
+                - /url: /categories/cat
+          - link "وبلاگ" [ref=f1e18] [cursor=pointer]:
+            - /url: /blog
+      - generic [ref=f1e19]:
+        - link "ورود / ثبت‌نام" [ref=f1e21] [cursor=pointer]:
+          - /url: /account
+        - button "سبد خرید" [ref=f1e24] [cursor=pointer]
+    - generic [ref=f1e26]:
+      - generic [ref=f1e31]:
+        - generic [ref=f1e32]:
+          - generic [ref=f1e33]:
+            - paragraph [ref=f1e34]: ورود سریع و امن
+            - heading "با شماره موبایل وارد حساب سرزمین پنجه ها شوید." [level=2] [ref=f1e35]
+            - paragraph [ref=f1e36]: برای خرید سریع‌تر، پیگیری سفارش‌ها و مدیریت آدرس‌ها کافی است شماره موبایل خود را تأیید کنید.
+          - generic [ref=f1e37]:
+            - generic [ref=f1e38]: دریافت کد یک‌بارمصرف بدون نیاز به رمز عبور ثابت
+            - generic [ref=f1e39]: حفظ امنیت حساب با تأیید شماره موبایل در هر ورود
+            - generic [ref=f1e40]: ورود و ثبت‌نام در یک مسیر ساده برای همه مشتریان
+        - generic [ref=f1e41]:
+          - generic [ref=f1e42]:
+            - paragraph [ref=f1e43]: حساب کاربری
+            - heading "کد تأیید را وارد کنید" [level=1] [ref=f1e244]
+            - paragraph [ref=f1e45]: کد ارسال‌شده به 09123456787 را وارد کنید.
+          - generic [ref=f1e47]:
+            - generic [ref=f1e245]:
+              - generic [ref=f1e246]: کد تأیید به 09123456787 ارسال شد.
+              - button "تغییر شماره" [ref=f1e247] [cursor=pointer]
+            - generic [ref=f1e248]:
+              - text: کد تأیید
+              - textbox "کد تأیید" [active] [ref=f1e249]
+            - button "ارسال دوباره تا 120 ثانیه دیگر" [disabled] [ref=f1e251]
+          - status [ref=f1e252]: کد تأیید برای شما ارسال شد.
+          - button "تأیید و ورود" [ref=f1e253] [cursor=pointer]
+      - generic [ref=f1e52]:
+        - generic [ref=f1e54]:
+          - article [ref=f1e55]:
+            - generic [ref=f1e61]:
+              - heading "محصولات اصیل" [level=3] [ref=f1e62]
+              - paragraph [ref=f1e63]: کالاها از تامین‌کنندگان معتبر تهیه می‌شوند.
+          - article [ref=f1e64]:
+            - generic [ref=f1e71]:
+              - heading "بازگشت آسان" [level=3] [ref=f1e72]
+              - paragraph [ref=f1e73]: فرآیند بازگشت سفارش به‌صورت شفاف پیگیری می‌شود.
+          - article [ref=f1e74]:
+            - generic [ref=f1e80]:
+              - heading "بسته‌بندی دقیق" [level=3] [ref=f1e81]
+              - paragraph [ref=f1e82]: سفارش‌ها با دقت برای ارسال امن آماده می‌شوند.
+          - article [ref=f1e83]:
+            - generic [ref=f1e88]:
+              - heading "ارسال سریع" [level=3] [ref=f1e89]
+              - paragraph [ref=f1e90]: گزینه‌های ارسال سریع یا رایگان برای سفارش‌های منتخب.
+        - generic [ref=f1e91]:
+          - generic [ref=f1e92]:
+            - link "سرزمین پنجه ها" [ref=f1e93] [cursor=pointer]:
+              - /url: /
+              - img "سرزمین پنجه ها" [ref=f1e94]
+            - paragraph [ref=f1e95]: فروشگاه آنلاین محصولات حیوانات خانگی برای خرید غذا، تشویقی، لوازم مراقبت، اسباب‌بازی و ملزومات روزمره دوست کوچک شما.
+            - generic [ref=f1e96]:
+              - generic [ref=f1e102]:
+                - generic [ref=f1e103]: ارتباط با پشتیبانی
+                - generic [ref=f1e104]: "آدرس دفتر یا انبار: TODO"
+              - generic [ref=f1e105]:
+                - generic [ref=f1e106]: "تلفن پشتیبانی: TODO"
+                - generic [ref=f1e107]: "ایمیل پشتیبانی: TODO"
+                - generic [ref=f1e108]: "ساعات پاسخ‌گویی: TODO"
+            - link [ref=f1e109] [cursor=pointer]:
+              - /url: https://trustseal.enamad.ir/?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF
+              - img "نماد اعتماد الکترونیکی فروشگاه سرزمین پنجه‌ها" [ref=f1e110]
+          - generic [ref=f1e111]:
+            - generic [ref=f1e112]:
+              - heading "سرزمین پنجه ها" [level=3] [ref=f1e113]
+              - list [ref=f1e114]:
+                - listitem [ref=f1e115]:
+                  - link "خانه" [ref=f1e116] [cursor=pointer]:
+                    - /url: /
+                - listitem [ref=f1e117]:
+                  - link "محصولات" [ref=f1e118] [cursor=pointer]:
+                    - /url: /categories
+                - listitem [ref=f1e119]:
+                  - link "وبلاگ" [ref=f1e120] [cursor=pointer]:
+                    - /url: /blog
+                - listitem [ref=f1e121]:
+                  - link "حساب کاربری" [ref=f1e122] [cursor=pointer]:
+                    - /url: /account
+            - generic [ref=f1e123]:
+              - heading "راهنما و پشتیبانی" [level=3] [ref=f1e124]
+              - list [ref=f1e125]:
+                - listitem [ref=f1e126]:
+                  - link "سبد خرید" [ref=f1e127] [cursor=pointer]:
+                    - /url: /cart
+                - listitem [ref=f1e128]:
+                  - link "روش‌های ارسال" [ref=f1e129] [cursor=pointer]:
+                    - /url: /shipping
+                - listitem [ref=f1e130]:
+                  - link "شرایط بازگشت کالا" [ref=f1e131] [cursor=pointer]:
+                    - /url: /returned
+        - generic [ref=f1e132]:
+          - paragraph [ref=f1e133]: © 2026 سرزمین پنجه ها. همه حقوق محفوظ است.
+          - paragraph [ref=f1e134]: ساخته شده با عشق برای حیوانات خانگی و همراهانشان.
+  - region "Notifications alt+T"
+  - button "Open Tanstack query devtools" [ref=f1e185] [cursor=pointer]
+  - button "Open Next.js Dev Tools" [ref=f1e239] [cursor=pointer]
+  - alert [ref=f1e243]
