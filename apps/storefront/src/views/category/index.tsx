@@ -7,7 +7,7 @@ import {
 } from "@lib/breadcrumbs"
 import { t } from "@lib/i18n"
 import { DEFAULT_CATEGORY_SORT } from "./constants"
-import { CategoryProductsSection } from "./sections/category-products-section"
+import { CategoryProductsSection } from "@views/category/sections"
 import type { CategoryTemplateProps } from "./types"
 import {
   flattenCategories,

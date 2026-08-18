@@ -170,16 +170,32 @@ export const getRowHeightCount = (width: number) => {
     return 380
   }
 
-  if (width >= 550) {
+  if (width >= 780) {
+    return 450
+  }
+
+  if (width >= 620) {
     return 430
+  }
+
+  if (width >= 550) {
+    return 380
   }
 
   if (width >= 420) {
     return 350
   }
 
+  if (width >= 380) {
+    return 460
+  }
+
   if (width >= 350) {
     return 430
+  }
+
+  if (width >= 300) {
+    return 410
   }
   return 380
 }
