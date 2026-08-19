@@ -5,13 +5,13 @@
 ## Contract and rendering
 
 - `STRAPI_INTERNAL_URL` is server-only and absolute; optional `STRAPI_API_TOKEN` must be read-only. Fetch only `status=published`, use explicit relation/component population, and map Strapi 5 payloads once. Never expose author email, raw wire shapes, tokens, or drafts.
-- Article blocks are Strapi Markdown/media/quote/slider components. `react-markdown` plus `remark-gfm` renders CommonMark/GFM; raw HTML is skipped, link schemes are validated, and external links receive `noopener noreferrer`. Do not introduce `dangerouslySetInnerHTML` for editorial content.
+- Article blocks and short Site CMS Markdown use `react-markdown` plus `remark-gfm`; raw HTML is skipped, link schemes are validated, and external links receive `noopener noreferrer`. Do not introduce `dangerouslySetInnerHTML` for editorial content.
 - Relative and trusted legacy media URLs normalize to `/media/content/*` in `src/lib/strapi/media.ts`; external and signed URLs remain unchanged. Covers are optional.
 - Listing metadata does not fetch article blocks. Detail metadata/page calls share React request memoization. ISR is one hour with `strapi:*` tags.
 
 ## Publishing and operations
 
-- Public Strapi role: published `find`/`findOne` for article/category only; no author route or write action. See [CMS permissions](../../cms/docs/auth-permissions/README.md).
+- Public Strapi role: published Article/Category reads plus Home/FAQ/Shipping/Return reads needed by server delivery; no browser FAQ route, author route, or write action. See [CMS permissions](../../cms/docs/auth-permissions/README.md).
 - Configure Strapi publish/unpublish webhooks to the compatible `POST /api/strapi/revalidate` path with `x-strapi-revalidate-secret`; canonical Next ownership is `/api/app/strapi/revalidate`. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
 - Preview is deliberately out of scope. Drafts are never fetched by storefront routes and must not be indexed.
 - Sitemap includes published blog/category/article URLs and omits SEO `noIndex`. Pagination URLs are canonical to their own `?page=N` URL; malformed page input becomes page one.

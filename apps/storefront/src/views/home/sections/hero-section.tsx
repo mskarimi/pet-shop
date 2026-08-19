@@ -1,4 +1,5 @@
 import { Button, Container } from "@components/ui"
+import { EditorialMarkdown } from "@components/editorial-markdown"
 import type { StoreProductCategory } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import BrandLogo from "@modules/common/components/logo"
@@ -32,9 +33,10 @@ export function HeroSection({
               <h1 className="mt-3 text-3xl-semi small:text-[44px] small:leading-[1.3]">
                 {hero?.title ?? t("home.heroTitle")}
               </h1>
-              <p className="mt-4 max-w-xl text-base-regular leading-7 text-primary-foreground/85">
-                {hero?.description ?? t("home.heroDescription")}
-              </p>
+              <EditorialMarkdown
+                source={hero?.description ?? t("home.heroDescription")}
+                className="mt-4 max-w-xl text-base-regular text-primary-foreground/85"
+              />
               <div className="mt-7 flex flex-wrap gap-3">
                 <Link href={hero?.primaryCtaHref ?? "/categories"}>
                   <Button size="lg" variant="secondary">

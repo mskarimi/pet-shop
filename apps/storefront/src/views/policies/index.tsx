@@ -1,4 +1,5 @@
 import { Breadcrumb, type BreadcrumbItem, Container } from "@components/ui"
+import { EditorialMarkdown } from "@components/editorial-markdown"
 import { t } from "@lib/i18n"
 import { ArrowLeft, CheckCircle, InformationCircle } from "@medusajs/icons"
 import Link from "next/link"
@@ -27,9 +28,10 @@ const Section = ({ title, description, items }: PolicyListSection) => (
   <section className="rounded-large border border-border bg-card p-5 shadow-sm small:p-7">
     <h2 className="text-xl-semi text-foreground">{title}</h2>
     {description ? (
-      <p className="mt-3 max-w-3xl text-base-regular leading-8 text-muted-foreground">
-        {description}
-      </p>
+      <EditorialMarkdown
+        source={description}
+        className="mt-3 max-w-3xl text-base-regular text-muted-foreground"
+      />
     ) : null}
     <ul className="mt-5 grid gap-3" role="list">
       {items.map((item) => (
@@ -41,7 +43,7 @@ const Section = ({ title, description, items }: PolicyListSection) => (
             className="mt-1 size-5 shrink-0 text-primary"
             aria-hidden="true"
           />
-          <span>{item}</span>
+          <EditorialMarkdown source={item} />
         </li>
       ))}
     </ul>
@@ -75,9 +77,10 @@ export function PolicyPage({
           <h1 className="mt-3 max-w-3xl text-3xl-semi text-foreground">
             {title}
           </h1>
-          <p className="mt-4 max-w-3xl text-base-regular leading-8 text-muted-foreground small:text-large-regular">
-            {description}
-          </p>
+          <EditorialMarkdown
+            source={description}
+            className="mt-4 max-w-3xl text-base-regular text-muted-foreground small:text-large-regular"
+          />
         </header>
 
         <section
@@ -96,9 +99,10 @@ export function PolicyPage({
               >
                 {introductionTitle}
               </h2>
-              <p className="mt-2 max-w-4xl text-base-regular leading-8 text-foreground">
-                {introduction}
-              </p>
+              <EditorialMarkdown
+                source={introduction}
+                className="mt-2 max-w-4xl text-base-regular text-foreground"
+              />
             </div>
           </div>
         </section>
@@ -128,9 +132,10 @@ export function PolicyPage({
                 >
                   {index + 1}
                 </span>
-                <p className="pt-1 text-base-regular leading-7 text-foreground">
-                  {step}
-                </p>
+                <EditorialMarkdown
+                  source={step}
+                  className="pt-1 text-base-regular text-foreground"
+                />
               </li>
             ))}
           </ol>
@@ -143,9 +148,10 @@ export function PolicyPage({
               className="rounded-large border border-border bg-card p-5 small:p-7"
             >
               <h2 className="text-xl-semi text-foreground">{note.title}</h2>
-              <p className="mt-3 text-base-regular leading-8 text-muted-foreground">
-                {note.description}
-              </p>
+              <EditorialMarkdown
+                source={note.description}
+                className="mt-3 text-base-regular text-muted-foreground"
+              />
             </section>
           ))}
         </div>
@@ -153,9 +159,10 @@ export function PolicyPage({
         <aside className="mt-6 rounded-large bg-primary p-6 text-primary-foreground small:mt-8 small:flex small:items-center small:justify-between small:gap-8 small:p-8">
           <div>
             <h2 className="text-xl-semi">{related.label}</h2>
-            <p className="mt-2 max-w-2xl text-base-regular leading-7 text-primary-foreground/85">
-              {related.description}
-            </p>
+            <EditorialMarkdown
+              source={related.description}
+              className="mt-2 max-w-2xl text-base-regular text-primary-foreground/85"
+            />
           </div>
           <Link
             href={related.href}

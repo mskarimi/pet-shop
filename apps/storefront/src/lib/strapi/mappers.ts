@@ -149,10 +149,9 @@ export const mapHomePage = (value: unknown): HomePage => {
           title: heroTitle,
           description: text(heroSource?.description),
           primaryCtaLabel: text(heroSource?.primaryCtaLabel),
-          primaryCtaHref:
-            primaryCtaHref?.startsWith("/") && !primaryCtaHref.startsWith("//")
-              ? primaryCtaHref
-              : null,
+          primaryCtaHref: /^\/(?![\\/])/.test(primaryCtaHref ?? "")
+            ? primaryCtaHref
+            : null,
           image: toMedia(heroSource?.image),
         }
       : null,
@@ -215,10 +214,7 @@ export const mapPolicyPage = (value: unknown): PolicyPage => {
     related:
       relatedHref && relatedLabel
         ? {
-            href:
-              relatedHref.startsWith("/") && !relatedHref.startsWith("//")
-                ? relatedHref
-                : "/",
+            href: /^\/(?![\\/])/.test(relatedHref) ? relatedHref : "/",
             label: relatedLabel,
             description: text(relatedSource?.description),
           }

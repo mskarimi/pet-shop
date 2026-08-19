@@ -1,6 +1,7 @@
 "use client"
 
 import * as AccordionPrimitive from "@radix-ui/react-accordion"
+import { EditorialMarkdown } from "@components/editorial-markdown"
 
 export type FaqItem = {
   id: string
@@ -37,9 +38,10 @@ export function HomeFaqAccordion({ items }: { items: FaqItem[] }) {
             forceMount
             className="overflow-hidden data-[state=closed]:hidden"
           >
-            <p className="border-t border-border bg-muted/60 px-5 py-4 text-base-regular leading-7 text-muted-foreground small:px-6">
-              {item.answer}
-            </p>
+            <EditorialMarkdown
+              source={item.answer}
+              className="border-t border-border bg-muted/60 px-5 py-4 text-base-regular text-muted-foreground small:px-6"
+            />
           </AccordionPrimitive.Content>
         </AccordionPrimitive.Item>
       ))}

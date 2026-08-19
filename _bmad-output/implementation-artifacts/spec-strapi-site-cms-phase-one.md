@@ -69,6 +69,11 @@ context:
 - Given a scoped publish/unpublish webhook, when its secret is valid, then only the relevant tags/routes and sitemap are revalidated; an invalid secret changes nothing.
 - Given Strapi is unavailable, when Home, Shipping, or Return is requested, then no commerce path breaks and a safe local fallback/omission renders without raw HTML or secret leakage.
 
+### Review Findings
+
+- [x] [Review][Patch] Render short Site CMS Markdown safely [apps/storefront/src/views/home/sections/home-faq-accordion.tsx:38] — added a constrained `react-markdown` renderer that skips raw HTML, blocks images, validates links, and preserves policy heading structure.
+- [x] [Review][Patch] Reject slash-backslash local links [apps/storefront/src/lib/strapi/mappers.ts:152] — CTA mappers now reject protocol-relative and backslash-prefixed external URL forms.
+
 ## Design Notes
 
 Use one compact `sections.policy-content` component (repeatable structured sections with title, description, list items, steps, and notes as needed) only if it maps directly to the existing `PolicyPage` props; it is a shared schema component, not a generic block/page builder. Related-page links are explicit local href/label/description fields so policy pages do not create circular Strapi relations or introduce navigation ownership.
