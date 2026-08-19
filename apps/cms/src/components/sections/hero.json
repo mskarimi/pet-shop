@@ -1,0 +1,22 @@
+{
+  "collectionName": "components_sections_heroes",
+  "info": {
+    "displayName": "Hero",
+    "icon": "landscape",
+    "description": "Editable editorial copy, call to action, and image for the Home Page"
+  },
+  "options": {},
+  "attributes": {
+    "eyebrow": { "type": "string", "required": false },
+    "title": { "type": "string", "required": true },
+    "description": { "type": "text", "required": false },
+    "primaryCtaLabel": { "type": "string", "required": false },
+    "primaryCtaHref": { "type": "string", "required": false },
+    "image": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images"]
+    }
+  }
+}

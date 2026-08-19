@@ -1,0 +1,14 @@
+{
+  "collectionName": "components_sections_policy_contents",
+  "info": {
+    "displayName": "Policy content",
+    "icon": "bulletList",
+    "description": "A titled policy section with optional plain-text items"
+  },
+  "options": {},
+  "attributes": {
+    "title": { "type": "string", "required": false },
+    "description": { "type": "text", "required": false },
+    "items": { "type": "json", "required": false }
+  }
+}

@@ -13,6 +13,12 @@
 3. Test on a safe database copy; protect production backups and never edit data blindly.
 4. Add and document a project migration when data transformation is required.
 
+## Site CMS rollout
+
+The Home Page, FAQ, Shipping Page, Return Page, and `sections.*` schemas are additive. The local workspace has no configured CMS database file and the disposable example seed contains none of these types. Before production deployment, audit a safe copy to confirm their target tables/records are absent; otherwise backfill `faq.question`, `faq.answer`, and `hero.title` before enforcing their requiredness.
+
+Deploy only against a backed-up/safe copy first, then verify schema synchronization creates the new tables and relations. Create and publish the three page records and FAQs after deployment; test that an unpublished FAQ linked to published Home is absent from the public Home response. Rollback is application/schema rollback plus restoring the pre-rollout backup if schema reversal is needed—do not delete editorial records. A future required-field or relation change requires a fresh safe-copy audit, approved backfill, and tested rollback plan.
+
 ## Blog schema rollout
 
 The blog contract makes article `title`, `description`, `slug`, `category`, and `blocks`, plus category `name`/`slug`, required. Before deploying schema changes, query a safe copy for null/empty values and duplicate UIDs, backfill approved values, and verify draft and published records separately. Backup before rollout; rollback is restoring the prior schema/database backup, not deleting editorial records. New optional SEO/image/featured fields require no backfill.

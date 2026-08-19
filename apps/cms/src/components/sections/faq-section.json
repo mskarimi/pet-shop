@@ -1,0 +1,13 @@
+{
+  "collectionName": "components_sections_faq_sections",
+  "info": {
+    "displayName": "FAQ section",
+    "icon": "question",
+    "description": "Heading and introduction for the Home Page FAQ entries"
+  },
+  "options": {},
+  "attributes": {
+    "title": { "type": "string", "required": false },
+    "description": { "type": "text", "required": false }
+  }
+}

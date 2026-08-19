@@ -4,7 +4,7 @@ Application types use Strapi core routers/controllers/services. Article adds one
 
 ## REST contract
 
-- Core REST resources: `/api/articles`, `/api/authors`, `/api/categories`, `/api/global`, `/api/about`.
+- Core REST resources: `/api/articles`, `/api/authors`, `/api/categories`, `/api/global`, `/api/about`, `/api/home-page`, `/api/shipping-page`, `/api/return-page`, `/api/faqs`.
 - REST config: default limit `25`, maximum `100`, `withCount: true` (`config/api.ts`).
 - Relations, media, and dynamic-zone components require Strapi query population; callers must request and handle only the fields they need.
 - `article` draft/publish state affects its public result. Category and author are non-draft editorial reference types.
@@ -12,6 +12,12 @@ Application types use Strapi core routers/controllers/services. Article adds one
 - Do not expose `/api/authors` publicly: article consumers may populate only `author.name` and `author.avatar`; `author.email` is private regardless.
 - `shared.rich-text.body` is Markdown. It is a typed dynamic-zone value, not an HTML contract.
 - Exact generated response shape, filters, population syntax, status behavior, and auth are Strapi-version dependent; verify against the running CMS and schemas before changing a consumer.
+
+## Site CMS public reads
+
+- Storefront uses published-only `home-page`, `shipping-page`, and `return-page` reads with explicit fields/population. Home explicitly populates and sorts its published `faqs` relation; it is the only storefront FAQ read path.
+- Populate only `hero`, `faqs`, `sections`, `notes`, `related`, and `seo` as needed. Never use `populate=*`; validate JSON arrays and media before rendering.
+- `faq` has no standalone storefront endpoint or consumer. Its Public `find` action exists only to authorize the published Home relation; `faq.findOne` and all public writes remain disabled.
 
 ## Article view increment
 

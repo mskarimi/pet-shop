@@ -6,12 +6,19 @@ import {
   useHomeNewestProductsQuery,
 } from "@queries/home"
 import { getCategoryTree } from "@views/category/utils"
+import type { HomeHero } from "@lib/strapi/types"
 
 import { CategoryDiscovery } from "./sections/category-discovery"
 import { HeroSection } from "./sections/hero-section"
 import { ProductShowcase } from "./sections/product-showcase"
 
-export function HomeContent({ regionId }: { regionId: string }) {
+export function HomeContent({
+  regionId,
+  hero,
+}: {
+  regionId: string
+  hero?: HomeHero | null
+}) {
   const { data: categories = [] } = useHomeCategoriesQuery()
   const { data: products = [] } = useHomeNewestProductsQuery(regionId)
   const rootCategories = getCategoryTree(categories).sort(
@@ -23,7 +30,7 @@ export function HomeContent({ regionId }: { regionId: string }) {
 
   return (
     <>
-      <HeroSection rootCategories={rootCategories} />
+      <HeroSection rootCategories={rootCategories} hero={hero} />
       <CategoryDiscovery rootCategories={rootCategories} />
       <ProductShowcase
         title={t("home.newArrivalsTitle")}

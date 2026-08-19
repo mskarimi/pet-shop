@@ -4,8 +4,15 @@ import { cache } from "react"
 
 import { getContentBaseUrl } from "@lib/routing/urls"
 
-import { mapArticle, mapCategory } from "./mappers"
-import type { Article, ArticleCategory, Paginated, Pagination } from "./types"
+import { mapArticle, mapCategory, mapHomePage, mapPolicyPage } from "./mappers"
+import type {
+  Article,
+  ArticleCategory,
+  HomePage,
+  Paginated,
+  Pagination,
+  PolicyPage,
+} from "./types"
 
 export const STRAPI_REVALIDATE_SECONDS = 3600
 export const HOMEPAGE_ARTICLES_REVALIDATE_SECONDS = 600
@@ -61,6 +68,15 @@ const list = async <T>(
   const raw = await request<RawList>(path, tags, revalidate)
   if (!Array.isArray(raw.data)) throw new Error("Invalid Strapi response")
   return { data: raw.data.map(mapper), pagination: pagination(raw.meta) }
+}
+
+const single = async <T>(
+  path: string,
+  mapper: (value: unknown) => T,
+  tags: string[],
+): Promise<T | null> => {
+  const raw = await request<{ data?: unknown }>(path, tags)
+  return raw.data ? mapper(raw.data) : null
 }
 
 const articleFields = {
@@ -123,7 +139,11 @@ export const listNewestHomepageArticles = cache(
       await list(
         `/api/articles${query({ status: "published", "pagination[pageSize]": HOMEPAGE_CANDIDATE_COUNT, "sort[0]": "publishedAt:desc", "sort[1]": "createdAt:desc", ...cardPopulate })}`,
         mapArticle,
-        ["strapi:articles", "strapi:homepage-articles", "strapi:homepage-newest"],
+        [
+          "strapi:articles",
+          "strapi:homepage-articles",
+          "strapi:homepage-newest",
+        ],
         HOMEPAGE_ARTICLES_REVALIDATE_SECONDS,
       )
     ).data,
@@ -134,7 +154,11 @@ export const listMostViewedHomepageArticles = cache(
       await list(
         `/api/articles${query({ status: "published", "pagination[pageSize]": HOMEPAGE_CANDIDATE_COUNT, "sort[0]": "viewCount:desc", "sort[1]": "publishedAt:desc", "sort[2]": "createdAt:desc", ...cardPopulate })}`,
         mapArticle,
-        ["strapi:articles", "strapi:homepage-articles", "strapi:homepage-popular"],
+        [
+          "strapi:articles",
+          "strapi:homepage-articles",
+          "strapi:homepage-popular",
+        ],
         HOMEPAGE_ARTICLES_REVALIDATE_SECONDS,
       )
     ).data,
@@ -198,4 +222,74 @@ export const listSitemapArticles = cache(
       mapArticle,
       ["strapi:articles", "strapi:sitemap", `strapi:sitemap:${page}`],
     ),
+)
+
+const homePagePopulate = {
+  "fields[0]": "updatedAt",
+  "populate[hero][fields][0]": "eyebrow",
+  "populate[hero][fields][1]": "title",
+  "populate[hero][fields][2]": "description",
+  "populate[hero][fields][3]": "primaryCtaLabel",
+  "populate[hero][fields][4]": "primaryCtaHref",
+  "populate[hero][populate][image][fields][0]": "url",
+  "populate[hero][populate][image][fields][1]": "alternativeText",
+  "populate[hero][populate][image][fields][2]": "width",
+  "populate[hero][populate][image][fields][3]": "height",
+  "populate[faqSection][fields][0]": "title",
+  "populate[faqSection][fields][1]": "description",
+  "populate[faqs][status]": "published",
+  "populate[faqs][fields][0]": "question",
+  "populate[faqs][fields][1]": "answer",
+  "populate[faqs][fields][2]": "sortOrder",
+  "populate[faqs][fields][3]": "publishedAt",
+  "populate[faqs][sort][0]": "sortOrder:asc",
+  ...seoPopulate,
+}
+
+const policyPagePopulate = {
+  "fields[0]": "eyebrow",
+  "fields[1]": "title",
+  "fields[2]": "description",
+  "fields[3]": "introductionTitle",
+  "fields[4]": "introduction",
+  "fields[5]": "stepsTitle",
+  "fields[6]": "steps",
+  "fields[7]": "updatedAt",
+  "populate[sections][fields][0]": "title",
+  "populate[sections][fields][1]": "description",
+  "populate[sections][fields][2]": "items",
+  "populate[notes][fields][0]": "title",
+  "populate[notes][fields][1]": "description",
+  "populate[related][fields][0]": "href",
+  "populate[related][fields][1]": "label",
+  "populate[related][fields][2]": "description",
+  ...seoPopulate,
+}
+
+export const getPublishedHomePage = cache(
+  async (): Promise<HomePage | null> =>
+    single(
+      `/api/home-page${query({ status: "published", ...homePagePopulate })}`,
+      mapHomePage,
+      ["strapi:home", "strapi:faq"],
+    ),
+)
+
+const getPublishedPolicyPage = (path: string, tag: string) =>
+  cache(
+    async (): Promise<PolicyPage | null> =>
+      single(
+        `${path}${query({ status: "published", ...policyPagePopulate })}`,
+        mapPolicyPage,
+        [tag],
+      ),
+  )
+
+export const getPublishedShippingPage = getPublishedPolicyPage(
+  "/api/shipping-page",
+  "strapi:shipping",
+)
+export const getPublishedReturnPage = getPublishedPolicyPage(
+  "/api/return-page",
+  "strapi:return",
 )

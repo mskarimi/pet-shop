@@ -1,5 +1,6 @@
 import { Container } from "@components/ui"
 import { t } from "@lib/i18n"
+import type { HomePage } from "@lib/strapi/types"
 
 import { HomeFaqAccordion, type FaqItem } from "./home-faq-accordion"
 
@@ -26,7 +27,15 @@ const faqItems: FaqItem[] = [
   },
 ]
 
-export function HomeFaqSection() {
+export function HomeFaqSection({ homePage }: { homePage?: HomePage | null }) {
+  const items = homePage?.faqs.length
+    ? homePage.faqs.map(({ id, question, answer }) => ({
+        id,
+        question,
+        answer,
+      }))
+    : faqItems
+
   return (
     <section className="py-8 small:py-12" aria-labelledby="home-faq-title">
       <Container>
@@ -36,14 +45,14 @@ export function HomeFaqSection() {
               id="home-faq-title"
               className="text-2xl-semi small:text-3xl-semi"
             >
-              {t("home.faq.title")}
+              {homePage?.faqSection?.title ?? t("home.faq.title")}
             </h2>
             <p className="mt-3 max-w-md text-base-regular leading-7 text-primary-foreground/85">
-              {t("home.faq.description")}
+              {homePage?.faqSection?.description ?? t("home.faq.description")}
             </p>
           </div>
           <div className="small:col-span-7">
-            <HomeFaqAccordion items={faqItems} />
+            <HomeFaqAccordion items={items} />
           </div>
         </div>
       </Container>

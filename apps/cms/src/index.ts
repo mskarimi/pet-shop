@@ -1,5 +1,5 @@
-import type { Core } from '@strapi/strapi';
-import { reconcilePublicBlogPermissions } from './bootstrap/reconcile-public-blog-permissions';
+import type { Core } from "@strapi/strapi";
+import { reconcilePublicContentPermissions } from "./bootstrap/reconcile-public-content-permissions";
 
 export default {
   /**
@@ -18,9 +18,9 @@ export default {
    * run jobs, or perform some special logic.
    */
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
-    const { created, reused } = await reconcilePublicBlogPermissions(strapi);
+    const { created, reused } = await reconcilePublicContentPermissions(strapi);
     strapi.log.info(
-      `[public-blog-permissions] reconciliation complete: created=${created}, reused=${reused}`
+      `[public-content-permissions] reconciliation complete: created=${created}, reused=${reused}`,
     );
   },
 };

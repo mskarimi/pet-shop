@@ -8,18 +8,18 @@
 
 ## Layout
 
-| Path | Responsibility |
-| --- | --- |
-| `src/api` | Five content types; Article adds one controlled atomic view-increment route/service while other behavior uses core APIs. |
-| `src/components/shared` | Reusable dynamic-zone and SEO components. |
-| `config` | Server, admin secrets, REST limits, database, middleware, plugin configuration. |
-| `scripts/seed.js`, `data/` | Example content/media importer. |
-| `src/index.ts` | Empty register hook plus the production Public-role blog-permission bootstrap. |
+| Path                               | Responsibility                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `src/api`                          | Nine content types; Article adds one controlled atomic view-increment route/service while other behavior uses core APIs. |
+| `src/components/{shared,sections}` | Reusable blog/SEO and explicit Site CMS components; no site-wide page builder.                                           |
+| `config`                           | Server, admin secrets, REST limits, database, middleware, plugin configuration.                                          |
+| `scripts/seed.js`, `data/`         | Example content/media importer.                                                                                          |
+| `src/index.ts`                     | Empty register hook plus additive production Public-role content-read reconciliation.                                    |
 
 ## Boundaries
 
 - `src/extensions` has no implementation; no custom admin/plugin extension is active.
-- `config/plugins.ts` is empty. Cloud and Users & Permissions are installed; the latter supports the production bootstrap that reconciles only anonymous Article/Category reads. See [auth and permissions](../auth-permissions/README.md).
+- `config/plugins.ts` is empty. Cloud and Users & Permissions are installed; the latter supports additive anonymous reads for published Article/Category and Site CMS content. See [auth and permissions](../auth-permissions/README.md).
 - Default middleware stack is Strapi standard. No custom middleware or policies exists; the Article route is intentionally public but bodyless and published-only.
 - REST defaults: limit `25`, maximum `100`, count enabled. See [API](../api/README.md).
 

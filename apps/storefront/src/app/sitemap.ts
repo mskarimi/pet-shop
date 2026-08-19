@@ -1,7 +1,17 @@
 import type { MetadataRoute } from "next"
 
 import { listCategories, listSitemapArticles } from "@lib/strapi/client"
+import {
+  getHomePageOrNull,
+  getReturnPageOrNull,
+  getShippingPageOrNull,
+} from "@lib/strapi/site-pages"
 import { getBaseURL } from "@lib/util/env"
+
+const validDate = (value?: string | null) => {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.valueOf()) ? date : undefined
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getBaseURL()
@@ -12,9 +22,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   try {
-    const [categories, first] = await Promise.all([
+    const [categories, first, home, shipping, returned] = await Promise.all([
       listCategories(),
       listSitemapArticles(),
+      getHomePageOrNull(),
+      getShippingPageOrNull(),
+      getReturnPageOrNull(),
     ])
     const pages = await Promise.all(
       Array.from(
@@ -25,6 +38,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     return [
       blogIndex,
+      ...(!home?.seo?.noIndex ? [{ url: base, priority: 1 }] : []),
+      ...[
+        { path: "/shipping", page: shipping },
+        { path: "/returned", page: returned },
+      ].flatMap(({ path, page }) =>
+        page && !page.seo?.noIndex
+          ? [
+              {
+                url: `${base}${path}`,
+                lastModified: validDate(page.updatedAt),
+                changeFrequency: "monthly" as const,
+                priority: 0.5,
+              },
+            ]
+          : [],
+      ),
       ...categories
         .filter((category) => !category.seo?.noIndex)
         .map((category) => ({
@@ -50,6 +79,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         })),
     ]
   } catch {
+    // Do not index site-CMS routes while their noIndex state is unavailable.
     return [blogIndex]
   }
 }

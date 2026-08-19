@@ -54,3 +54,49 @@ export type Pagination = {
   total: number
 }
 export type Paginated<T> = { data: T[]; pagination: Pagination }
+
+export type HomeHero = {
+  eyebrow?: string | null
+  title: string
+  description?: string | null
+  primaryCtaLabel?: string | null
+  primaryCtaHref?: string | null
+  image?: StrapiMedia | null
+}
+
+export type Faq = {
+  id: string
+  question: string
+  answer: string
+  sortOrder: number
+  publishedAt?: string | null
+}
+
+export type HomePage = {
+  hero?: HomeHero | null
+  faqSection?: { title?: string | null; description?: string | null } | null
+  faqs: Faq[]
+  seo?: Seo | null
+  updatedAt?: string | null
+}
+
+export type PolicyContentSection = {
+  title: string
+  description?: string | null
+  items: string[]
+}
+
+export type PolicyPage = {
+  eyebrow?: string | null
+  title: string
+  description?: string | null
+  introductionTitle?: string | null
+  introduction?: string | null
+  sections: PolicyContentSection[]
+  stepsTitle?: string | null
+  steps: string[]
+  notes: Array<{ title: string; description: string }>
+  related?: { href: string; label: string; description?: string | null } | null
+  seo?: Seo | null
+  updatedAt?: string | null
+}

@@ -3,14 +3,13 @@ import { t } from "@lib/i18n"
 import { ArrowLeft, CheckCircle, InformationCircle } from "@medusajs/icons"
 import Link from "next/link"
 
-type PolicyListSection = {
+export type PolicyListSection = {
   title: string
   description?: string
   items: string[]
 }
 
-type PolicyPageProps = {
-  currentLabel: string
+export type PolicyPageProps = {
   eyebrow: string
   title: string
   description: string

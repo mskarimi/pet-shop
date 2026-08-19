@@ -14,6 +14,7 @@ import { HomeFaqSection } from "./sections/home-faq-section"
 import { HomepageBlogSection } from "./sections/homepage-blog-section"
 import { t } from "@lib/i18n"
 import { getHomepageArticles } from "@lib/strapi/homepage"
+import { getHomePageOrNull } from "@lib/strapi/site-pages"
 import { homepageBlogQueryOptions } from "@queries/blog"
 
 export async function HomeView({
@@ -28,19 +29,26 @@ export async function HomeView({
   const categoryOptions = homeCategoriesQueryOptions()
   const productOptions = homeNewestProductsQueryOptions(region.id, { headers })
   const homepageArticlesPromise = getHomepageArticles()
+  const homePagePromise = getHomePageOrNull()
 
   await Promise.allSettled([
     queryClient.fetchQuery(categoryOptions),
     queryClient.fetchQuery(productOptions),
   ])
 
-  const homepageArticles = await homepageArticlesPromise
-  queryClient.setQueryData(homepageBlogQueryOptions().queryKey, homepageArticles)
+  const [homepageArticles, homePage] = await Promise.all([
+    homepageArticlesPromise,
+    homePagePromise,
+  ])
+  queryClient.setQueryData(
+    homepageBlogQueryOptions().queryKey,
+    homepageArticles,
+  )
 
   return (
     <div className="min-h-screen bg-background pb-20 small:pb-0">
       <HydrationBoundary state={dehydrate(queryClient)}>
-        <HomeContent regionId={region.id} />
+        <HomeContent regionId={region.id} hero={homePage?.hero} />
         <HomepageBlogSection
           labels={{
             title: t("home.blog.title"),
@@ -51,7 +59,7 @@ export async function HomeView({
           }}
         />
       </HydrationBoundary>
-      <HomeFaqSection />
+      <HomeFaqSection homePage={homePage} />
       <CheckoutCapabilities />
     </div>
   )

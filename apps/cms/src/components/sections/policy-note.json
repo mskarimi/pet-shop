@@ -1,0 +1,13 @@
+{
+  "collectionName": "components_sections_policy_notes",
+  "info": {
+    "displayName": "Policy note",
+    "icon": "information",
+    "description": "A titled policy note"
+  },
+  "options": {},
+  "attributes": {
+    "title": { "type": "string", "required": false },
+    "description": { "type": "text", "required": false }
+  }
+}

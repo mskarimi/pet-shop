@@ -3,12 +3,16 @@ import type { StoreProductCategory } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import BrandLogo from "@modules/common/components/logo"
 import { getCategoryHref } from "@views/category/utils"
+import Image from "next/image"
 import Link from "next/link"
+import type { HomeHero } from "@lib/strapi/types"
 
 export function HeroSection({
   rootCategories,
+  hero,
 }: {
   rootCategories: StoreProductCategory[]
+  hero?: HomeHero | null
 }) {
   const primaryCategories = rootCategories.slice(0, 2)
 
@@ -23,18 +27,18 @@ export function HeroSection({
           <div className="relative grid gap-8 small:grid-cols-[1fr_auto] small:items-center">
             <div className="max-w-2xl">
               <p className="text-small-semi text-brand-cream">
-                {t("home.heroEyebrow")}
+                {hero?.eyebrow ?? t("home.heroEyebrow")}
               </p>
               <h1 className="mt-3 text-3xl-semi small:text-[44px] small:leading-[1.3]">
-                {t("home.heroTitle")}
+                {hero?.title ?? t("home.heroTitle")}
               </h1>
               <p className="mt-4 max-w-xl text-base-regular leading-7 text-primary-foreground/85">
-                {t("home.heroDescription")}
+                {hero?.description ?? t("home.heroDescription")}
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <Link href="/categories">
+                <Link href={hero?.primaryCtaHref ?? "/categories"}>
                   <Button size="lg" variant="secondary">
-                    {t("home.exploreProducts")}
+                    {hero?.primaryCtaLabel ?? t("home.exploreProducts")}
                   </Button>
                 </Link>
                 {primaryCategories.map((category) => (
@@ -48,11 +52,21 @@ export function HeroSection({
                 ))}
               </div>
             </div>
-            <BrandLogo
-              label={t("brand.name")}
-              className="hidden min-w-64 rounded-large bg-card/95 p-5 small:block"
-              sizes="192px"
-            />
+            {hero?.image ? (
+              <Image
+                src={hero.image.url}
+                alt={hero.image.alternativeText || hero.title}
+                width={hero.image.width || 768}
+                height={hero.image.height || 512}
+                className="hidden min-h-48 w-64 rounded-large bg-card/95 object-cover small:block"
+              />
+            ) : (
+              <BrandLogo
+                label={t("brand.name")}
+                className="hidden min-w-64 rounded-large bg-card/95 p-5 small:block"
+                sizes="192px"
+              />
+            )}
           </div>
         </div>
       </Container>
