@@ -12,7 +12,7 @@
 ## Publishing and operations
 
 - Public Strapi role: published Article/Category reads plus Home/FAQ/Shipping/Return reads needed by server delivery; no browser FAQ route, author route, or write action. See [CMS permissions](../../cms/docs/auth-permissions/README.md).
-- Configure Strapi publish/unpublish webhooks to the compatible `POST /api/strapi/revalidate` path with `x-strapi-revalidate-secret`; canonical Next ownership is `/api/app/strapi/revalidate`. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
+- Configure Strapi publish/unpublish webhooks to canonical `POST /api/app/strapi/revalidate` with `x-strapi-revalidate-secret`. Legacy `POST /api/strapi/revalidate` remains a deprecated compatibility alias. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
 - Preview is deliberately out of scope. Drafts are never fetched by storefront routes and must not be indexed.
 - Sitemap includes published blog/category/article URLs and omits SEO `noIndex`. Pagination URLs are canonical to their own `?page=N` URL; malformed page input becomes page one.
 
