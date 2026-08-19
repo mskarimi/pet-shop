@@ -16,10 +16,10 @@ Browser-owned internal traffic uses same-origin responsibility paths; server cod
 
 - Browser commerce uses `/api/commerce` and only the Medusa `/store/*` surface is proxied; Admin and unrelated Medusa routes are not exposed. Browser blog features use mapped `/api/app/blog/*`. Raw `/api/content` is limited to Article/Category, relies on the Strapi public role for read-only published access, and never carries a Strapi token.
 - Server Medusa and Strapi calls require credential-free absolute `MEDUSA_INTERNAL_URL` and `STRAPI_INTERNAL_URL`; relative URLs and public-domain detours are invalid.
-- Canonical Next handlers live under `/api/app`. `/api/blog/*` and `/api/strapi/revalidate` remain compatibility routes; payment/wallet callbacks are unchanged.
+- `/api/app/*` is the only supported Storefront API namespace; payment/wallet callbacks are unchanged.
 - Next host-only `_medusa_jwt` and `_medusa_cart_id` cookies remain HTTP-only, `SameSite=Strict`, and production-secure. Browser Axios keeps credentials; server calls convert JWT to bearer as before.
 - Public object rendering normalizes trusted legacy URLs to `/media/commerce/*` or `/media/content/*`. External and signed URLs are unchanged. S3 SDK, multipart, presigned, provider, and admin operations continue through dedicated storage endpoints.
 
 ## Local configuration and validation
 
-Set the internal origins, `MINIO_PUBLIC_INTERNAL_URL`, and both fixed bucket variables from `.env.template`; start Medusa, Strapi, MinIO, then storefront. Probe nested/query GETs and a non-GET commerce request, both canonical and legacy app routes, and GET/HEAD/range media. Verify browser requests contain no internal origins and server logs show internal origins. Production readiness requires rendered Nginx syntax validation and live auth/cart/checkout/payment/wallet/blog/media probes.
+Set the internal origins, `MINIO_PUBLIC_INTERNAL_URL`, and both fixed bucket variables from `.env.template`; start Medusa, Strapi, MinIO, then storefront. Probe nested/query GETs and a non-GET commerce request, canonical app routes, and GET/HEAD/range media. Verify browser requests contain no internal origins and server logs show internal origins. Production readiness requires rendered Nginx syntax validation and live auth/cart/checkout/payment/wallet/blog/media probes.

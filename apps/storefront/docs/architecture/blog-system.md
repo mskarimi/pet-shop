@@ -12,7 +12,7 @@
 ## Publishing and operations
 
 - Public Strapi role: published Article/Category reads plus Home/FAQ/Shipping/Return reads needed by server delivery; no browser FAQ route, author route, or write action. See [CMS permissions](../../cms/docs/auth-permissions/README.md).
-- Configure Strapi publish/unpublish webhooks to canonical `POST /api/app/strapi/revalidate` with `x-strapi-revalidate-secret`. Legacy `POST /api/strapi/revalidate` remains a deprecated compatibility alias. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
+- Configure Strapi publish/unpublish webhooks to `POST /api/app/strapi/revalidate` with `x-strapi-revalidate-secret`. Payload may include `slug` and `categorySlug`; the endpoint also invalidates article/category/sitemap tags. Keep `STRAPI_REVALIDATE_SECRET` server-only.
 - Preview is deliberately out of scope. Drafts are never fetched by storefront routes and must not be indexed.
 - Sitemap includes published blog/category/article URLs and omits SEO `noIndex`. Pagination URLs are canonical to their own `?page=N` URL; malformed page input becomes page one.
 
@@ -28,7 +28,7 @@
 
 ## Listing presentation
 
-- Route pages keep server Strapi reads for metadata/not-found, seed exact React Query keys, and hydrate the matching listing/category/article query. Browser queries call only mapped, published-only same-origin `/api/app/blog` routes; legacy `/api/blog` routes remain compatible. They validate mapped payloads, retain cached data on later refetch failure, and never access Strapi directly.
+- Route pages keep server Strapi reads for metadata/not-found, seed exact React Query keys, and hydrate the matching listing/category/article query. Browser queries call only mapped, published-only same-origin `/api/app/blog` routes. They validate mapped payloads, retain cached data on later refetch failure, and never access Strapi directly.
 - `src/views/blog` composes the hydrated `/blog` and category-listing data into a compact editorial header, existing breadcrumb (category only), article grid, and existing URL pagination. It must not reorder, filter, or map listing data.
 - Main-listing categories are crawlable links styled as horizontally scrollable chips on phones and wrapping chips from `small` (1024px). The category route intentionally has no global chip strip because it receives no category collection.
 - Listing cards use the `ArticleCard` `listing` variant only; homepage uses the default card presentation and article detail uses the `related` variant. The grid is one column below `xsmall` (512px), two columns at `xsmall`, and three at `small`.
