@@ -237,7 +237,6 @@ const homePagePopulate = {
   "populate[hero][populate][image][fields][3]": "height",
   "populate[faqSection][fields][0]": "title",
   "populate[faqSection][fields][1]": "description",
-  "populate[faqs][status]": "published",
   "populate[faqs][fields][0]": "question",
   "populate[faqs][fields][1]": "answer",
   "populate[faqs][fields][2]": "sortOrder",
