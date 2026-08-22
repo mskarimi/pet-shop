@@ -9,6 +9,9 @@ root=/opt/pet-shop-application
 stage="$root/staging"
 repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
+if [[ "$mode" == --preflight-only ]]; then
+  exec "$repo/scripts/deploy/application/remote-preflight.sh" "$component"
+fi
 control="$stage/input-control"
 key_file=""
 minio_preflight_container=""

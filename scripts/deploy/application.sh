@@ -38,6 +38,11 @@ for attempt in 1 2 3; do
 done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
 
+if [[ "$mode" == --preflight-only ]]; then
+  ssh "${ssh_options[@]}" "$user@$host" "sudo bash /opt/pet-shop-application/repository/scripts/deploy/application/remote-preflight.sh '$component'"
+  exit $?
+fi
+
 bundle="$(mktemp -d)"; trap 'rm -rf "$bundle"; cleanup' EXIT
 install -d "$bundle/scripts/deploy/application/remote" "$bundle/docker/nginx/templates" "$bundle/docker/nginx" "$bundle/apps"
 cp "$root/compose.production.yml" "$bundle/"
