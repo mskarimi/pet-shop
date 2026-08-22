@@ -18,6 +18,17 @@ require_before() {
   second_line="$(grep -n -m1 -E "$second" "$file" | cut -d: -f1)"
   [[ -n "$first_line" && -n "$second_line" && "$first_line" -lt "$second_line" ]] || { echo "[FAIL] $description" >&2; exit 1; }
 }
+require_line_before() {
+  local first=$1 second_line=$2 description=$3 first_line
+  first_line="$(grep -n -m1 -E "$first" "$remote" | cut -d: -f1)"
+  [[ -n "$first_line" && -n "$second_line" && "$first_line" -lt "$second_line" ]] || { echo "[FAIL] $description" >&2; exit 1; }
+}
+preflight_exit_line="$(awk '
+  /^if \[\[ "\$mode" == --preflight-only \]\]; then$/ { candidate=1; next }
+  candidate && /^  case "\$component" in$/ { target_guard=1; next }
+  target_guard && /^  exit 0$/ { print NR; exit }
+' "$remote")"
+[[ -n "$preflight_exit_line" ]] || { echo '[FAIL] canonical preflight-only guard does not exit successfully' >&2; exit 1; }
 
 require 'backend\|cms\|storefront' "$wrapper" 'wrapper accepts Backend, CMS, and Storefront preflight-only modes'
 require 'backend\|cms\|storefront' "$remote" 'remote deployer accepts Backend, CMS, and Storefront preflight-only modes'
@@ -30,17 +41,21 @@ require 'assert_no_local_infrastructure PostgreSQL' "$remote" 'topology prefligh
 require 'Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity' "$remote" 'private endpoint preflight is retained'
 require 'minio_preflight_container="pet-shop-minio-preflight-\$\$"' "$remote" 'named bounded MinIO utility container is retained'
 require 'com.petshop.lifecycle=minio-preflight' "$remote" 'utility container is provenance-labeled'
-require 'docker run --pull=never --rm --name "\$minio_preflight_container"' "$remote" 'utility uses task-owned automatic removal without pulling'
+require 'docker run "\$\{minio_preflight_pull_options\[@\]\}" --rm --name "\$minio_preflight_container"' "$remote" 'utility uses task-owned automatic removal with scoped pull behavior'
 require 'docker container ls -a --filter "name=\^/' "$remote" 'cleanup uses an anchored exact-name lookup'
 require 'docker rm "\$minio_preflight_container_id"' "$remote" 'exceptional cleanup removes only the exact task-owned container ID'
 require 'post-cleanup exact utility container absence' "$remote" 'cleanup verifies final exact-container absence'
 require 'duplicate cleanup attempt' "$remote" 'cleanup rejects duplicate lifecycle ownership'
 ! rg -q 'No such (object|container)' "$remote" || { echo '[FAIL] cleanup uses human-readable absence matching' >&2; exit 1; }
-require 'timeout --signal=TERM --kill-after=5s 30s docker run --pull=never' "$remote" 'MinIO utility timeout is bounded and never pulls'
+require 'timeout --signal=TERM --kill-after=5s 30s docker run "\$\{minio_preflight_pull_options\[@\]\}"' "$remote" 'MinIO utility timeout is bounded'
 require 'require_preflight_diagnostic_image' "$remote" 'preflight checks diagnostic images before use'
 require 'docker image inspect "\$image"' "$remote" 'preflight checks local diagnostic image availability without pulling'
 require 'preflight diagnostic image is not present locally' "$remote" 'missing diagnostic image fails closed with a target-specific message'
-require_before 'require_preflight_diagnostic_image "\$minio_preflight_image"' 'docker run --pull=never --rm --name "\$minio_preflight_container"' "$remote" 'MinIO image presence check occurs before docker run'
+require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
+require_before 'require_preflight_diagnostic_image "\$minio_preflight_image"' 'install -d -m 0700 "\$root/runtime" "\$root/logs"' "$remote" 'missing-image gate occurs before runtime/log creation'
+require_before 'require_preflight_diagnostic_image "\$minio_preflight_image"' 'sed -i.*\$stage/runtime' "$remote" 'missing-image gate occurs before staged runtime rewrite'
+require_before 'require_preflight_diagnostic_image "\$minio_preflight_image"' 'install -d -m 0755 "\$ACME_WEBROOT"' "$remote" 'missing-image gate occurs before ACME state creation'
+require_before 'require_preflight_diagnostic_image "\$minio_preflight_image"' 'docker run "\$\{minio_preflight_pull_options\[@\]\}"' "$remote" 'MinIO image presence check occurs before docker run'
 require 'Medusa MinIO authentication failure' "$remote" 'Medusa authentication diagnostic exists'
 require 'Strapi MinIO authentication failure' "$remote" 'Strapi authentication diagnostic exists'
 require 'own-bucket access failure' "$remote" 'own-bucket diagnostic exists'
@@ -66,20 +81,22 @@ require 'docker exec -e REDIS_URL "\$backend_container"' "$remote" 'Backend pref
 require 'DATABASE_URL="\$STRAPI_DATABASE_URL" timeout.*docker exec -e DATABASE_URL "\$cms_container"' "$remote" 'CMS preflight validates staged PostgreSQL input through docker exec'
 require 'label=com\.docker\.compose\.project=pet-shop' "$remote" 'target diagnostics are limited to the Application Compose project'
 require 'preflight Docker container lookup failed' "$remote" 'Docker container lookup failures fail closed'
-require_before 'resource preflight permits sequential source builds' 'preflight_backend_redis' "$remote" 'resource admission occurs before Backend target diagnostics'
-require_before 'resource preflight permits sequential source builds' 'preflight_cms_postgresql' "$remote" 'resource admission occurs before CMS target diagnostics'
-require_before 'canonical preflight-only completed before runtime activation' 'install -m 0600 "\$stage/runtime" "\$runtime"' "$remote" 'preflight exit occurs before runtime installation'
-require_before 'canonical preflight-only completed before runtime activation' 'compose_logged backend-migration-build build backend-migration' "$remote" 'preflight exit occurs before Backend build'
-require_before 'canonical preflight-only completed before runtime activation' 'run_logged backend-migration env' "$remote" 'preflight exit occurs before Backend migration'
-require_before 'canonical preflight-only completed before runtime activation' 'bootstrap_publishable_key' "$remote" 'preflight exit occurs before Backend bootstrap'
-require_before 'canonical preflight-only completed before runtime activation' 'compose_logged cms-build build cms' "$remote" 'preflight exit occurs before CMS build'
-require_before 'canonical preflight-only completed before runtime activation' 'run_logged cms-migration env' "$remote" 'preflight exit occurs before CMS migration'
-require_before 'canonical preflight-only completed before runtime activation' 'compose_logged storefront-build build storefront' "$remote" 'preflight exit occurs before Storefront build'
-require_before 'canonical preflight-only completed before runtime activation' 'compose_logged nginx-bootstrap-reconcile' "$remote" 'preflight exit occurs before Nginx reconciliation'
-require_before 'canonical preflight-only completed before runtime activation' 'health-check.sh' "$remote" 'preflight exit occurs before health checks'
-require_before 'canonical preflight-only completed before runtime activation' 'record_successful_releases' "$remote" 'preflight exit occurs before release-state mutation'
-require_before 'canonical preflight-only completed before runtime activation' 'compose run --rm --no-deps -T backend-migration' "$remote" 'preflight exit occurs before all docker compose run diagnostics'
-require_before 'canonical preflight-only completed before runtime activation' 'docker run --rm -v "\$ACME_WEBROOT:' "$remote" 'preflight exit occurs before non-diagnostic docker run paths'
+require_line_before '^    backend\) preflight_backend_redis ;;' "$preflight_exit_line" 'Backend target diagnostic occurs before the actual preflight exit'
+require_line_before '^    cms\) preflight_cms_postgresql ;;' "$preflight_exit_line" 'CMS target diagnostic occurs before the actual preflight exit'
+require_before 'resource preflight permits sequential source builds' '^    backend\) preflight_backend_redis ;;' "$remote" 'resource admission occurs before Backend diagnostic invocation'
+require_before 'resource preflight permits sequential source builds' '^    cms\) preflight_cms_postgresql ;;' "$remote" 'resource admission occurs before CMS diagnostic invocation'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'install -m 0600 "\$stage/runtime" "\$runtime"' "$remote" | cut -d: -f1)" 'preflight exit occurs before runtime installation'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'compose_logged backend-migration-build build backend-migration' "$remote" | cut -d: -f1)" 'preflight exit occurs before Backend build'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'run_logged backend-migration env' "$remote" | cut -d: -f1)" 'preflight exit occurs before Backend migration'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'bootstrap_publishable_key$' "$remote" | cut -d: -f1)" 'preflight exit occurs before Backend bootstrap'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'compose_logged cms-build build cms' "$remote" | cut -d: -f1)" 'preflight exit occurs before CMS build'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'run_logged cms-migration env' "$remote" | cut -d: -f1)" 'preflight exit occurs before CMS migration'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'compose_logged storefront-build build storefront' "$remote" | cut -d: -f1)" 'preflight exit occurs before Storefront build'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'compose_logged nginx-bootstrap-reconcile' "$remote" | cut -d: -f1)" 'preflight exit occurs before Nginx reconciliation'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'health-check.sh' "$remote" | cut -d: -f1)" 'preflight exit occurs before health checks'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'record_successful_releases\(\)' "$remote" | cut -d: -f1)" 'preflight exit occurs before release-state mutation'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'compose run --rm --no-deps -T backend-migration' "$remote" | cut -d: -f1)" 'preflight exit occurs before all docker compose run diagnostics'
+require_line_before '^  exit 0$' "$(grep -n -m1 -E 'docker run --rm -v "\$ACME_WEBROOT:' "$remote" | cut -d: -f1)" 'preflight exit occurs before non-diagnostic docker run paths'
 require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
 [[ -x "$root/scripts/deploy/application/remote/health-check.sh" ]] || { echo '[FAIL] health-check helper must be executable for direct canonical invocation' >&2; exit 1; }
 require 'run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./scripts/deploy/application/remote/migrate-backend\.sh' "$remote" 'Backend migration helper is directly invoked by the canonical deployment'

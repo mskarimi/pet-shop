@@ -15,6 +15,7 @@ minio_preflight_container=""
 minio_preflight_log=""
 minio_preflight_cleanup_attempted=false
 minio_preflight_run_status=""
+minio_preflight_image='minio/mc:RELEASE.2025-03-12T17-29-24Z'
 previous_runtime_release=""
 previous_backend_tag=""
 previous_backend_migration_tag=""
@@ -186,6 +187,9 @@ else
   ensure_docker
 fi
 echo '[PASS] Docker Engine and Compose v2 available'
+if [[ "$mode" == --preflight-only ]]; then
+  require_preflight_diagnostic_image "$minio_preflight_image" "$component MinIO"
+fi
 
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
 [[ -n "$ref" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH/REF/COMMIT'; echo 'Required for: deterministic Application source selection'; exit 1; }
@@ -265,15 +269,15 @@ if [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$S
 else
   echo '[PASS] No existing certificate found; using HTTP bootstrap Nginx'
 fi
-minio_preflight_image='minio/mc:RELEASE.2025-03-12T17-29-24Z'
-if [[ "$mode" == --preflight-only ]]; then
-  require_preflight_diagnostic_image "$minio_preflight_image" "$component MinIO"
-fi
 minio_preflight_container="pet-shop-minio-preflight-$$"
 minio_preflight_log="$(mktemp "$root/logs/minio-preflight.XXXXXX")"
 chmod 0600 "$minio_preflight_log"
+minio_preflight_pull_options=()
+if [[ "$mode" == --preflight-only ]]; then
+  minio_preflight_pull_options+=(--pull=never)
+fi
 set +e
-timeout --signal=TERM --kill-after=5s 30s docker run --pull=never --rm --name "$minio_preflight_container" --label com.petshop.lifecycle=minio-preflight --label "com.petshop.preflight-name=$minio_preflight_container" --entrypoint /bin/sh \
+timeout --signal=TERM --kill-after=5s 30s docker run "${minio_preflight_pull_options[@]}" --rm --name "$minio_preflight_container" --label com.petshop.lifecycle=minio-preflight --label "com.petshop.preflight-name=$minio_preflight_container" --entrypoint /bin/sh \
   -e MINIO_S3_ENDPOINT -e MEDUSA_MINIO_ACCESS_KEY -e MEDUSA_MINIO_SECRET_KEY -e STRAPI_MINIO_ACCESS_KEY -e STRAPI_MINIO_SECRET_KEY -e MINIO_MEDUSA_BUCKET -e MINIO_STRAPI_BUCKET \
   "$minio_preflight_image" -ec '
     if mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; then :; else exit 21; fi
