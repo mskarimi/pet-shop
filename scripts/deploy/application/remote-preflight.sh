@@ -45,6 +45,14 @@ assert_no_local_infrastructure PostgreSQL 'postgres|postgre' 5432
 assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 6379
 assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
 ! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || block 'MinIO Console listener is present on the Application VPS'
+docker ps --format '{{.ID}} {{.Names}} {{.Ports}}'
+while IFS= read -r application_container; do
+  [[ -n "$application_container" ]] || continue
+  binding="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$port}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$application_container")" || block 'Application Docker port-binding inspection failed'
+  case "$binding" in backend\ *|cms\ *|storefront\ *) [[ "$binding" != *'='* ]] || block 'Application service has a host port binding' ;; esac
+done < <(docker ps --filter 'label=com.docker.compose.project=pet-shop' --format '{{.ID}}')
+listener_snapshot="$(ss -lntp)" || block 'Application listener inspection failed'
+! grep -Eq '(0\.0\.0\.0|\[::\]|::):((5432|6379|9000|9001))\b' <<<"$listener_snapshot" || block 'sensitive Infrastructure listener has a public binding'
 echo '[PASS] Application VPS has no local PostgreSQL, Redis, or MinIO state'
 
 [[ -r "$runtime" ]] || block 'protected Application runtime is absent for read-only preflight'
@@ -58,13 +66,23 @@ from urllib.parse import urlsplit
 try:
     redis = urlsplit(os.environ['REDIS_URL'])
     minio = urlsplit(os.environ['MINIO_S3_ENDPOINT'])
-    if redis.scheme != 'redis' or redis.port != 6379 or minio.scheme != 'http' or minio.port != 9000 or redis.hostname != minio.hostname or not ipaddress.ip_address(redis.hostname).is_private:
+    medusa_db = urlsplit(os.environ['MEDUSA_DATABASE_URL'])
+    strapi_db = urlsplit(os.environ['STRAPI_DATABASE_URL'])
+    infra = ipaddress.ip_address(redis.hostname)
+    if not (infra.version == 4 and (infra.packed[0] == 10 or (infra.packed[0] == 172 and 16 <= infra.packed[1] <= 31) or (infra.packed[0] == 192 and infra.packed[1] == 168))):
+        raise ValueError
+    if redis.scheme != 'redis' or redis.port != 6379 or minio.scheme != 'http' or minio.port != 9000 or redis.hostname != minio.hostname:
+        raise ValueError
+    for database in (medusa_db, strapi_db):
+        if database.scheme not in ('postgres', 'postgresql') or database.hostname != redis.hostname or database.port != 5432:
+            raise ValueError
         raise ValueError
     print(redis.hostname)
 except Exception:
     raise SystemExit(1)
 PY
 )" || block 'protected runtime private Infrastructure routing is invalid'
+ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$APPLICATION_VPS_PRIVATE_IP" >/dev/null || block 'configured Application private IP is not assigned'
 ip route get "$infra_ip" >/dev/null || block 'Infrastructure private route is unavailable'
 for port in 5432 9000 6379; do timeout 5 bash -c "</dev/tcp/$infra_ip/$port" >/dev/null || block "Infrastructure private TCP connectivity on port $port"; done
 echo '[PASS] Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity'
@@ -140,7 +158,7 @@ def signed_list(access_key, secret_key, bucket):
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as response:
             return response.status, response.read(4096)
     except urllib.error.HTTPError as error:
         return error.code, error.read(4096)

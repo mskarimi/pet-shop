@@ -52,7 +52,14 @@ require 'duplicate cleanup attempt' "$remote" 'cleanup rejects duplicate lifecyc
 require 'timeout --signal=TERM --kill-after=5s 30s docker run "\$\{minio_preflight_pull_options\[@\]\}"' "$remote" 'MinIO utility timeout is bounded'
 require 'require_preflight_diagnostic_image' "$preflight" 'preflight checks diagnostic images before use'
 require 'docker image inspect "\$minio_preflight_image"' "$preflight" 'preflight checks local diagnostic image availability without pulling'
-require 'ipaddress\.ip_address\(redis\.hostname\)\.is_private' "$preflight" 'preflight enforces private Infrastructure routing from protected runtime'
+require 'infra\.version == 4' "$preflight" 'preflight enforces RFC1918 Infrastructure routing from protected runtime'
+require 'MEDUSA_DATABASE_URL' "$preflight" 'preflight validates Medusa PostgreSQL routing'
+require 'STRAPI_DATABASE_URL' "$preflight" 'preflight validates Strapi PostgreSQL routing'
+require 'database\.hostname != redis\.hostname.*database\.port != 5432' "$preflight" 'preflight blocks non-private PostgreSQL routing'
+require 'configured Application private IP is not assigned' "$preflight" 'preflight proves the configured Application private IP is assigned'
+require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
+require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
+require 'urllib\.request\.ProxyHandler\(\{\}\)' "$preflight" 'MinIO diagnostics disable inherited proxy routing'
 require 'preflight diagnostic image is not present locally' "$preflight" 'missing diagnostic image fails closed with a target-specific message'
 require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
 ! rg -q 'git -C .* (fetch|checkout|reset)( |$)|git clone|install -d|sed -i|mktemp|docker run|docker compose run|compose run|docker rm|docker image (build|pull|prune|rm)' "$preflight" || { echo '[FAIL] read-only preflight contains a deployment mutation' >&2; exit 1; }
@@ -85,6 +92,47 @@ require 'compose_logged storefront-build build storefront' "$remote" 'Storefront
 [[ -x "$root/scripts/deploy/application/remote/health-check.sh" ]] || { echo '[FAIL] health-check helper must be executable for direct canonical invocation' >&2; exit 1; }
 require 'run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./scripts/deploy/application/remote/migrate-backend\.sh' "$remote" 'Backend migration helper is directly invoked by the canonical deployment'
 require 'run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./scripts/deploy/application/remote/migrate-cms\.sh' "$remote" 'CMS migration helper is directly invoked by the canonical deployment'
+
+wrapper_test_dir="$(mktemp -d)"
+trap 'rm -rf "$wrapper_test_dir"' EXIT
+install -d "$wrapper_test_dir/bin" "$wrapper_test_dir/scripts/deploy"
+cp "$wrapper" "$wrapper_test_dir/scripts/deploy/application.sh"
+touch "$wrapper_test_dir/.env.production" "$wrapper_test_dir/test.pem" "$wrapper_test_dir/known_hosts"
+cat >"$wrapper_test_dir/bin/node" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  *APPLICATION_VPS_PUBLIC_HOST*) echo test-host ;;
+  *APPLICATION_VPS_SSH_USER*) echo test-user ;;
+  *APPLICATION_VPS_SSH_PORT*) echo 22 ;;
+  *VERIFIED_KNOWN_HOSTS_FILE*) echo "${WRAPPER_TEST_DIR}/known_hosts" ;;
+esac
+EOF
+cat >"$wrapper_test_dir/bin/ssh-keygen" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat >"$wrapper_test_dir/bin/perl" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat >"$wrapper_test_dir/bin/ssh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${WRAPPER_TEST_DIR}/ssh.log"
+exit 0
+EOF
+cat >"$wrapper_test_dir/bin/find" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${WRAPPER_TEST_DIR}/test.pem"
+EOF
+cat >"$wrapper_test_dir/bin/mktemp" <<'EOF'
+#!/usr/bin/env bash
+echo '[FAIL] wrapper entered normal bundle staging' >&2
+exit 99
+EOF
+chmod 0755 "$wrapper_test_dir/bin/"*
+PATH="$wrapper_test_dir/bin:$PATH" WRAPPER_TEST_DIR="$wrapper_test_dir" APPLICATION_ENV_FILE="$wrapper_test_dir/.env.production" bash "$wrapper_test_dir/scripts/deploy/application.sh" backend --preflight-only
+rg -q 'remote-preflight\.sh '\''backend'\''' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not invoke the dedicated remote runner' >&2; exit 1; }
+! rg -q 'staging|tar -xzf|remote-deploy\.sh' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight reached normal remote staging' >&2; exit 1; }
 
 require_index_executable() {
   local path=$1 mode
