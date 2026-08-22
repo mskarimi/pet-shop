@@ -3,7 +3,7 @@ set -Eeuo pipefail
 component="${1:-full}"
 mode="${2:-}"
 case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; exit 1 ;; esac
-case "$mode" in '') ;; --preflight-only) [[ "$component" == storefront ]] || { echo '[BLOCKED] preflight-only target'; exit 1; } ;; *) echo '[BLOCKED] deployment mode'; exit 1 ;; esac
+case "$mode" in '') ;; --preflight-only) case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use backend, cms, or storefront --preflight-only' >&2; exit 1 ;; esac
 export COMPOSE_PARALLEL_LIMIT=1
 root=/opt/pet-shop-application
 stage="$root/staging"
@@ -109,6 +109,15 @@ text = re.sub(r"(?i)(authorization|credential|signature|secret|token)([=:][^\s,;
 print(" ".join(text.split()))
 PY
 }
+require_preflight_diagnostic_image() {
+  local image=$1 target=$2
+  docker image inspect "$image" >/dev/null 2>&1 || {
+    echo "[BLOCKED] $target preflight diagnostic image is not present locally"
+    echo 'Required for: bounded read-only preflight without an implicit Docker image pull' >&2
+    exit 1
+  }
+  echo "[PASS] $target preflight diagnostic image is already present"
+}
 chmod 0600 "$control"
 command -v flock >/dev/null || { echo '[BLOCKED] flock'; echo 'Required for: one canonical deployment process at a time' >&2; exit 1; }
 exec 9>"$root/deploy.lock"
@@ -167,7 +176,15 @@ ensure_docker() {
   systemctl enable --now docker
   command -v docker >/dev/null && docker version >/dev/null && docker compose version >/dev/null || { echo '[BLOCKED] compatible Docker Engine and Compose v2'; exit 1; }
 }
-ensure_docker
+if [[ "$mode" == --preflight-only ]]; then
+  docker compose version >/dev/null 2>&1 || {
+    echo '[BLOCKED] Docker Compose v2 unavailable for preflight-only'
+    echo 'Required for: read-only Application preflight without Docker installation or service activation' >&2
+    exit 1
+  }
+else
+  ensure_docker
+fi
 echo '[PASS] Docker Engine and Compose v2 available'
 
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
@@ -248,13 +265,17 @@ if [[ -f "$SSL_CERTIFICATE_HOST_DIR/live/$PUBLIC_DOMAIN/fullchain.pem" && -f "$S
 else
   echo '[PASS] No existing certificate found; using HTTP bootstrap Nginx'
 fi
+minio_preflight_image='minio/mc:RELEASE.2025-03-12T17-29-24Z'
+if [[ "$mode" == --preflight-only ]]; then
+  require_preflight_diagnostic_image "$minio_preflight_image" "$component MinIO"
+fi
 minio_preflight_container="pet-shop-minio-preflight-$$"
 minio_preflight_log="$(mktemp "$root/logs/minio-preflight.XXXXXX")"
 chmod 0600 "$minio_preflight_log"
 set +e
-timeout --signal=TERM --kill-after=5s 30s docker run --rm --name "$minio_preflight_container" --label com.petshop.lifecycle=minio-preflight --label "com.petshop.preflight-name=$minio_preflight_container" --entrypoint /bin/sh \
+timeout --signal=TERM --kill-after=5s 30s docker run --pull=never --rm --name "$minio_preflight_container" --label com.petshop.lifecycle=minio-preflight --label "com.petshop.preflight-name=$minio_preflight_container" --entrypoint /bin/sh \
   -e MINIO_S3_ENDPOINT -e MEDUSA_MINIO_ACCESS_KEY -e MEDUSA_MINIO_SECRET_KEY -e STRAPI_MINIO_ACCESS_KEY -e STRAPI_MINIO_SECRET_KEY -e MINIO_MEDUSA_BUCKET -e MINIO_STRAPI_BUCKET \
-  minio/mc:RELEASE.2025-03-12T17-29-24Z -ec '
+  "$minio_preflight_image" -ec '
     if mc alias set medusa "$MINIO_S3_ENDPOINT" "$MEDUSA_MINIO_ACCESS_KEY" "$MEDUSA_MINIO_SECRET_KEY" >/dev/null; then :; else exit 21; fi
     if mc alias set strapi "$MINIO_S3_ENDPOINT" "$STRAPI_MINIO_ACCESS_KEY" "$STRAPI_MINIO_SECRET_KEY" >/dev/null; then :; else exit 22; fi
     if mc ls "medusa/$MINIO_MEDUSA_BUCKET" >/dev/null; then :; else exit 31; fi
@@ -322,6 +343,9 @@ echo '[PASS] Medusa cross-bucket isolation (authorization denied as expected)'
 echo '[PASS] Strapi cross-bucket isolation (authorization denied as expected)'
 unset MEDUSA_MINIO_ACCESS_KEY MEDUSA_MINIO_SECRET_KEY STRAPI_MINIO_ACCESS_KEY STRAPI_MINIO_SECRET_KEY
 echo '[PASS] MinIO application identities have intended bucket-only access'
+if [[ "$mode" == --preflight-only && "$component" == cms ]]; then
+  echo '[PASS] CMS Strapi MinIO connectivity and bucket isolation validation completed'
+fi
 cd "$repo"
 source "$repo/scripts/deploy/application/remote/release-state.sh"
 
@@ -331,14 +355,56 @@ source "$repo/scripts/deploy/application/remote/release-state.sh"
 pre_deploy_backend_tag="$(release_state_live_service_tag backend "${BACKEND_IMAGE:-pet-shop-backend}" 2>/dev/null || true)"
 pre_deploy_cms_tag="$(release_state_live_service_tag cms "${CMS_IMAGE:-pet-shop-cms}" 2>/dev/null || true)"
 pre_deploy_storefront_tag="$(release_state_live_service_tag storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}" 2>/dev/null || true)"
-available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
+available_mem_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)"
+[[ -n "$available_mem_mb" ]] || available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
 available_disk_mb="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
+echo "[INFO] Application preflight target: $component"
+echo "[INFO] Application preflight available memory: ${available_mem_mb} MiB"
+echo "[INFO] Application preflight available disk: ${available_disk_mb} MiB"
+echo '[INFO] Application preflight current Docker memory usage:'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 [[ "$available_mem_mb" -ge 1024 ]] || { echo '[BLOCKED] available memory'; echo 'Required for: sequential production image build (minimum 1024 MiB available)' >&2; exit 1; }
 [[ "$available_disk_mb" -ge 8192 ]] || { echo '[BLOCKED] available disk'; echo 'Required for: sequential production image build (minimum 8192 MiB available)' >&2; exit 1; }
 echo '[PASS] resource preflight permits sequential source builds'
+require_running_preflight_container() {
+  local service=$1 target=$2 output
+  output="$(docker ps --filter 'label=com.docker.compose.project=pet-shop' --filter "label=com.docker.compose.service=$service" --format '{{.ID}}')" || {
+    echo "[BLOCKED] $target preflight Docker container lookup failed"
+    echo 'Required for: a verified already-running Application service container' >&2
+    exit 1
+  }
+  mapfile -t preflight_container_matches <<<"$output"
+  [[ "${#preflight_container_matches[@]}" -eq 1 && -n "${preflight_container_matches[0]}" ]] || {
+    echo "[BLOCKED] $target preflight requires one already-running $service container"
+    echo 'Required for: bounded read-only target diagnostic without a Docker image pull or new container' >&2
+    exit 1
+  }
+  printf '%s\n' "${preflight_container_matches[0]}"
+}
+preflight_backend_redis() {
+  [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
+  for required in 'redisUrl: process.env.REDIS_URL' '@medusajs/medusa/event-bus-redis' '@medusajs/medusa/workflow-engine-redis' '@medusajs/medusa/locking' '@medusajs/locking-postgres'; do
+    grep -Fq "$required" "$repo/apps/backend/medusa-config.ts" || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
+  done
+  local backend_container
+  backend_container="$(require_running_preflight_container backend Backend)"
+  timeout --signal=TERM --kill-after=5s 15s docker exec -e REDIS_URL "$backend_container" node -e 'const eventModule=require.resolve("@medusajs/medusa/event-bus-redis",{paths:["/workspace/apps/backend"]}); const Redis=require(require.resolve("ioredis",{paths:[eventModule]})); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
+  echo '[PASS] Backend protected runtime inputs and authenticated Infrastructure Redis/Event/Workflow/Locking validation completed'
+}
+preflight_cms_postgresql() {
+  [[ -n "${STRAPI_DATABASE_URL:-}" ]] || { echo '[BLOCKED] STRAPI_DATABASE_URL'; echo 'Required for: private Strapi PostgreSQL connection' >&2; exit 1; }
+  local cms_container
+  cms_container="$(require_running_preflight_container cms CMS)"
+  DATABASE_URL="$STRAPI_DATABASE_URL" timeout --signal=TERM --kill-after=5s 15s docker exec -e DATABASE_URL "$cms_container" node -e 'const {Client}=require("pg"); const client=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000}); client.connect().then(()=>client.query("SELECT 1")).then(()=>client.end()).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure PostgreSQL validation failed'; exit 1; }
+  echo '[PASS] CMS protected runtime inputs and authenticated Infrastructure PostgreSQL validation completed'
+}
 if [[ "$mode" == --preflight-only ]]; then
-  echo '[PASS] Storefront canonical preflight-only completed before runtime activation, build, or reconciliation'
+  case "$component" in
+    backend) preflight_backend_redis ;;
+    cms) preflight_cms_postgresql ;;
+    storefront) echo '[PASS] Storefront protected runtime inputs validation completed' ;;
+  esac
+  echo "[PASS] $component canonical preflight-only completed before runtime activation, build, migration, bootstrap, seed, reconciliation, health check, or release-state mutation"
   exit 0
 fi
 install -m 0600 "$stage/runtime" "$runtime"

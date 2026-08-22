@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 component="${1:-full}"
 mode="${2:-}"
 case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; echo 'Required for: full, backend, storefront, or cms deployment selection' >&2; exit 1 ;; esac
-case "$mode" in '') ;; --preflight-only) [[ "$component" == storefront ]] || { echo '[BLOCKED] preflight-only target'; echo 'Required for: Storefront-only canonical preflight' >&2; exit 1; } ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use storefront --preflight-only' >&2; exit 1 ;; esac
+case "$mode" in '') ;; --preflight-only) case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use backend, cms, or storefront --preflight-only' >&2; exit 1 ;; esac
 primary="${APPLICATION_ENV_FILE:-$root/.env.production}"
 supplemental="${APPLICATION_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
 inputs=("$primary")
