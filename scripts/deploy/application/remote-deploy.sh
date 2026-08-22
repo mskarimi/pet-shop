@@ -24,6 +24,8 @@ previous_storefront_tag=""
 pre_deploy_backend_tag=""
 pre_deploy_cms_tag=""
 pre_deploy_storefront_tag=""
+backend_preflight_container=""
+cms_preflight_container=""
 existing_publishable_key=""
 existing_publishable_key_count=0
 staged_publishable_key_count=0
@@ -119,6 +121,21 @@ require_preflight_diagnostic_image() {
   }
   echo "[PASS] $target preflight diagnostic image is already present"
 }
+require_running_preflight_container() {
+  local service=$1 target=$2 output
+  output="$(docker ps --filter 'label=com.docker.compose.project=pet-shop' --filter "label=com.docker.compose.service=$service" --format '{{.ID}}')" || {
+    echo "[BLOCKED] $target preflight Docker container lookup failed" >&2
+    echo 'Required for: a verified already-running Application service container' >&2
+    exit 1
+  }
+  mapfile -t preflight_container_matches <<<"$output"
+  [[ "${#preflight_container_matches[@]}" -eq 1 && -n "${preflight_container_matches[0]}" ]] || {
+    echo "[BLOCKED] $target preflight requires one already-running $service container" >&2
+    echo 'Required for: bounded read-only target diagnostic without a Docker image pull or new container' >&2
+    exit 1
+  }
+  printf '%s\n' "${preflight_container_matches[0]}"
+}
 chmod 0600 "$control"
 command -v flock >/dev/null || { echo '[BLOCKED] flock'; echo 'Required for: one canonical deployment process at a time' >&2; exit 1; }
 exec 9>"$root/deploy.lock"
@@ -189,6 +206,10 @@ fi
 echo '[PASS] Docker Engine and Compose v2 available'
 if [[ "$mode" == --preflight-only ]]; then
   require_preflight_diagnostic_image "$minio_preflight_image" "$component MinIO"
+  case "$component" in
+    backend) backend_preflight_container="$(require_running_preflight_container backend Backend)" ;;
+    cms) cms_preflight_container="$(require_running_preflight_container cms CMS)" ;;
+  esac
 fi
 
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
@@ -370,36 +391,19 @@ docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 [[ "$available_mem_mb" -ge 1024 ]] || { echo '[BLOCKED] available memory'; echo 'Required for: sequential production image build (minimum 1024 MiB available)' >&2; exit 1; }
 [[ "$available_disk_mb" -ge 8192 ]] || { echo '[BLOCKED] available disk'; echo 'Required for: sequential production image build (minimum 8192 MiB available)' >&2; exit 1; }
 echo '[PASS] resource preflight permits sequential source builds'
-require_running_preflight_container() {
-  local service=$1 target=$2 output
-  output="$(docker ps --filter 'label=com.docker.compose.project=pet-shop' --filter "label=com.docker.compose.service=$service" --format '{{.ID}}')" || {
-    echo "[BLOCKED] $target preflight Docker container lookup failed"
-    echo 'Required for: a verified already-running Application service container' >&2
-    exit 1
-  }
-  mapfile -t preflight_container_matches <<<"$output"
-  [[ "${#preflight_container_matches[@]}" -eq 1 && -n "${preflight_container_matches[0]}" ]] || {
-    echo "[BLOCKED] $target preflight requires one already-running $service container"
-    echo 'Required for: bounded read-only target diagnostic without a Docker image pull or new container' >&2
-    exit 1
-  }
-  printf '%s\n' "${preflight_container_matches[0]}"
-}
 preflight_backend_redis() {
   [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
   for required in 'redisUrl: process.env.REDIS_URL' '@medusajs/medusa/event-bus-redis' '@medusajs/medusa/workflow-engine-redis' '@medusajs/medusa/locking' '@medusajs/locking-postgres'; do
     grep -Fq "$required" "$repo/apps/backend/medusa-config.ts" || { echo '[BLOCKED] Medusa production Redis/Event/Workflow/Locking configuration is incomplete'; exit 1; }
   done
-  local backend_container
-  backend_container="$(require_running_preflight_container backend Backend)"
-  timeout --signal=TERM --kill-after=5s 15s docker exec -e REDIS_URL "$backend_container" node -e 'const eventModule=require.resolve("@medusajs/medusa/event-bus-redis",{paths:["/workspace/apps/backend"]}); const Redis=require(require.resolve("ioredis",{paths:[eventModule]})); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
+  [[ -n "$backend_preflight_container" ]] || { echo '[BLOCKED] Backend preflight diagnostic container was not admitted'; exit 1; }
+  timeout --signal=TERM --kill-after=5s 15s docker exec -e REDIS_URL "$backend_preflight_container" node -e 'const eventModule=require.resolve("@medusajs/medusa/event-bus-redis",{paths:["/workspace/apps/backend"]}); const Redis=require(require.resolve("ioredis",{paths:[eventModule]})); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure Redis validation failed'; exit 1; }
   echo '[PASS] Backend protected runtime inputs and authenticated Infrastructure Redis/Event/Workflow/Locking validation completed'
 }
 preflight_cms_postgresql() {
   [[ -n "${STRAPI_DATABASE_URL:-}" ]] || { echo '[BLOCKED] STRAPI_DATABASE_URL'; echo 'Required for: private Strapi PostgreSQL connection' >&2; exit 1; }
-  local cms_container
-  cms_container="$(require_running_preflight_container cms CMS)"
-  DATABASE_URL="$STRAPI_DATABASE_URL" timeout --signal=TERM --kill-after=5s 15s docker exec -e DATABASE_URL "$cms_container" node -e 'const {Client}=require("pg"); const client=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000}); client.connect().then(()=>client.query("SELECT 1")).then(()=>client.end()).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure PostgreSQL validation failed'; exit 1; }
+  [[ -n "$cms_preflight_container" ]] || { echo '[BLOCKED] CMS preflight diagnostic container was not admitted'; exit 1; }
+  DATABASE_URL="$STRAPI_DATABASE_URL" timeout --signal=TERM --kill-after=5s 15s docker exec -e DATABASE_URL "$cms_preflight_container" node -e 'const {Client}=require("pg"); const client=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000}); client.connect().then(()=>client.query("SELECT 1")).then(()=>client.end()).catch(()=>process.exit(1))' >/dev/null 2>&1 || { echo '[BLOCKED] authenticated Infrastructure PostgreSQL validation failed'; exit 1; }
   echo '[PASS] CMS protected runtime inputs and authenticated Infrastructure PostgreSQL validation completed'
 }
 if [[ "$mode" == --preflight-only ]]; then
