@@ -11,6 +11,7 @@ repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
 minio_preflight_image='minio/mc:RELEASE.2025-03-12T17-29-24Z'
 dotenv_reader="$repo/scripts/deploy/shared/dotenv.py"
+git_remote_helper="$repo/scripts/deploy/shared/git-remote.py"
 
 block() { echo "[BLOCKED] $1" >&2; exit 1; }
 [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || block 'immutable expected Application source commit is invalid'
@@ -82,6 +83,29 @@ runtime_get_optional() {
   [[ "$output" == "$key=missing" ]] && return 0
   return "$status"
 }
+verify_persisted_origin() {
+  local urls push_urls url status
+  [[ -x "$git_remote_helper" ]] || block 'Application source origin validator is unavailable for read-only preflight'
+  set +e
+  urls="$(git -C "$repo" config --get-all remote.origin.url 2>/dev/null)"
+  status=$?
+  set -e
+  [[ "$status" -eq 0 && -n "$urls" ]] || block 'existing Application source origin metadata is unverifiable'
+  while IFS= read -r url; do
+    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin metadata is not credential-free canonical HTTPS'
+  done <<<"$urls"
+  set +e
+  push_urls="$(git -C "$repo" config --get-all remote.origin.pushurl 2>/dev/null)"
+  status=$?
+  set -e
+  if [[ "$status" -eq 0 ]]; then
+    while IFS= read -r url; do
+      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin push metadata is not credential-free canonical HTTPS'
+    done <<<"$push_urls"
+    block 'existing Application source origin push metadata is not canonical'
+  fi
+  [[ "$status" -eq 1 ]] || block 'existing Application source origin push metadata is unverifiable'
+}
 
 command -v flock >/dev/null || block flock
 [[ -f "$root/deploy.lock" ]] || block 'Application deployment lock is absent for read-only preflight'
@@ -140,8 +164,7 @@ set -e
 [[ "$git_status_exit" -eq 0 ]] || block 'existing Application source cleanliness is unverifiable'
 [[ -z "$git_status_output" ]] || block 'existing Application source tree is dirty'
 git -C "$repo" rev-parse --verify HEAD^{commit} >/dev/null 2>&1 || block 'existing Application source revision is unverifiable'
-git -C "$repo" remote get-url origin >/dev/null 2>&1 || block 'existing Application source remote is unverifiable'
-! git -C "$repo" remote -v | grep -q '@' || block 'Git credential persisted in existing source remote metadata'
+verify_persisted_origin
 resolved_expected_commit="$(git -C "$repo" rev-parse --verify --end-of-options "${expected_commit}^{commit}" 2>/dev/null)" || block 'expected Application source commit is unavailable in existing checkout'
 head_commit="$(git -C "$repo" rev-parse --verify HEAD^{commit} 2>/dev/null)" || block 'existing Application source revision is unverifiable'
 [[ "$resolved_expected_commit" == "$expected_commit" && "$head_commit" == "$expected_commit" ]] || block 'existing Application source does not match the expected immutable commit'

@@ -7,11 +7,12 @@ remote="$root/scripts/deploy/application/remote-deploy.sh"
 preflight="$root/scripts/deploy/application/remote-preflight.sh"
 cleanup="$root/scripts/deploy/application/maintenance/cleanup.sh"
 runtime_env="$root/scripts/deploy/application/runtime-env.mjs"
+git_remote_helper="$root/scripts/deploy/shared/git-remote.py"
 compose="$root/compose.production.yml"
 
 require() {
   local pattern=$1 file=$2 description=$3
-  grep -Eq "$pattern" "$file" || { echo "[FAIL] $description" >&2; exit 1; }
+  grep -Eq -- "$pattern" "$file" || { echo "[FAIL] $description" >&2; exit 1; }
 }
 require_before() {
   local first=$1 second=$2 file=$3 description=$4 first_line second_line
@@ -73,6 +74,13 @@ require 'scripts/deploy/shared/dotenv\.py' "$preflight" 'preflight uses the non-
 require 'urllib\.request\.ProxyHandler\(\{\}\)' "$preflight" 'MinIO diagnostics disable inherited proxy routing'
 require 'preflight diagnostic image is not present locally' "$preflight" 'missing diagnostic image fails closed with a target-specific message'
 require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
+require 'git_remote_helper="\$stage/git-remote\.py"' "$remote" 'normal deployment uses the shared staged Git-origin validator'
+require 'cp "\$root/scripts/deploy/shared/git-remote\.py" "\$bundle/git-remote\.py"' "$wrapper" 'wrapper stages the shared Git-origin validator for normal deployment'
+require '-c remote\.origin\.url="\$git_url" fetch --prune origin' "$remote" 'normal deployment uses deployment credentials only through a temporary fetch override'
+require 'persist_canonical_origin "\$canonical_origin"' "$remote" 'normal deployment replaces persisted origin metadata with the canonical URL'
+require 'git_remote_helper="\$repo/scripts/deploy/shared/git-remote\.py"' "$preflight" 'read-only preflight uses the shared deployed Git-origin validator'
+require 'config --get-all remote\.origin\.url' "$preflight" 'read-only preflight validates every persisted origin fetch URL'
+require 'config --get-all remote\.origin\.pushurl' "$preflight" 'read-only preflight validates persisted origin push metadata'
 ! rg -q 'git -C .* (fetch|checkout|reset)( |$)|git clone|install -d|sed -i|mktemp|docker run|docker compose run|compose run|docker rm|docker image (build|pull|prune|rm)' "$preflight" || { echo '[FAIL] read-only preflight contains a deployment mutation' >&2; exit 1; }
 require_before 'resource preflight permits sequential source builds' 'backend\) backend_preflight_container=' "$preflight" 'resource admission occurs before Backend container admission'
 require_before 'resource preflight permits sequential source builds' 'cms\) cms_preflight_container=' "$preflight" 'resource admission occurs before CMS container admission'
@@ -158,7 +166,9 @@ install -d "$preflight_root/repository" "$preflight_root/runtime" "$preflight_te
 sed "s|root=/opt/pet-shop-application|root=$preflight_root|" "$preflight" >"$preflight_test_dir/remote-preflight.sh"
 chmod 0755 "$preflight_test_dir/remote-preflight.sh"
 cp "$root/scripts/deploy/shared/dotenv.py" "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
+cp "$git_remote_helper" "$preflight_root/repository/scripts/deploy/shared/git-remote.py"
 chmod 0755 "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
+chmod 0755 "$preflight_root/repository/scripts/deploy/shared/git-remote.py"
 touch "$preflight_root/deploy.lock"
 git -C "$preflight_root/repository" init -q
 git -C "$preflight_root/repository" config user.email preflight@example.invalid
@@ -172,7 +182,7 @@ redisUrl: process.env.REDIS_URL
 @medusajs/locking-postgres
 EOF
 touch "$preflight_root/repository/first"
-git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts scripts/deploy/shared/dotenv.py
+git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts scripts/deploy/shared/dotenv.py scripts/deploy/shared/git-remote.py
 git -C "$preflight_root/repository" commit -qm first
 previous_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
 touch "$preflight_root/repository/second"
@@ -188,6 +198,21 @@ touch "${PREFLIGHT_TEST_DIR}/fsmonitor-marker"
 EOF
 chmod 0755 "$preflight_test_dir/fsmonitor-hook"
 git -C "$preflight_root/repository" config core.fsmonitor "$preflight_test_dir/fsmonitor-hook"
+
+credential_origin='https://token@example.invalid/owner/repo.git?access_token=secret#fragment'
+canonical_origin="$(python3 "$git_remote_helper" --sanitize "$credential_origin")"
+[[ "$canonical_origin" == 'https://example.invalid/owner/repo.git' ]] || { echo '[FAIL] deployment origin sanitizer did not remove credentials, query, and fragment' >&2; exit 1; }
+origin_test_repo="$preflight_test_dir/origin-test"
+git init -q "$origin_test_repo"
+git -C "$origin_test_repo" remote add origin "$credential_origin"
+git -C "$origin_test_repo" config --add remote.origin.pushurl "$credential_origin"
+git -C "$origin_test_repo" config --replace-all remote.origin.url "$canonical_origin"
+git -C "$origin_test_repo" config --unset-all remote.origin.pushurl
+[[ "$(git -C "$origin_test_repo" config --get-all remote.origin.url)" == "$canonical_origin" ]] || { echo '[FAIL] existing checkout did not retain exactly the credential-free canonical origin' >&2; exit 1; }
+! git -C "$origin_test_repo" config --get-all remote.origin.pushurl >/dev/null 2>&1 || { echo '[FAIL] existing checkout retained an origin push URL' >&2; exit 1; }
+[[ "$(git -C "$origin_test_repo" -c remote.origin.url="$credential_origin" config --get remote.origin.url)" == "$credential_origin" ]] || { echo '[FAIL] deployment origin was not available through a temporary Git override' >&2; exit 1; }
+python3 "$git_remote_helper" --validate "$canonical_origin" >/dev/null || { echo '[FAIL] canonical origin failed shared validator' >&2; exit 1; }
+! python3 "$git_remote_helper" --validate "$credential_origin" >/dev/null 2>&1 || { echo '[FAIL] credential-bearing origin passed shared validator' >&2; exit 1; }
 
 cat >"$preflight_test_dir/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -366,6 +391,21 @@ for target in backend cms storefront; do
   expect_remote_pass "valid $target remote preflight"
   [[ "$preflight_output" == *'Docker port bindings inspected for'* && "$preflight_output" != *'10.0.0.215'* && "$preflight_output" != *'pet-shop-backend'* ]] || { echo '[FAIL] Docker inspection or resource output was not redacted' >&2; exit 1; }
 done
+git -C "$preflight_root/repository" remote set-url origin "$credential_origin"
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'credential/query/fragment-bearing persisted origin'
+[[ "$preflight_output" != *'token@example.invalid'* && "$preflight_output" != *'access_token=secret'* && "$preflight_output" != *'#fragment'* ]] || { echo '[FAIL] preflight exposed persisted origin credentials or URL suffixes' >&2; exit 1; }
+git -C "$preflight_root/repository" remote set-url origin "$canonical_origin"
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_pass 'credential-free canonical persisted origin'
+git -C "$preflight_root/repository" config --add remote.origin.pushurl "$credential_origin"
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'credential/query/fragment-bearing persisted origin push URL'
+[[ "$preflight_output" != *'token@example.invalid'* && "$preflight_output" != *'access_token=secret'* && "$preflight_output" != *'#fragment'* ]] || { echo '[FAIL] preflight exposed persisted origin push credentials or URL suffixes' >&2; exit 1; }
+git -C "$preflight_root/repository" config --unset-all remote.origin.pushurl
 cmp -s "$preflight_test_dir/index-before" "$preflight_root/repository/.git/index" || { echo '[FAIL] read-only preflight changed the Git index' >&2; exit 1; }
 [[ ! -e "$preflight_test_dir/fsmonitor-marker" ]] || { echo '[FAIL] read-only preflight invoked the configured Git fsmonitor hook' >&2; exit 1; }
 rg -Fx 'sudo ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the sudo stub for UFW inspection' >&2; exit 1; }
