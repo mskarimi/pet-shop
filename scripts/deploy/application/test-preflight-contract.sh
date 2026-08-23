@@ -62,9 +62,12 @@ require 'RejectRedirects' "$preflight" 'MinIO diagnostics reject redirects befor
 require 'configured Application private IP is not assigned' "$preflight" 'preflight proves the configured Application private IP is assigned'
 require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
 require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
-require 'GIT_OPTIONAL_LOCKS=0 git -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index'
+require 'GIT_OPTIONAL_LOCKS=0 git -c core\.fsmonitor=false -c core\.untrackedCache=false -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index or invoking configured hooks'
 require 'ip route get "\$infra_ip" from "\$application_private_ip"' "$preflight" 'preflight constrains Infrastructure routing to the configured Application private IP'
 require 'Docker port bindings inspected for' "$preflight" 'preflight redacts Docker port mappings from operator output'
+require 'docker stats --no-stream --format '\''\{\{\.MemUsage\}\}'\''' "$preflight" 'preflight requests aggregate Docker memory data without container identities'
+! rg -q '\. "\$runtime"|source "\$runtime"' "$preflight" || { echo '[FAIL] preflight shell-sources protected runtime data' >&2; exit 1; }
+require 'scripts/deploy/shared/dotenv\.py' "$preflight" 'preflight uses the non-evaluating protected runtime parser'
 require 'urllib\.request\.ProxyHandler\(\{\}\)' "$preflight" 'MinIO diagnostics disable inherited proxy routing'
 require 'preflight diagnostic image is not present locally' "$preflight" 'missing diagnostic image fails closed with a target-specific message'
 require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
@@ -90,8 +93,8 @@ require 'Application preflight current Docker memory usage' "$preflight" 'prefli
 require 'timeout.*docker stats --no-stream' "$preflight" 'preflight bounds Docker memory reporting'
 ! rg -q 'docker stats.*\|\| true' "$preflight" || { echo '[FAIL] preflight ignores Docker memory-reporting failure' >&2; exit 1; }
 require 'backend_preflight_container' "$preflight" 'Backend preflight retains its admitted container identity'
-require 'docker exec -e REDIS_URL "\$backend_preflight_container"' "$preflight" 'Backend preflight validates protected Redis input through docker exec'
-require 'docker exec -e STRAPI_DATABASE_URL "\$cms_preflight_container"' "$preflight" 'CMS preflight validates protected PostgreSQL input through docker exec'
+require 'docker exec -e REDIS_URL="\$redis_url" "\$backend_preflight_container"' "$preflight" 'Backend preflight passes protected Redis input explicitly through docker exec'
+require 'docker exec -e STRAPI_DATABASE_URL="\$strapi_database_url" "\$cms_preflight_container"' "$preflight" 'CMS preflight passes protected PostgreSQL input explicitly through docker exec'
 require 'label=com\.docker\.compose\.project=pet-shop' "$preflight" 'target diagnostics are limited to the Application Compose project'
 [[ "$preflight_exit_line" -gt "$(grep -n -m1 '^case "\$component" in$' "$preflight" | tail -1 | cut -d: -f1)" ]] || { echo '[FAIL] canonical preflight exit precedes target diagnostics' >&2; exit 1; }
 require 'compose_logged storefront-build build storefront' "$remote" 'Storefront build remains canonical'
@@ -149,9 +152,11 @@ rg -q "remote-preflight\\.sh 'backend' '1111111111111111111111111111111111111111
 preflight_test_dir="$(mktemp -d)"
 trap 'rm -rf "$wrapper_test_dir" "$preflight_test_dir"' EXIT
 preflight_root="$preflight_test_dir/application"
-install -d "$preflight_root/repository" "$preflight_root/runtime" "$preflight_test_dir/bin" "$preflight_test_dir/python"
+install -d "$preflight_root/repository" "$preflight_root/runtime" "$preflight_test_dir/bin" "$preflight_test_dir/python" "$preflight_root/repository/scripts/deploy/shared"
 sed "s|root=/opt/pet-shop-application|root=$preflight_root|" "$preflight" >"$preflight_test_dir/remote-preflight.sh"
 chmod 0755 "$preflight_test_dir/remote-preflight.sh"
+cp "$root/scripts/deploy/shared/dotenv.py" "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
+chmod 0755 "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
 touch "$preflight_root/deploy.lock"
 git -C "$preflight_root/repository" init -q
 git -C "$preflight_root/repository" config user.email preflight@example.invalid
@@ -165,7 +170,7 @@ redisUrl: process.env.REDIS_URL
 @medusajs/locking-postgres
 EOF
 touch "$preflight_root/repository/first"
-git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts
+git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts scripts/deploy/shared/dotenv.py
 git -C "$preflight_root/repository" commit -qm first
 previous_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
 touch "$preflight_root/repository/second"
@@ -174,6 +179,12 @@ git -C "$preflight_root/repository" commit -qm second
 expected_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
 git -C "$preflight_root/repository" remote add origin https://example.invalid/pet-shop.git
 cp "$preflight_root/repository/.git/index" "$preflight_test_dir/index-before"
+cat >"$preflight_test_dir/fsmonitor-hook" <<'EOF'
+#!/usr/bin/env bash
+touch "${PREFLIGHT_TEST_DIR}/fsmonitor-marker"
+EOF
+chmod 0755 "$preflight_test_dir/fsmonitor-hook"
+git -C "$preflight_root/repository" config core.fsmonitor "$preflight_test_dir/fsmonitor-hook"
 
 cat >"$preflight_test_dir/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -181,17 +192,26 @@ case "${1:-}" in
   version) exit 0 ;;
   compose) exit 0 ;;
   ps)
+    [[ "${DOCKER_PS_MODE:-success}" != unavailable ]] || exit 1
     case " $* " in
       *com.docker.compose.service=backend*) printf '%s\n' backend-container ;;
       *com.docker.compose.service=cms*) printf '%s\n' cms-container ;;
-      *) case "${DOCKER_BINDING_FIXTURE:-}" in unlabeled-cms) printf '%s\n' unlabeled-cms ;; unlabeled-storefront) printf '%s\n' unlabeled-storefront ;; esac ;;
+      *) case "${DOCKER_BINDING_FIXTURE:-}" in
+        unlabeled-cms) printf '%s\n' unlabeled-cms ;;
+        unlabeled-storefront) printf '%s\n' unlabeled-storefront ;;
+        labelled-app) printf '%s\n' labelled-backend ;;
+        foreign-http) printf '%s\n' foreign-http ;;
+      esac ;;
     esac
     ;;
-  volume|network) exit 0 ;;
+  volume|network) [[ "${DOCKER_LIST_MODE:-success}" != unavailable ]] || exit 1 ;;
   inspect)
+    [[ "${DOCKER_INSPECT_MODE:-success}" != unavailable ]] || exit 1
     case " $* " in
       *' unlabeled-cms '*) printf '%s\n' '|manual||pet-shop-cms:source-test|1337/tcp=0.0.0.0:1337' ;;
       *' unlabeled-storefront '*) printf '%s\n' '|manual||pet-shop-storefront:source-test|8000/tcp=0.0.0.0:8000' ;;
+      *' labelled-backend '*) printf '%s\n' 'pet-shop|backend|/pet-shop-backend-1|pet-shop-backend:source-test|9000/tcp=0.0.0.0:9000' ;;
+      *' foreign-http '*) printf '%s\n' '|manual|/foreign-http|foreign:test|80/tcp=0.0.0.0:80' ;;
       *) printf '%s\n' 'backend ' ;;
     esac
     ;;
@@ -199,7 +219,7 @@ case "${1:-}" in
   stats)
     [[ "${DOCKER_STATS_MODE:-success}" == unavailable ]] && exit 1
     [[ "${DOCKER_STATS_MODE:-success}" == empty ]] && exit 0
-    printf '%s\n' 'pet-shop-backend 20MiB / 1GiB'
+    printf '%s\n' '20MiB / 1GiB'
     ;;
   exec) exit 0 ;;
 esac
@@ -308,7 +328,7 @@ EOF
 run_remote_preflight() {
   local target=$1 commit=$2
   set +e
-  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" PREFLIGHT_STUB_LOG="$preflight_test_dir/stub.log" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
+  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" PREFLIGHT_TEST_DIR="$preflight_test_dir" PREFLIGHT_STUB_LOG="$preflight_test_dir/stub.log" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
   preflight_status=$?
   set -e
 }
@@ -324,9 +344,10 @@ write_preflight_runtime
 for target in backend cms storefront; do
   PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight "$target" "$expected_commit"
   expect_remote_pass "valid $target remote preflight"
-  [[ "$preflight_output" == *'Docker port bindings inspected for'* && "$preflight_output" != *'10.0.0.215'* ]] || { echo '[FAIL] Docker inspection output was not redacted' >&2; exit 1; }
+  [[ "$preflight_output" == *'Docker port bindings inspected for'* && "$preflight_output" != *'10.0.0.215'* && "$preflight_output" != *'pet-shop-backend'* ]] || { echo '[FAIL] Docker inspection or resource output was not redacted' >&2; exit 1; }
 done
 cmp -s "$preflight_test_dir/index-before" "$preflight_root/repository/.git/index" || { echo '[FAIL] read-only preflight changed the Git index' >&2; exit 1; }
+[[ ! -e "$preflight_test_dir/fsmonitor-marker" ]] || { echo '[FAIL] read-only preflight invoked the configured Git fsmonitor hook' >&2; exit 1; }
 rg -Fx 'sudo ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the sudo stub for UFW inspection' >&2; exit 1; }
 rg -Fx 'ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the UFW stub' >&2; exit 1; }
 write_preflight_runtime
@@ -341,6 +362,17 @@ DOCKER_BINDING_FIXTURE=unlabeled-cms PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MO
 expect_remote_block 'unlabelled CMS public host binding'
 DOCKER_BINDING_FIXTURE=unlabeled-storefront PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
 expect_remote_block 'unlabelled Storefront public host binding'
+DOCKER_BINDING_FIXTURE=labelled-app PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'Compose-labelled Backend public host binding'
+DOCKER_BINDING_FIXTURE=foreign-http PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'foreign public HTTP host binding'
+write_preflight_runtime
+DOCKER_PS_MODE=unavailable PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'unavailable Docker container listing'
+DOCKER_LIST_MODE=unavailable PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'unavailable Docker topology listing'
+DOCKER_BINDING_FIXTURE=unlabeled-cms DOCKER_INSPECT_MODE=unavailable PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'unavailable Docker binding inspection'
 write_preflight_runtime 10.0.0.216
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
 expect_remote_block 'mismatched Infrastructure private IP'
@@ -353,6 +385,22 @@ for port_case in '5433 6379 9000' '5432 6380 9000' '5432 6379 9001'; do
   PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
   expect_remote_block "invalid protected dependency port $port_case"
 done
+write_preflight_runtime
+printf "MEDUSA_MINIO_S3_ENDPOINT='http://10.0.0.216:9000'\n" >>"$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'mismatched optional Medusa MinIO endpoint'
+write_preflight_runtime
+printf "STRAPI_MINIO_S3_ENDPOINT='http://10.0.0.215:9001'\n" >>"$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight cms "$expected_commit"
+expect_remote_block 'invalid optional Strapi MinIO endpoint port'
+write_preflight_runtime
+printf 'UNRELATED_MALICIOUS=$(touch %s/malicious-marker)\n' "$preflight_test_dir" >>"$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_pass 'non-evaluating protected runtime parser'
+[[ ! -e "$preflight_test_dir/malicious-marker" ]] || { echo '[FAIL] protected runtime payload was evaluated by the shell' >&2; exit 1; }
+printf 'MALFORMED_RUNTIME_ENTRY\n' >>"$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'malformed protected runtime'
 write_preflight_runtime
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend ''
 expect_remote_block 'missing expected immutable commit'
