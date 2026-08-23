@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 component="${1:-full}"
 mode="${2:-}"
+expected_commit="${3:-}"
 case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; exit 1 ;; esac
 case "$mode" in '') ;; --preflight-only) case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use backend, cms, or storefront --preflight-only' >&2; exit 1 ;; esac
 export COMPOSE_PARALLEL_LIMIT=1
@@ -10,7 +11,7 @@ stage="$root/staging"
 repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
 if [[ "$mode" == --preflight-only ]]; then
-  exec "$repo/scripts/deploy/application/remote-preflight.sh" "$component"
+  exec "$repo/scripts/deploy/application/remote-preflight.sh" "$component" "$expected_commit"
 fi
 control="$stage/input-control"
 key_file=""

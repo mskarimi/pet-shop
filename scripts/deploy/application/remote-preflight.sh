@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 component="${1:-}"
+expected_commit="${2:-}"
 case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac
 
 export COMPOSE_PARALLEL_LIMIT=1
@@ -11,10 +12,14 @@ runtime="$root/runtime/.env.runtime"
 minio_preflight_image='minio/mc:RELEASE.2025-03-12T17-29-24Z'
 
 block() { echo "[BLOCKED] $1" >&2; exit 1; }
+[[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || block 'immutable expected Application source commit is invalid'
 require_running_preflight_container() {
-  local service=$1 target=$2 output
+  local service=$1 target=$2 output match
+  local -a preflight_container_matches=()
   output="$(docker ps --filter 'label=com.docker.compose.project=pet-shop' --filter "label=com.docker.compose.service=$service" --format '{{.ID}}')" || block "$target preflight Docker container lookup failed"
-  mapfile -t preflight_container_matches <<<"$output"
+  while IFS= read -r match; do
+    [[ -n "$match" ]] && preflight_container_matches+=("$match")
+  done <<<"$output"
   [[ "${#preflight_container_matches[@]}" -eq 1 && -n "${preflight_container_matches[0]}" ]] || block "$target preflight requires one already-running $service container"
   printf '%s\n' "${preflight_container_matches[0]}"
 }
@@ -64,20 +69,28 @@ import ipaddress
 import os
 from urllib.parse import urlsplit
 try:
+    configured_infra = os.environ['INFRASTRUCTURE_VPS_PRIVATE_IP']
+    infra = ipaddress.ip_address(configured_infra)
+    if not (infra.version == 4 and (infra.packed[0] == 10 or (infra.packed[0] == 172 and 16 <= infra.packed[1] <= 31) or (infra.packed[0] == 192 and infra.packed[1] == 168))):
+        raise ValueError
     redis = urlsplit(os.environ['REDIS_URL'])
     minio = urlsplit(os.environ['MINIO_S3_ENDPOINT'])
     medusa_db = urlsplit(os.environ['MEDUSA_DATABASE_URL'])
     strapi_db = urlsplit(os.environ['STRAPI_DATABASE_URL'])
-    infra = ipaddress.ip_address(redis.hostname)
-    if not (infra.version == 4 and (infra.packed[0] == 10 or (infra.packed[0] == 172 and 16 <= infra.packed[1] <= 31) or (infra.packed[0] == 192 and infra.packed[1] == 168))):
-        raise ValueError
-    if redis.scheme != 'redis' or redis.port != 6379 or minio.scheme != 'http' or minio.port != 9000 or redis.hostname != minio.hostname:
+    if redis.scheme != 'redis' or redis.hostname != configured_infra or redis.port != 6379:
         raise ValueError
     for database in (medusa_db, strapi_db):
-        if database.scheme not in ('postgres', 'postgresql') or database.hostname != redis.hostname or database.port != 5432:
+        if database.scheme not in ('postgres', 'postgresql') or database.hostname != configured_infra or database.port != 5432:
             raise ValueError
+    if minio.scheme != 'http' or minio.hostname != configured_infra or minio.port != 9000:
         raise ValueError
-    print(redis.hostname)
+    for key in ('MEDUSA_MINIO_S3_ENDPOINT', 'STRAPI_MINIO_S3_ENDPOINT'):
+        raw = os.environ.get(key)
+        if raw:
+            endpoint = urlsplit(raw)
+            if endpoint.scheme != 'http' or endpoint.hostname != configured_infra or endpoint.port != 9000:
+                raise ValueError
+    print(configured_infra)
 except Exception:
     raise SystemExit(1)
 PY
@@ -92,7 +105,10 @@ test -z "$(git -C "$repo" status --porcelain)" || block 'existing Application so
 git -C "$repo" rev-parse --verify HEAD^{commit} >/dev/null 2>&1 || block 'existing Application source revision is unverifiable'
 git -C "$repo" remote get-url origin >/dev/null 2>&1 || block 'existing Application source remote is unverifiable'
 ! git -C "$repo" remote -v | grep -q '@' || block 'Git credential persisted in existing source remote metadata'
-echo '[PASS] existing Application source/ref is clean and verifiable without update'
+resolved_expected_commit="$(git -C "$repo" rev-parse --verify --end-of-options "${expected_commit}^{commit}" 2>/dev/null)" || block 'expected Application source commit is unavailable in existing checkout'
+head_commit="$(git -C "$repo" rev-parse --verify HEAD^{commit} 2>/dev/null)" || block 'existing Application source revision is unverifiable'
+[[ "$resolved_expected_commit" == "$expected_commit" && "$head_commit" == "$expected_commit" ]] || block 'existing Application source does not match the expected immutable commit'
+echo '[PASS] existing Application source/ref exactly matches the expected immutable commit without update'
 
 available_mem_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)"
 [[ -n "$available_mem_mb" ]] || available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
@@ -131,6 +147,15 @@ if endpoint.scheme != 'http' or not endpoint.hostname:
     raise SystemExit(20)
 region = os.environ.get('MINIO_REGION', 'us-east-1')
 
+class RejectRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        raise urllib.error.HTTPError(request.full_url, code, 'redirect rejected', headers, response)
+
+opener = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    RejectRedirects(),
+)
+
 def signed_list(access_key, secret_key, bucket):
     now = datetime.now(timezone.utc)
     stamp = now.strftime('%Y%m%dT%H%M%SZ')
@@ -158,7 +183,7 @@ def signed_list(access_key, secret_key, bucket):
         },
     )
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as response:
+        with opener.open(request, timeout=10) as response:
             return response.status, response.read(4096)
     except urllib.error.HTTPError as error:
         return error.code, error.read(4096)

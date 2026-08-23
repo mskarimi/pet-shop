@@ -36,7 +36,7 @@ require 'Backend, CMS, or Storefront canonical preflight' "$remote" 'remote depl
 require 'remote-deploy\.sh.*\$component.*\$mode' "$wrapper" 'wrapper forwards the canonical mode to remote deployer'
 require 'remote-preflight\.sh.*\$component' "$wrapper" 'wrapper invokes the read-only remote preflight directly'
 require_before 'if \[\[ "\$mode" == --preflight-only \]\]; then' 'bundle="\$\(mktemp -d\)"' "$wrapper" 'wrapper avoids deployment bundle staging for preflight-only'
-require 'exec "\$repo/scripts/deploy/application/remote-preflight\.sh" "\$component"' "$remote" 'staged remote deployer delegates preflight-only to the read-only runner'
+require 'exec "\$repo/scripts/deploy/application/remote-preflight\.sh" "\$component" "\$expected_commit"' "$remote" 'staged remote deployer delegates the immutable expected commit to the read-only runner'
 require 'migrate-backend\.sh,migrate-cms\.sh' "$wrapper" 'wrapper packages both directly invoked migration helpers'
 require 'flock -n 9' "$remote" 'canonical lock is retained'
 require 'assert_no_local_infrastructure PostgreSQL' "$remote" 'topology preflight is retained'
@@ -52,10 +52,13 @@ require 'duplicate cleanup attempt' "$remote" 'cleanup rejects duplicate lifecyc
 require 'timeout --signal=TERM --kill-after=5s 30s docker run "\$\{minio_preflight_pull_options\[@\]\}"' "$remote" 'MinIO utility timeout is bounded'
 require 'require_preflight_diagnostic_image' "$preflight" 'preflight checks diagnostic images before use'
 require 'docker image inspect "\$minio_preflight_image"' "$preflight" 'preflight checks local diagnostic image availability without pulling'
-require 'infra\.version == 4' "$preflight" 'preflight enforces RFC1918 Infrastructure routing from protected runtime'
+require 'configured_infra = os\.environ\['"'"'INFRASTRUCTURE_VPS_PRIVATE_IP'"'"'\]' "$preflight" 'preflight reads the configured Infrastructure private IP as authoritative topology data'
+require 'infra\.version == 4' "$preflight" 'preflight validates the configured Infrastructure private IP as RFC1918'
 require 'MEDUSA_DATABASE_URL' "$preflight" 'preflight validates Medusa PostgreSQL routing'
 require 'STRAPI_DATABASE_URL' "$preflight" 'preflight validates Strapi PostgreSQL routing'
-require 'database\.hostname != redis\.hostname.*database\.port != 5432' "$preflight" 'preflight blocks non-private PostgreSQL routing'
+require 'database\.hostname != configured_infra.*database\.port != 5432' "$preflight" 'preflight blocks PostgreSQL endpoints that differ from the configured Infrastructure address'
+require 'redis\.hostname != configured_infra.*redis\.port != 6379' "$preflight" 'preflight blocks Redis endpoints that differ from the configured Infrastructure address'
+require 'RejectRedirects' "$preflight" 'MinIO diagnostics reject redirects before following them'
 require 'configured Application private IP is not assigned' "$preflight" 'preflight proves the configured Application private IP is assigned'
 require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
 require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
@@ -105,6 +108,7 @@ case "$*" in
   *APPLICATION_VPS_SSH_USER*) echo test-user ;;
   *APPLICATION_VPS_SSH_PORT*) echo 22 ;;
   *VERIFIED_KNOWN_HOSTS_FILE*) echo "${WRAPPER_TEST_DIR}/known_hosts" ;;
+  *DEPLOYMENT_GIT_REF*) echo 1111111111111111111111111111111111111111 ;;
 esac
 EOF
 cat >"$wrapper_test_dir/bin/ssh-keygen" <<'EOF'
@@ -129,10 +133,197 @@ cat >"$wrapper_test_dir/bin/mktemp" <<'EOF'
 echo '[FAIL] wrapper entered normal bundle staging' >&2
 exit 99
 EOF
+cat >"$wrapper_test_dir/bin/git" <<'EOF'
+#!/usr/bin/env bash
+echo 1111111111111111111111111111111111111111
+EOF
 chmod 0755 "$wrapper_test_dir/bin/"*
 PATH="$wrapper_test_dir/bin:$PATH" WRAPPER_TEST_DIR="$wrapper_test_dir" APPLICATION_ENV_FILE="$wrapper_test_dir/.env.production" bash "$wrapper_test_dir/scripts/deploy/application.sh" backend --preflight-only
 rg -q 'remote-preflight\.sh '\''backend'\''' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not invoke the dedicated remote runner' >&2; exit 1; }
 ! rg -q 'staging|tar -xzf|remote-deploy\.sh' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight reached normal remote staging' >&2; exit 1; }
+rg -q "remote-preflight\\.sh 'backend' '1111111111111111111111111111111111111111'" "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not pass an immutable expected commit' >&2; exit 1; }
+
+preflight_test_dir="$(mktemp -d)"
+trap 'rm -rf "$wrapper_test_dir" "$preflight_test_dir"' EXIT
+preflight_root="$preflight_test_dir/application"
+install -d "$preflight_root/repository" "$preflight_root/runtime" "$preflight_test_dir/bin" "$preflight_test_dir/python"
+sed "s|root=/opt/pet-shop-application|root=$preflight_root|" "$preflight" >"$preflight_test_dir/remote-preflight.sh"
+chmod 0755 "$preflight_test_dir/remote-preflight.sh"
+touch "$preflight_root/deploy.lock"
+git -C "$preflight_root/repository" init -q
+git -C "$preflight_root/repository" config user.email preflight@example.invalid
+git -C "$preflight_root/repository" config user.name 'Preflight Contract'
+install -d "$preflight_root/repository/apps/backend"
+cat >"$preflight_root/repository/apps/backend/medusa-config.ts" <<'EOF'
+redisUrl: process.env.REDIS_URL
+@medusajs/medusa/event-bus-redis
+@medusajs/medusa/workflow-engine-redis
+@medusajs/medusa/locking
+@medusajs/locking-postgres
+EOF
+touch "$preflight_root/repository/first"
+git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts
+git -C "$preflight_root/repository" commit -qm first
+previous_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
+touch "$preflight_root/repository/second"
+git -C "$preflight_root/repository" add second
+git -C "$preflight_root/repository" commit -qm second
+expected_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
+git -C "$preflight_root/repository" remote add origin https://example.invalid/pet-shop.git
+
+cat >"$preflight_test_dir/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  version) exit 0 ;;
+  compose) exit 0 ;;
+  ps)
+    case " $* " in
+      *com.docker.compose.service=backend*) printf '%s\n' backend-container ;;
+      *com.docker.compose.service=cms*) printf '%s\n' cms-container ;;
+    esac
+    ;;
+  volume|network) exit 0 ;;
+  inspect) printf '%s\n' 'backend ' ;;
+  image) [[ "${2:-}" == inspect ]] && exit 0 ;;
+  stats)
+    [[ "${DOCKER_STATS_MODE:-success}" == unavailable ]] && exit 1
+    [[ "${DOCKER_STATS_MODE:-success}" == empty ]] && exit 0
+    printf '%s\n' 'pet-shop-backend 20MiB / 1GiB'
+    ;;
+  exec) exit 0 ;;
+esac
+EOF
+cat >"$preflight_test_dir/bin/ip" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+  *' -4 -o addr show '*) printf '%s\n' '2: eth1    inet 10.10.0.10/24 brd 10.10.0.255 scope global eth1' ;;
+  *) exit 0 ;;
+esac
+EOF
+cat >"$preflight_test_dir/bin/ps" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat >"$preflight_test_dir/bin/flock" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat >"$preflight_test_dir/bin/awk" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+  *MemAvailable*) printf '%s\n' 2048 ;;
+  *NR==2*) printf '%s\n' 16384 ;;
+  *) /usr/bin/awk "$@" ;;
+esac
+EOF
+cat >"$preflight_test_dir/bin/ss" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat >"$preflight_test_dir/bin/timeout" <<'EOF'
+#!/usr/bin/env bash
+while [[ "${1:-}" == -* || "${1:-}" =~ ^[0-9]+s?$ ]]; do shift; done
+[[ "${1:-}" == bash ]] && exit 0
+exec "$@"
+EOF
+chmod 0755 "$preflight_test_dir/bin/"*
+
+cat >"$preflight_test_dir/python/sitecustomize.py" <<'EOF'
+import os
+from email.message import Message
+import urllib.request
+
+request_count = 0
+
+class Response:
+    def __init__(self, code, body, location=None):
+        self.code = code
+        self.status = code
+        self.reason = 'contract response'
+        self.msg = self.reason
+        self._body = body
+        self.headers = Message()
+        if location:
+            self.headers['Location'] = location
+    def read(self, _amount=-1): return self._body
+    def info(self): return self.headers
+    def geturl(self): return 'http://10.0.0.215:9000/'
+    def close(self): pass
+    def __enter__(self): return self
+    def __exit__(self, _type, _value, _traceback): self.close()
+
+def http_open(_handler, _request):
+    global request_count
+    request_count += 1
+    if os.environ.get('PREFLIGHT_HTTP_MODE') == 'redirect':
+        return Response(302, b'', 'http://203.0.113.9/')
+    if request_count <= 2:
+        return Response(200, b'')
+    return Response(403, b'AccessDenied')
+
+urllib.request.HTTPHandler.http_open = http_open
+EOF
+
+write_preflight_runtime() {
+  local infra=${1:-10.0.0.215} database_port=${2:-5432} redis_port=${3:-6379} minio_port=${4:-9000} database_scheme=${5:-postgresql}
+  cat >"$preflight_root/runtime/.env.runtime" <<EOF
+APPLICATION_VPS_PRIVATE_IP='10.10.0.10'
+INFRASTRUCTURE_VPS_PRIVATE_IP='$infra'
+REDIS_URL='redis://:dummy@10.0.0.215:$redis_port/0'
+MINIO_S3_ENDPOINT='http://10.0.0.215:$minio_port'
+MEDUSA_DATABASE_URL='$database_scheme://pet-shop-backend:dummy@10.0.0.215:$database_port/pet-shop-backend'
+STRAPI_DATABASE_URL='postgresql://pet-shop-strapi:dummy@10.0.0.215:$database_port/pet-shop-strapi'
+MEDUSA_MINIO_ACCESS_KEY='dummy-medusa-key'
+MEDUSA_MINIO_SECRET_KEY='dummy-medusa-secret'
+STRAPI_MINIO_ACCESS_KEY='dummy-strapi-key'
+STRAPI_MINIO_SECRET_KEY='dummy-strapi-secret'
+MINIO_MEDUSA_BUCKET='medusa'
+MINIO_STRAPI_BUCKET='strapi'
+EOF
+}
+run_remote_preflight() {
+  local target=$1 commit=$2
+  set +e
+  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
+  preflight_status=$?
+  set -e
+}
+expect_remote_pass() {
+  [[ "$preflight_status" -eq 0 ]] || { echo "[FAIL] $1: $preflight_output" >&2; exit 1; }
+  [[ "$preflight_output" == *'canonical read-only preflight completed'* ]] || { echo "[FAIL] $1 did not reach explicit success: $preflight_output" >&2; exit 1; }
+}
+expect_remote_block() {
+  [[ "$preflight_status" -ne 0 && "$preflight_output" == *'[BLOCKED]'* ]] || { echo "[FAIL] $1 did not fail closed: $preflight_output" >&2; exit 1; }
+}
+
+write_preflight_runtime
+for target in backend cms storefront; do
+  PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight "$target" "$expected_commit"
+  expect_remote_pass "valid $target remote preflight"
+done
+write_preflight_runtime 10.0.0.216
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'mismatched Infrastructure private IP'
+write_preflight_runtime
+perl -0pi -e "s|MEDUSA_DATABASE_URL='[^']*'|MEDUSA_DATABASE_URL='not-a-url'|" "$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'malformed database URL'
+for port_case in '5433 6379 9000' '5432 6380 9000' '5432 6379 9001'; do
+  write_preflight_runtime 10.0.0.215 $port_case
+  PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+  expect_remote_block "invalid protected dependency port $port_case"
+done
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend ''
+expect_remote_block 'missing expected immutable commit'
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend 2222222222222222222222222222222222222222
+expect_remote_block 'unavailable expected immutable commit'
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$previous_commit"
+expect_remote_block 'mismatched expected immutable commit'
+PREFLIGHT_HTTP_MODE=redirect DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'MinIO redirect response'
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=unavailable run_remote_preflight backend "$expected_commit"
+expect_remote_block 'unavailable Docker memory diagnostic'
 
 require_index_executable() {
   local path=$1 mode
@@ -225,4 +416,4 @@ for scenario in 'no yes no 0 yes no' 'yes yes no 0 no no' 'yes no no 0 yes no' '
   fi
 done
 
-echo '[PASS] canonical Storefront preflight contract assertions'
+echo '[PASS] scoped Application preflight contract assertions, including hermetic remote-runner behavior'

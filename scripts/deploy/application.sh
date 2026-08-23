@@ -39,7 +39,15 @@ done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
 
 if [[ "$mode" == --preflight-only ]]; then
-  ssh "${ssh_options[@]}" "$user@$host" "sudo bash /opt/pet-shop-application/repository/scripts/deploy/application/remote-preflight.sh '$component'"
+  configured_ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
+  [[ -n "$configured_ref" ]] || { echo '[BLOCKED] immutable deployment ref'; echo 'Required for: read-only Application source/ref preflight' >&2; exit 1; }
+  expected_commit="$(git -C "$root" rev-parse --verify --end-of-options "${configured_ref}^{commit}" 2>/dev/null)" || {
+    echo '[BLOCKED] immutable deployment ref'
+    echo 'Required for: a locally resolvable immutable Application source commit' >&2
+    exit 1
+  }
+  [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || { echo '[BLOCKED] immutable deployment ref'; echo 'Required for: a full Application source commit' >&2; exit 1; }
+  ssh "${ssh_options[@]}" "$user@$host" "sudo bash /opt/pet-shop-application/repository/scripts/deploy/application/remote-preflight.sh '$component' '$expected_commit'"
   exit $?
 fi
 
