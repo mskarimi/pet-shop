@@ -61,7 +61,7 @@ trusted_nginx_bindings_are_expected() {
   [[ -n "$bindings" ]] || return 0
   for binding in $bindings; do
     case "$binding" in
-      '80/tcp=0.0.0.0:80'|'443/tcp=0.0.0.0:443'|'80/tcp=:::80'|'443/tcp=:::443') ;;
+      '80/tcp=0.0.0.0:80'|'443/tcp=0.0.0.0:443'|'80/tcp=:::80'|'443/tcp=:::443'|'80/tcp=:80'|'443/tcp=:443') ;;
       *) return 1 ;;
     esac
   done

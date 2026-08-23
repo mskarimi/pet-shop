@@ -62,6 +62,7 @@ require 'RejectRedirects' "$preflight" 'MinIO diagnostics reject redirects befor
 require 'configured Application private IP is not assigned' "$preflight" 'preflight proves the configured Application private IP is assigned'
 require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
 require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
+require "'80/tcp=:80'|'443/tcp=:443'" "$preflight" 'preflight accepts only Docker default-host forms for expected Nginx HTTP/S bindings'
 require 'GIT_OPTIONAL_LOCKS=0 git -c core\.fsmonitor=false -c core\.untrackedCache=false -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index or invoking configured hooks'
 require 'existing Application source cleanliness is unverifiable' "$preflight" 'preflight fails closed when Git cleanliness cannot be determined'
 require 'ip route get "\$infra_ip" from "\$application_private_ip"' "$preflight" 'preflight constrains Infrastructure routing to the configured Application private IP'
@@ -203,6 +204,9 @@ case "${1:-}" in
         unlabeled-storefront) printf '%s\n' unlabeled-storefront ;;
         labelled-app) printf '%s\n' labelled-backend ;;
         foreign-http) printf '%s\n' foreign-http ;;
+        trusted-nginx-default) printf '%s\n' trusted-nginx ;;
+        trusted-nginx-wrong-port) printf '%s\n' trusted-nginx-wrong-port ;;
+        trusted-nginx-udp) printf '%s\n' trusted-nginx-udp ;;
       esac ;;
     esac
     ;;
@@ -214,6 +218,9 @@ case "${1:-}" in
       *' unlabeled-storefront '*) printf '%s\n' '|manual||pet-shop-storefront:source-test|8000/tcp=0.0.0.0:8000' ;;
       *' labelled-backend '*) printf '%s\n' 'pet-shop|backend|/pet-shop-backend-1|pet-shop-backend:source-test|9000/tcp=0.0.0.0:9000' ;;
       *' foreign-http '*) printf '%s\n' '|manual|/foreign-http|foreign:test|80/tcp=0.0.0.0:80' ;;
+      *' trusted-nginx '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/tcp=:80 443/tcp=:443' ;;
+      *' trusted-nginx-wrong-port '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/tcp=:81' ;;
+      *' trusted-nginx-udp '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/udp=:80' ;;
       *) printf '%s\n' 'backend ' ;;
     esac
     ;;
@@ -259,6 +266,10 @@ esac
 EOF
 cat >"$preflight_test_dir/bin/ss" <<'EOF'
 #!/usr/bin/env bash
+if [[ "${DOCKER_BINDING_FIXTURE:-}" == trusted-nginx-default && " $* " == *' -lntp '* ]]; then
+  printf '%s\n' 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=1,fd=4))'
+  printf '%s\n' 'LISTEN 0 4096 [::]:443 [::]:* users:(("docker-proxy",pid=1,fd=4))'
+fi
 exit 0
 EOF
 cat >"$preflight_test_dir/bin/sudo" <<'EOF'
@@ -359,6 +370,13 @@ cmp -s "$preflight_test_dir/index-before" "$preflight_root/repository/.git/index
 [[ ! -e "$preflight_test_dir/fsmonitor-marker" ]] || { echo '[FAIL] read-only preflight invoked the configured Git fsmonitor hook' >&2; exit 1; }
 rg -Fx 'sudo ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the sudo stub for UFW inspection' >&2; exit 1; }
 rg -Fx 'ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the UFW stub' >&2; exit 1; }
+write_preflight_runtime
+DOCKER_BINDING_FIXTURE=trusted-nginx-default PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_pass 'trusted Nginx default-host bindings'
+DOCKER_BINDING_FIXTURE=trusted-nginx-wrong-port PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'trusted Nginx default-host wrong host port'
+DOCKER_BINDING_FIXTURE=trusted-nginx-udp PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'trusted Nginx default-host UDP binding'
 write_preflight_runtime
 GIT_STATUS_MODE=unavailable PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
 expect_remote_block 'unverifiable Git source cleanliness'
