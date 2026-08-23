@@ -133,7 +133,12 @@ done
 echo '[PASS] Application VPS has no local PostgreSQL, Redis, or MinIO state'
 
 [[ -d "$repo/.git" ]] || block 'existing Application source checkout is absent for read-only preflight'
-test -z "$(GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor=false -c core.untrackedCache=false -C "$repo" status --porcelain)" || block 'existing Application source tree is dirty'
+set +e
+git_status_output="$(GIT_OPTIONAL_LOCKS=0 git -c core.fsmonitor=false -c core.untrackedCache=false -C "$repo" status --porcelain 2>/dev/null)"
+git_status_exit=$?
+set -e
+[[ "$git_status_exit" -eq 0 ]] || block 'existing Application source cleanliness is unverifiable'
+[[ -z "$git_status_output" ]] || block 'existing Application source tree is dirty'
 git -C "$repo" rev-parse --verify HEAD^{commit} >/dev/null 2>&1 || block 'existing Application source revision is unverifiable'
 git -C "$repo" remote get-url origin >/dev/null 2>&1 || block 'existing Application source remote is unverifiable'
 ! git -C "$repo" remote -v | grep -q '@' || block 'Git credential persisted in existing source remote metadata'

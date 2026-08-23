@@ -63,6 +63,7 @@ require 'configured Application private IP is not assigned' "$preflight" 'prefli
 require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
 require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
 require 'GIT_OPTIONAL_LOCKS=0 git -c core\.fsmonitor=false -c core\.untrackedCache=false -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index or invoking configured hooks'
+require 'existing Application source cleanliness is unverifiable' "$preflight" 'preflight fails closed when Git cleanliness cannot be determined'
 require 'ip route get "\$infra_ip" from "\$application_private_ip"' "$preflight" 'preflight constrains Infrastructure routing to the configured Application private IP'
 require 'Docker port bindings inspected for' "$preflight" 'preflight redacts Docker port mappings from operator output'
 require 'docker stats --no-stream --format '\''\{\{\.MemUsage\}\}'\''' "$preflight" 'preflight requests aggregate Docker memory data without container identities'
@@ -177,6 +178,7 @@ touch "$preflight_root/repository/second"
 git -C "$preflight_root/repository" add second
 git -C "$preflight_root/repository" commit -qm second
 expected_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
+real_git="$(command -v git)"
 git -C "$preflight_root/repository" remote add origin https://example.invalid/pet-shop.git
 cp "$preflight_root/repository/.git/index" "$preflight_test_dir/index-before"
 cat >"$preflight_test_dir/fsmonitor-hook" <<'EOF'
@@ -223,6 +225,13 @@ case "${1:-}" in
     ;;
   exec) exit 0 ;;
 esac
+EOF
+cat >"$preflight_test_dir/bin/git" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${GIT_STATUS_MODE:-success}" == unavailable && " $* " == *' status --porcelain '* ]]; then
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
 EOF
 cat >"$preflight_test_dir/bin/ip" <<'EOF'
 #!/usr/bin/env bash
@@ -328,7 +337,7 @@ EOF
 run_remote_preflight() {
   local target=$1 commit=$2
   set +e
-  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" PREFLIGHT_TEST_DIR="$preflight_test_dir" PREFLIGHT_STUB_LOG="$preflight_test_dir/stub.log" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
+  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" REAL_GIT="$real_git" PYTHONPATH="$preflight_test_dir/python" PREFLIGHT_TEST_DIR="$preflight_test_dir" PREFLIGHT_STUB_LOG="$preflight_test_dir/stub.log" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
   preflight_status=$?
   set -e
 }
@@ -350,6 +359,11 @@ cmp -s "$preflight_test_dir/index-before" "$preflight_root/repository/.git/index
 [[ ! -e "$preflight_test_dir/fsmonitor-marker" ]] || { echo '[FAIL] read-only preflight invoked the configured Git fsmonitor hook' >&2; exit 1; }
 rg -Fx 'sudo ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the sudo stub for UFW inspection' >&2; exit 1; }
 rg -Fx 'ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the UFW stub' >&2; exit 1; }
+write_preflight_runtime
+GIT_STATUS_MODE=unavailable PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'unverifiable Git source cleanliness'
+[[ "$preflight_output" == *'existing Application source cleanliness is unverifiable'* ]] || { echo '[FAIL] Git status failure did not use the redacted cleanliness block' >&2; exit 1; }
+[[ "$preflight_output" != *'canonical read-only preflight completed'* ]] || { echo '[FAIL] unverifiable Git cleanliness reached preflight success' >&2; exit 1; }
 write_preflight_runtime
 ROUTE_SOURCE=10.10.0.11 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
 expect_remote_block 'wrong Application private route source'
