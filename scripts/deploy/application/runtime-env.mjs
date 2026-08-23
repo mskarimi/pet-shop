@@ -14,7 +14,7 @@ const runtimeRequired = [
   "STRAPI_APP_KEYS", "STRAPI_API_TOKEN_SALT", "STRAPI_ADMIN_JWT_SECRET", "STRAPI_TRANSFER_TOKEN_SALT", "STRAPI_JWT_SECRET", "STRAPI_ENCRYPTION_KEY",
   "NGINX_PHASE", "ACME_WEBROOT", "SSL_CERTIFICATE_HOST_DIR", "SSL_CERTIFICATE_PATH", "SSL_CERTIFICATE_KEY_PATH",
 ];
-const deploymentRequired = ["APPLICATION_VPS_PUBLIC_HOST", "APPLICATION_VPS_SSH_USER", "APPLICATION_VPS_SSH_PORT", "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP", "DEPLOYMENT_GIT_REPOSITORY"];
+const deploymentRequired = ["APPLICATION_VPS_PUBLIC_HOST", "APPLICATION_VPS_SSH_USER", "APPLICATION_VPS_SSH_PORT", "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP"];
 const deploymentOnly = new Set(["DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT", ...deploymentRequired]);
 const runtimeOptional = ["KAVENEGAR_API_KEY", "KAVENEGAR_OTP_TEMPLATE", "KAVENEGAR_REQUEST_TIMEOUT_MS", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG", "BACKEND_IMAGE_TAG", "BACKEND_MIGRATION_IMAGE_TAG", "CMS_IMAGE_TAG", "STOREFRONT_IMAGE_TAG"];
 const deploymentControl = [
@@ -174,15 +174,6 @@ for (const key of ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"])
   if (!validDomain(values.get(key))) throw new Error(`[BLOCKED] ${key}\nRequired for: a valid canonical Application hostname`);
 }
 if (!isIP(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isIP(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP")) || !isRfc1918(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isRfc1918(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP"))) throw new Error("[BLOCKED] VPS private addresses must be RFC1918 IPv4");
-function validDeploymentGitRepository(value) {
-  if (/^git@[^@:/?#\s]+:[^/\s?#][^\s?#]+$/.test(value)) return true;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:") return Boolean(url.username && url.hostname && url.pathname && url.pathname !== "/");
-    return url.protocol === "ssh:" && url.username === "git" && !url.password && (!url.port || (Number(url.port) >= 1 && Number(url.port) <= 65535)) && Boolean(url.hostname && url.pathname && url.pathname !== "/") && !url.search && !url.hash;
-  } catch { return false; }
-}
-if (!validDeploymentGitRepository(values.get("DEPLOYMENT_GIT_REPOSITORY"))) throw new Error("[BLOCKED] DEPLOYMENT_GIT_REPOSITORY\nRequired for: authenticated HTTPS or configured SSH private repository source");
 derive(values);
 validateSmsProvider(values);
 assertPrivateServiceRouting(values);

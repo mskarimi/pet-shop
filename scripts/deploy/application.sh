@@ -56,7 +56,6 @@ install -d "$bundle/scripts/deploy/application/remote" "$bundle/docker/nginx/tem
 cp "$root/compose.production.yml" "$bundle/"
 cp "$root/scripts/deploy/application/remote-deploy.sh" "$bundle/remote-deploy.sh"
 cp "$root/scripts/deploy/shared/dotenv.py" "$bundle/dotenv.py"
-cp "$root/scripts/deploy/shared/git-remote.py" "$bundle/git-remote.py"
 cp "$root/docker/nginx/nginx.conf" "$root/docker/nginx/proxy_params" "$bundle/docker/nginx/"
 cp "$root/docker/nginx/templates/"*.template "$bundle/docker/nginx/templates/"
 cp "$root/scripts/deploy/application/remote/"{common.sh,verify-remote-services.sh,health-check.sh,migrate-backend.sh,migrate-cms.sh} "$bundle/scripts/deploy/application/remote/"

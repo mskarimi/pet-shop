@@ -10,7 +10,6 @@ root=/opt/pet-shop-application
 stage="$root/staging"
 repo="$root/repository"
 runtime="$root/runtime/.env.runtime"
-git_remote_helper="$stage/git-remote.py"
 if [[ "$mode" == --preflight-only ]]; then
   exec "$repo/scripts/deploy/application/remote-preflight.sh" "$component" "$expected_commit"
 fi
@@ -163,43 +162,6 @@ git_failure() {
   rm -f "$output_file"
   exit 1
 }
-canonicalize_deployment_origin() {
-  python3 "$git_remote_helper" --sanitize "$1" 2>/dev/null
-}
-verify_persisted_origin() {
-  local url_output push_output url status
-  set +e
-  url_output="$(git -C "$repo" config --get-all remote.origin.url 2>/dev/null)"
-  status=$?
-  set -e
-  [[ "$status" -eq 0 && -n "$url_output" ]] || { echo '[BLOCKED] persisted Application origin metadata is unverifiable' >&2; exit 1; }
-  while IFS= read -r url; do
-    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin metadata is not credential-free canonical repository URL' >&2; exit 1; }
-  done <<<"$url_output"
-  set +e
-  push_output="$(git -C "$repo" config --get-all remote.origin.pushurl 2>/dev/null)"
-  status=$?
-  set -e
-  if [[ "$status" -eq 0 ]]; then
-    while IFS= read -r url; do
-      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin push metadata is not credential-free canonical repository URL' >&2; exit 1; }
-    done <<<"$push_output"
-    echo '[BLOCKED] persisted Application origin push metadata is not canonical' >&2
-    exit 1
-  fi
-  [[ "$status" -eq 1 ]] || { echo '[BLOCKED] persisted Application origin push metadata is unverifiable' >&2; exit 1; }
-}
-persist_canonical_origin() {
-  local canonical_origin=$1 status
-  git -C "$repo" config --replace-all remote.origin.url "$canonical_origin" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin metadata cannot be updated' >&2; exit 1; }
-  set +e
-  git -C "$repo" config --unset-all remote.origin.pushurl >/dev/null 2>&1
-  status=$?
-  set -e
-  [[ "$status" -eq 0 || "$status" -eq 5 ]] || { echo '[BLOCKED] persisted Application origin push metadata cannot be removed' >&2; exit 1; }
-  verify_persisted_origin
-}
-
 if command -v ufw >/dev/null; then sudo ufw status verbose || true; fi
 echo '[PASS] UFW inspected; no UFW mutation performed'
 docker version >/dev/null 2>&1 || { echo '[BLOCKED] Docker Engine unavailable before Application isolation preflight'; exit 1; }
@@ -255,8 +217,6 @@ fi
 
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
 [[ -n "$ref" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH/REF/COMMIT'; echo 'Required for: deterministic Application source selection'; exit 1; }
-git_url="$(getenv DEPLOYMENT_GIT_REPOSITORY)"
-canonical_origin="$(canonicalize_deployment_origin "$git_url")" || { echo '[BLOCKED] DEPLOYMENT_GIT_REPOSITORY'; echo 'Required for: a supported HTTPS or configured SSH deployment repository URL' >&2; exit 1; }
 if [[ -d "$repo/.git" ]]; then
   if ! git -C "$repo" diff --quiet || ! git -C "$repo" diff --cached --quiet; then
     test -z "$(find "$repo" -mindepth 1 -maxdepth 1 ! -name .git -print -quit)" || { echo '[BLOCKED] deployment-managed checkout has local changes'; exit 1; }
@@ -265,26 +225,24 @@ if [[ -d "$repo/.git" ]]; then
   configured_branch="$(getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
   [[ -n "$configured_branch" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH'; echo 'Required for: safe update of an existing operator-managed checkout' >&2; exit 1; }
   [[ "$branch" == "$configured_branch" ]] || { echo '[BLOCKED] existing checkout branch differs from DEPLOYMENT_GIT_BRANCH'; exit 1; }
-  persist_canonical_origin "$canonical_origin"
   git_error="$(mktemp)"; chmod 0600 "$git_error"
-  git -C "$repo" -c remote.origin.url="$git_url" fetch --prune origin >/dev/null 2>"$git_error" || git_failure "$git_error"
+  git -C "$repo" fetch --prune origin >/dev/null 2>"$git_error" || git_failure "$git_error"
   git -C "$repo" merge --ff-only "origin/$configured_branch" >/dev/null 2>"$git_error" || git_failure "$git_error"
   rm -f "$git_error"
-  verify_persisted_origin
 else
   [[ ! -e "$repo" ]] || { echo '[BLOCKED] repository path exists but is not a Git checkout'; exit 1; }
+  git_url="$(getenv DEPLOYMENT_GIT_REPOSITORY 2>/dev/null || true)"
+  [[ -n "$git_url" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_REPOSITORY'; echo 'Required for: bootstrap of a missing Application source checkout' >&2; exit 1; }
   git_error="$(mktemp)"; chmod 0600 "$git_error"
   git clone --no-checkout "$git_url" "$repo" >/dev/null 2>"$git_error" || git_failure "$git_error"
-  persist_canonical_origin "$canonical_origin"
   git_error="$(mktemp)"; chmod 0600 "$git_error"
-  git -C "$repo" -c remote.origin.url="$git_url" fetch --prune origin "$ref" >/dev/null 2>"$git_error" || git_failure "$git_error"
-  verify_persisted_origin
+  git -C "$repo" fetch --prune origin "$ref" >/dev/null 2>"$git_error" || git_failure "$git_error"
 fi
 if [[ -n "${configured_branch:-}" ]]; then
-  echo '[PASS] existing Application repository origin canonicalized and source fast-forwarded'
+  echo '[PASS] existing Application source fast-forwarded through its operator-managed origin'
 else
   git -C "$repo" checkout --detach FETCH_HEAD >/dev/null
-  echo '[PASS] deployment repository authenticated and credential-free remote verified'
+  echo '[PASS] Application source checkout bootstrapped'
 fi
 
 install -d -m 0700 "$root/runtime" "$root/logs"
