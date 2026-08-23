@@ -53,7 +53,7 @@ require 'timeout --signal=TERM --kill-after=5s 30s docker run "\$\{minio_preflig
 require 'require_preflight_diagnostic_image' "$preflight" 'preflight checks diagnostic images before use'
 require 'docker image inspect "\$minio_preflight_image"' "$preflight" 'preflight checks local diagnostic image availability without pulling'
 require 'configured_infra = os\.environ\['"'"'INFRASTRUCTURE_VPS_PRIVATE_IP'"'"'\]' "$preflight" 'preflight reads the configured Infrastructure private IP as authoritative topology data'
-require 'infra\.version == 4' "$preflight" 'preflight validates the configured Infrastructure private IP as RFC1918'
+require 'def rfc1918\(address\)' "$preflight" 'preflight validates configured Application and Infrastructure addresses as RFC1918'
 require 'MEDUSA_DATABASE_URL' "$preflight" 'preflight validates Medusa PostgreSQL routing'
 require 'STRAPI_DATABASE_URL' "$preflight" 'preflight validates Strapi PostgreSQL routing'
 require 'database\.hostname != configured_infra.*database\.port != 5432' "$preflight" 'preflight blocks PostgreSQL endpoints that differ from the configured Infrastructure address'
@@ -62,6 +62,9 @@ require 'RejectRedirects' "$preflight" 'MinIO diagnostics reject redirects befor
 require 'configured Application private IP is not assigned' "$preflight" 'preflight proves the configured Application private IP is assigned'
 require 'docker inspect --format' "$preflight" 'preflight inspects Application Docker port bindings'
 require 'ss -lntp' "$preflight" 'preflight inspects listener ownership and public bindings'
+require 'GIT_OPTIONAL_LOCKS=0 git -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index'
+require 'ip route get "\$infra_ip" from "\$application_private_ip"' "$preflight" 'preflight constrains Infrastructure routing to the configured Application private IP'
+require 'Docker port bindings inspected for' "$preflight" 'preflight redacts Docker port mappings from operator output'
 require 'urllib\.request\.ProxyHandler\(\{\}\)' "$preflight" 'MinIO diagnostics disable inherited proxy routing'
 require 'preflight diagnostic image is not present locally' "$preflight" 'missing diagnostic image fails closed with a target-specific message'
 require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
@@ -170,6 +173,7 @@ git -C "$preflight_root/repository" add second
 git -C "$preflight_root/repository" commit -qm second
 expected_commit="$(git -C "$preflight_root/repository" rev-parse HEAD)"
 git -C "$preflight_root/repository" remote add origin https://example.invalid/pet-shop.git
+cp "$preflight_root/repository/.git/index" "$preflight_test_dir/index-before"
 
 cat >"$preflight_test_dir/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -180,10 +184,17 @@ case "${1:-}" in
     case " $* " in
       *com.docker.compose.service=backend*) printf '%s\n' backend-container ;;
       *com.docker.compose.service=cms*) printf '%s\n' cms-container ;;
+      *) case "${DOCKER_BINDING_FIXTURE:-}" in unlabeled-cms) printf '%s\n' unlabeled-cms ;; unlabeled-storefront) printf '%s\n' unlabeled-storefront ;; esac ;;
     esac
     ;;
   volume|network) exit 0 ;;
-  inspect) printf '%s\n' 'backend ' ;;
+  inspect)
+    case " $* " in
+      *' unlabeled-cms '*) printf '%s\n' '|manual||pet-shop-cms:source-test|1337/tcp=0.0.0.0:1337' ;;
+      *' unlabeled-storefront '*) printf '%s\n' '|manual||pet-shop-storefront:source-test|8000/tcp=0.0.0.0:8000' ;;
+      *) printf '%s\n' 'backend ' ;;
+    esac
+    ;;
   image) [[ "${2:-}" == inspect ]] && exit 0 ;;
   stats)
     [[ "${DOCKER_STATS_MODE:-success}" == unavailable ]] && exit 1
@@ -197,6 +208,7 @@ cat >"$preflight_test_dir/bin/ip" <<'EOF'
 #!/usr/bin/env bash
 case " $* " in
   *' -4 -o addr show '*) printf '%s\n' '2: eth1    inet 10.10.0.10/24 brd 10.10.0.255 scope global eth1' ;;
+  *' route get '*) printf '%s\n' "10.0.0.215 via 10.10.0.1 dev eth1 src ${ROUTE_SOURCE:-10.10.0.10}" ;;
   *) exit 0 ;;
 esac
 EOF
@@ -219,6 +231,18 @@ EOF
 cat >"$preflight_test_dir/bin/ss" <<'EOF'
 #!/usr/bin/env bash
 exit 0
+EOF
+cat >"$preflight_test_dir/bin/sudo" <<'EOF'
+#!/usr/bin/env bash
+printf 'sudo %s\n' "$*" >>"${PREFLIGHT_STUB_LOG}"
+[[ "${1:-}" == ufw ]] || exit 99
+exec "$@"
+EOF
+cat >"$preflight_test_dir/bin/ufw" <<'EOF'
+#!/usr/bin/env bash
+printf 'ufw %s\n' "$*" >>"${PREFLIGHT_STUB_LOG}"
+[[ "$*" == 'status verbose' ]] || exit 99
+printf '%s\n' 'Status: inactive'
 EOF
 cat >"$preflight_test_dir/bin/timeout" <<'EOF'
 #!/usr/bin/env bash
@@ -284,7 +308,7 @@ EOF
 run_remote_preflight() {
   local target=$1 commit=$2
   set +e
-  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
+  preflight_output="$(PATH="$preflight_test_dir/bin:$PATH" PYTHONPATH="$preflight_test_dir/python" PREFLIGHT_STUB_LOG="$preflight_test_dir/stub.log" HTTP_PROXY=http://proxy.invalid HTTPS_PROXY=http://proxy.invalid http_proxy=http://proxy.invalid https_proxy=http://proxy.invalid "$preflight_test_dir/remote-preflight.sh" "$target" "$commit" 2>&1)"
   preflight_status=$?
   set -e
 }
@@ -300,7 +324,23 @@ write_preflight_runtime
 for target in backend cms storefront; do
   PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight "$target" "$expected_commit"
   expect_remote_pass "valid $target remote preflight"
+  [[ "$preflight_output" == *'Docker port bindings inspected for'* && "$preflight_output" != *'10.0.0.215'* ]] || { echo '[FAIL] Docker inspection output was not redacted' >&2; exit 1; }
 done
+cmp -s "$preflight_test_dir/index-before" "$preflight_root/repository/.git/index" || { echo '[FAIL] read-only preflight changed the Git index' >&2; exit 1; }
+rg -Fx 'sudo ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the sudo stub for UFW inspection' >&2; exit 1; }
+rg -Fx 'ufw status verbose' "$preflight_test_dir/stub.log" >/dev/null || { echo '[FAIL] hermetic preflight did not use the UFW stub' >&2; exit 1; }
+write_preflight_runtime
+ROUTE_SOURCE=10.10.0.11 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'wrong Application private route source'
+write_preflight_runtime
+perl -0pi -e "s|APPLICATION_VPS_PRIVATE_IP='[^']*'|APPLICATION_VPS_PRIVATE_IP='203.0.113.10'|" "$preflight_root/runtime/.env.runtime"
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'non-private Application source address'
+write_preflight_runtime
+DOCKER_BINDING_FIXTURE=unlabeled-cms PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'unlabelled CMS public host binding'
+DOCKER_BINDING_FIXTURE=unlabeled-storefront PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'unlabelled Storefront public host binding'
 write_preflight_runtime 10.0.0.216
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
 expect_remote_block 'mismatched Infrastructure private IP'

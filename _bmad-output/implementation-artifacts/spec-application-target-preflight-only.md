@@ -42,18 +42,19 @@ context:
 
 ## Code Map
 
-- `scripts/deploy/application.sh` -- operator CLI validation, strict SSH bundle, and remote mode forwarding.
-- `scripts/deploy/application/remote-deploy.sh` -- canonical Application preflight, protected-input rendering, resource gate, target deployment branches, and release mutation boundary.
-- `scripts/deploy/application/test-preflight-contract.sh` -- static shell contract for preflight ordering, target acceptance, and prohibited paths.
+- `scripts/deploy/application.sh` -- operator CLI validation, strict SSH, immutable-ref admission, and direct read-only preflight dispatch without a deployment bundle.
+- `scripts/deploy/application/remote-preflight.sh` -- canonical read-only Application preflight: existing checkout/runtime validation, topology/resource admission, and bounded target diagnostics before explicit success exit.
+- `scripts/deploy/application/remote-deploy.sh` -- normal staged deployment, protected-input rendering, target deployment branches, and release mutation boundary; it delegates any direct preflight invocation to the read-only runner.
+- `scripts/deploy/application/test-preflight-contract.sh` -- static contract plus hermetic wrapper and remote-runner behavior coverage for preflight ordering, target acceptance, and prohibited paths.
 - `docs/deployment/application-vps.md` -- canonical Application deployment operation contract.
 
 ## Tasks & Acceptance
 
 **Execution:**
 
-- [x] `scripts/deploy/application.sh` and `scripts/deploy/application/remote-deploy.sh` -- accept `--preflight-only` only for Backend, CMS, and Storefront, with matching actionable error text.
-- [x] `scripts/deploy/application/remote-deploy.sh` -- factor the preflight exit after all universal checks, target-aware resource reporting, and the selected bounded dependency diagnostic; ensure this branch precedes runtime installation, all builds/migrations/bootstrap/seeds, reconciliation, health checks, and release recording.
-- [x] `scripts/deploy/application/test-preflight-contract.sh` -- cover supported/blocked CLI targets, resource ordering, Backend Redis, CMS PostgreSQL/MinIO, diagnostic-image presence checks before every `docker run` or `docker compose run`, fail-closed missing-image behavior, and absence/order of every mutation path.
+- [x] `scripts/deploy/application.sh`, `scripts/deploy/application/remote-deploy.sh`, and `scripts/deploy/application/remote-preflight.sh` -- accept `--preflight-only` only for Backend, CMS, and Storefront, pass a locally resolved immutable commit directly to the read-only runner, and retain matching actionable error text.
+- [x] `scripts/deploy/application/remote-preflight.sh` -- run universal checks, target-aware resource reporting, already-running target diagnostics, and read-only MinIO bucket isolation before its explicit success exit; direct wrapper dispatch occurs before bundle/staging creation and every normal deployment mutation.
+- [x] `scripts/deploy/application/test-preflight-contract.sh` -- cover supported/blocked CLI targets, immutable-ref admission, resource ordering, Backend Redis, CMS PostgreSQL/MinIO, image/container availability checks, fail-closed routing/redirect/resource cases, and absence/order of every mutation path.
 - [x] `docs/deployment/application-vps.md` -- document the three target-only preflight commands and their read-only/fail-closed scope without duplicating implementation detail.
 
 **Acceptance Criteria:**
@@ -71,7 +72,7 @@ context:
 
 ## Design Notes
 
-Preflight currently occurs after staged runtime rendering, private MinIO verification, source validation, and resource checks but before `install` of the protected runtime. The change must preserve that placement and introduce target diagnostics before the guard rather than reusing migration helpers, which perform stateful work. Diagnostics must use only existing runtime values and explicit timeouts; output should name the target but never print URLs containing credentials or secret values.
+Preflight dispatch occurs before deployment-bundle creation or remote staging. The dedicated runner reads only the existing protected runtime and checkout, verifies that checkout `HEAD` equals the immutable locally resolved commit, then performs topology/resource admission and bounded target diagnostics before its explicit success exit. MinIO bucket isolation uses signed read-only requests against the already validated private endpoint without creating a diagnostic container. Diagnostics use only existing runtime values and explicit timeouts; output names the target but never prints URLs containing credentials or secret values.
 
 ## Verification
 
@@ -80,6 +81,7 @@ Preflight currently occurs after staged runtime rendering, private MinIO verific
 - `bash scripts/deploy/application/test-preflight-contract.sh` -- expected: all updated contract assertions pass.
 - `bash -n scripts/deploy/application.sh` -- expected: shell syntax passes.
 - `bash -n scripts/deploy/application/remote-deploy.sh` -- expected: shell syntax passes.
+- `bash -n scripts/deploy/application/remote-preflight.sh` -- expected: shell syntax passes.
 - `git diff --check` -- expected: no whitespace errors.
 
 ## Suggested Review Order
@@ -89,22 +91,22 @@ Preflight currently occurs after staged runtime rendering, private MinIO verific
 - Validates the exact supported targets before SSH or remote deployment work.
   [`application.sh:8`](../../scripts/deploy/application.sh#L8)
 
-- Preserves topology checks while making unavailable Compose a read-only hard stop.
-  [`remote-deploy.sh:112`](../../scripts/deploy/application/remote-deploy.sh#L112)
+- Dispatches the immutable ref directly to the dedicated read-only runner before bundle/staging creation.
+  [`application.sh:41`](../../scripts/deploy/application.sh#L41)
 
-- Requires the pinned MinIO image locally and disables pull behavior at invocation.
-  [`remote-deploy.sh:268`](../../scripts/deploy/application/remote-deploy.sh#L268)
+- Requires the already-present pinned MinIO diagnostic image before read-only bucket validation.
+  [`remote-preflight.sh:26`](../../scripts/deploy/application/remote-preflight.sh#L26)
 
 **Target diagnostics and resource boundary**
 
 - Reports MemAvailable, disk, and Docker usage before target-specific admission.
-  [`remote-deploy.sh:358`](../../scripts/deploy/application/remote-deploy.sh#L358)
+  [`remote-preflight.sh:138`](../../scripts/deploy/application/remote-preflight.sh#L138)
 
-- Uses only the matching running Application container with staged dependency credentials.
-  [`remote-deploy.sh:369`](../../scripts/deploy/application/remote-deploy.sh#L369)
+- Uses only the matching already-running Application container with existing protected runtime credentials.
+  [`remote-preflight.sh:154`](../../scripts/deploy/application/remote-preflight.sh#L154)
 
 - Exits before protected runtime installation and every deployment mutation path.
-  [`remote-deploy.sh:401`](../../scripts/deploy/application/remote-deploy.sh#L401)
+  [`remote-preflight.sh:257`](../../scripts/deploy/application/remote-preflight.sh#L257)
 
 **Contract and operations documentation**
 

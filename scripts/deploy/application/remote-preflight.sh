@@ -34,6 +34,17 @@ assert_no_local_infrastructure() {
   ! docker network ls --format '{{.Name}}' | grep -Eqi "$pattern" || block "$service network is present on the Application VPS"
   ! ss -lnt | grep -Eq "[:.]$port[[:space:]]" || block "$service listener is present on the Application VPS"
 }
+is_relevant_application_container() {
+  local project=$1 service=$2 name=$3 image=$4
+  case "$project:$service" in pet-shop:backend|pet-shop:cms|pet-shop:storefront) return 0 ;; esac
+  case "$name" in
+    /pet-shop-backend|/pet-shop-backend-*|/pet-shop_backend_*|/pet-shop-cms|/pet-shop-cms-*|/pet-shop_cms_*|/pet-shop-storefront|/pet-shop-storefront-*|/pet-shop_storefront_*) return 0 ;;
+  esac
+  case "$image" in
+    pet-shop-backend|pet-shop-backend:*|pet-shop-backend@*|pet-shop-cms|pet-shop-cms:*|pet-shop-cms@*|pet-shop-storefront|pet-shop-storefront:*|pet-shop-storefront@*) return 0 ;;
+  esac
+  return 1
+}
 
 command -v flock >/dev/null || block flock
 [[ -f "$root/deploy.lock" ]] || block 'Application deployment lock is absent for read-only preflight'
@@ -50,12 +61,20 @@ assert_no_local_infrastructure PostgreSQL 'postgres|postgre' 5432
 assert_no_local_infrastructure Redis '(^|[^[:alnum:]])redis([^[:alnum:]]|$)' 6379
 assert_no_local_infrastructure MinIO '(^|/)minio/minio([:@]|$)|quay\.io/minio/minio([:@]|$)' 9000
 ! ss -lnt | grep -Eq '[:.]9001[[:space:]]' || block 'MinIO Console listener is present on the Application VPS'
-docker ps --format '{{.ID}} {{.Names}} {{.Ports}}'
-while IFS= read -r application_container; do
-  [[ -n "$application_container" ]] || continue
-  binding="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}} {{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$port}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$application_container")" || block 'Application Docker port-binding inspection failed'
-  case "$binding" in backend\ *|cms\ *|storefront\ *) [[ "$binding" != *'='* ]] || block 'Application service has a host port binding' ;; esac
-done < <(docker ps --filter 'label=com.docker.compose.project=pet-shop' --format '{{.ID}}')
+running_container_ids=()
+while IFS= read -r running_container_id; do
+  [[ -n "$running_container_id" ]] && running_container_ids+=("$running_container_id")
+done < <(docker ps --format '{{.ID}}')
+if [[ "${#running_container_ids[@]}" -gt 0 ]]; then
+  for application_container in "${running_container_ids[@]}"; do
+    [[ -n "$application_container" ]] || continue
+    container_metadata="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{.Name}}|{{.Config.Image}}|{{range $port, $bindings := .HostConfig.PortBindings}}{{range $bindings}}{{$port}}={{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$application_container")" || block 'Application Docker port-binding inspection failed'
+    IFS='|' read -r container_project container_service container_name container_image container_bindings <<<"$container_metadata"
+    is_relevant_application_container "$container_project" "$container_service" "$container_name" "$container_image" || continue
+    [[ -z "$container_bindings" ]] || block 'Application service has a host port binding'
+  done
+fi
+echo "[PASS] Docker port bindings inspected for ${#running_container_ids[@]} running containers without exposing mappings"
 listener_snapshot="$(ss -lntp)" || block 'Application listener inspection failed'
 ! grep -Eq '(0\.0\.0\.0|\[::\]|::):((5432|6379|9000|9001))\b' <<<"$listener_snapshot" || block 'sensitive Infrastructure listener has a public binding'
 echo '[PASS] Application VPS has no local PostgreSQL, Redis, or MinIO state'
@@ -64,14 +83,18 @@ echo '[PASS] Application VPS has no local PostgreSQL, Redis, or MinIO state'
 set -a
 . "$runtime"
 set +a
-infra_ip="$(python3 - <<'PY'
+routing_ips="$(python3 - <<'PY'
 import ipaddress
 import os
 from urllib.parse import urlsplit
 try:
+    configured_application = os.environ['APPLICATION_VPS_PRIVATE_IP']
     configured_infra = os.environ['INFRASTRUCTURE_VPS_PRIVATE_IP']
+    application = ipaddress.ip_address(configured_application)
     infra = ipaddress.ip_address(configured_infra)
-    if not (infra.version == 4 and (infra.packed[0] == 10 or (infra.packed[0] == 172 and 16 <= infra.packed[1] <= 31) or (infra.packed[0] == 192 and infra.packed[1] == 168))):
+    def rfc1918(address):
+        return address.version == 4 and (address.packed[0] == 10 or (address.packed[0] == 172 and 16 <= address.packed[1] <= 31) or (address.packed[0] == 192 and address.packed[1] == 168))
+    if not rfc1918(application) or not rfc1918(infra):
         raise ValueError
     redis = urlsplit(os.environ['REDIS_URL'])
     minio = urlsplit(os.environ['MINIO_S3_ENDPOINT'])
@@ -90,18 +113,20 @@ try:
             endpoint = urlsplit(raw)
             if endpoint.scheme != 'http' or endpoint.hostname != configured_infra or endpoint.port != 9000:
                 raise ValueError
-    print(configured_infra)
+    print(configured_application, configured_infra)
 except Exception:
     raise SystemExit(1)
 PY
 )" || block 'protected runtime private Infrastructure routing is invalid'
-ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$APPLICATION_VPS_PRIVATE_IP" >/dev/null || block 'configured Application private IP is not assigned'
-ip route get "$infra_ip" >/dev/null || block 'Infrastructure private route is unavailable'
+read -r application_private_ip infra_ip <<<"$routing_ips"
+ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$application_private_ip" >/dev/null || block 'configured Application private IP is not assigned'
+route_snapshot="$(ip route get "$infra_ip" from "$application_private_ip")" || block 'Infrastructure private route is unavailable'
+grep -Eq "(^|[[:space:]])src[[:space:]]${application_private_ip}([[:space:]]|$)" <<<"$route_snapshot" || block 'Infrastructure private route does not use the configured Application private IP'
 for port in 5432 9000 6379; do timeout 5 bash -c "</dev/tcp/$infra_ip/$port" >/dev/null || block "Infrastructure private TCP connectivity on port $port"; done
 echo '[PASS] Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity'
 
 [[ -d "$repo/.git" ]] || block 'existing Application source checkout is absent for read-only preflight'
-test -z "$(git -C "$repo" status --porcelain)" || block 'existing Application source tree is dirty'
+test -z "$(GIT_OPTIONAL_LOCKS=0 git -C "$repo" status --porcelain)" || block 'existing Application source tree is dirty'
 git -C "$repo" rev-parse --verify HEAD^{commit} >/dev/null 2>&1 || block 'existing Application source revision is unverifiable'
 git -C "$repo" remote get-url origin >/dev/null 2>&1 || block 'existing Application source remote is unverifiable'
 ! git -C "$repo" remote -v | grep -q '@' || block 'Git credential persisted in existing source remote metadata'
