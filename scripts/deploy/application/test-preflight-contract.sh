@@ -70,6 +70,8 @@ require 'Docker port bindings inspected for' "$preflight" 'preflight redacts Doc
 require 'docker stats --no-stream --format '\''\{\{\.MemUsage\}\}'\''' "$preflight" 'preflight requests aggregate Docker memory data without container identities'
 ! rg -q '\. "\$runtime"|source "\$runtime"' "$preflight" || { echo '[FAIL] preflight shell-sources protected runtime data' >&2; exit 1; }
 require 'scripts/deploy/shared/dotenv\.py' "$preflight" 'preflight uses the non-evaluating protected runtime parser'
+require '\[\[ -f "\$dotenv_reader" && -r "\$dotenv_reader" \]\]' "$preflight" 'preflight requires a readable regular-file runtime parser'
+! rg -q '\[\[ -x "\$dotenv_reader" \]\]' "$preflight" || { echo '[FAIL] preflight incorrectly requires the Python runtime parser to be executable' >&2; exit 1; }
 require 'urllib\.request\.ProxyHandler\(\{\}\)' "$preflight" 'MinIO diagnostics disable inherited proxy routing'
 require 'preflight diagnostic image is not present locally' "$preflight" 'missing diagnostic image fails closed with a target-specific message'
 require 'minio_preflight_pull_options\+=\(--pull=never\)' "$remote" 'preflight-only MinIO run disables pulling'
@@ -162,8 +164,9 @@ preflight_root="$preflight_test_dir/application"
 install -d "$preflight_root/repository" "$preflight_root/runtime" "$preflight_test_dir/bin" "$preflight_test_dir/python" "$preflight_root/repository/scripts/deploy/shared"
 sed "s|root=/opt/pet-shop-application|root=$preflight_root|" "$preflight" >"$preflight_test_dir/remote-preflight.sh"
 chmod 0755 "$preflight_test_dir/remote-preflight.sh"
-cp "$root/scripts/deploy/shared/dotenv.py" "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
-chmod 0755 "$preflight_root/repository/scripts/deploy/shared/dotenv.py"
+dotenv_fixture="$preflight_root/repository/scripts/deploy/shared/dotenv.py"
+cp -p "$root/scripts/deploy/shared/dotenv.py" "$dotenv_fixture"
+[[ -f "$dotenv_fixture" && -r "$dotenv_fixture" && ! -x "$dotenv_fixture" ]] || { echo '[FAIL] hermetic runtime parser fixture must preserve the readable non-executable source mode' >&2; exit 1; }
 touch "$preflight_root/deploy.lock"
 git -C "$preflight_root/repository" init -q
 git -C "$preflight_root/repository" config user.email preflight@example.invalid
@@ -242,6 +245,9 @@ cat >"$preflight_test_dir/bin/git" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${GIT_STATUS_MODE:-success}" == unavailable && " $* " == *' status --porcelain '* ]]; then
   exit 1
+fi
+if [[ "${GIT_STATUS_MODE:-success}" == clean && " $* " == *' status --porcelain '* ]]; then
+  exit 0
 fi
 exec "$REAL_GIT" "$@"
 EOF
@@ -371,6 +377,14 @@ for target in backend cms storefront; do
   expect_remote_pass "valid $target remote preflight"
   [[ "$preflight_output" == *'Docker port bindings inspected for'* && "$preflight_output" != *'10.0.0.215'* && "$preflight_output" != *'pet-shop-backend'* ]] || { echo '[FAIL] Docker inspection or resource output was not redacted' >&2; exit 1; }
 done
+dotenv_fixture_mode="$(stat -f '%Lp' "$dotenv_fixture" 2>/dev/null || stat -c '%a' "$dotenv_fixture")"
+chmod 000 "$dotenv_fixture"
+write_preflight_runtime
+GIT_STATUS_MODE=clean PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'unavailable protected runtime parser'
+[[ "$preflight_output" == *'protected runtime parser is unavailable for read-only preflight'* ]] || { echo '[FAIL] unavailable parser did not use the redacted runtime-parser block' >&2; exit 1; }
+[[ "$preflight_output" != *'canonical read-only preflight completed'* ]] || { echo '[FAIL] unavailable runtime parser reached preflight success' >&2; exit 1; }
+chmod "$dotenv_fixture_mode" "$dotenv_fixture"
 for operator_origin in 'git@example.invalid:owner/repo.git' 'https://operator:managed@example.invalid/owner/repo.git?access=opaque#fragment'; do
   git -C "$preflight_root/repository" remote set-url origin "$operator_origin"
   git -C "$preflight_root/repository" config --replace-all remote.origin.pushurl "$operator_origin"

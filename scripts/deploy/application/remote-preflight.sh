@@ -145,7 +145,7 @@ head_commit="$(git -C "$repo" rev-parse --verify HEAD^{commit} 2>/dev/null)" || 
 echo '[PASS] existing Application source/ref exactly matches the expected immutable commit without update'
 
 [[ -r "$runtime" ]] || block 'protected Application runtime is absent for read-only preflight'
-[[ -x "$dotenv_reader" ]] || block 'protected runtime parser is unavailable for read-only preflight'
+[[ -f "$dotenv_reader" && -r "$dotenv_reader" ]] || block 'protected runtime parser is unavailable for read-only preflight'
 application_private_ip="$(runtime_get_required APPLICATION_VPS_PRIVATE_IP)" || block 'protected Application runtime is malformed or incomplete'
 infra_ip="$(runtime_get_required INFRASTRUCTURE_VPS_PRIVATE_IP)" || block 'protected Application runtime is malformed or incomplete'
 medusa_database_url="$(runtime_get_required MEDUSA_DATABASE_URL)" || block 'protected Application runtime is malformed or incomplete'
