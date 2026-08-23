@@ -199,7 +199,26 @@ PY
 read -r application_private_ip infra_ip <<<"$routing_ips"
 ip -4 -o addr show | awk '{print $4}' | cut -d/ -f1 | grep -Fx "$application_private_ip" >/dev/null || block 'configured Application private IP is not assigned'
 route_snapshot="$(ip route get "$infra_ip" from "$application_private_ip")" || block 'Infrastructure private route is unavailable'
-grep -Eq "(^|[[:space:]])src[[:space:]]${application_private_ip}([[:space:]]|$)" <<<"$route_snapshot" || block 'Infrastructure private route does not use the configured Application private IP'
+route_has_src=false
+route_has_from=false
+route_source_tokens_valid=true
+while read -r -a route_tokens; do
+  for ((route_token_index = 0; route_token_index < ${#route_tokens[@]}; route_token_index++)); do
+    case "${route_tokens[route_token_index]}" in
+      src|from)
+        if ((route_token_index + 1 >= ${#route_tokens[@]})) || [[ "${route_tokens[route_token_index + 1]}" != "$application_private_ip" ]]; then
+          route_source_tokens_valid=false
+        fi
+        if [[ "${route_tokens[route_token_index]}" == src ]]; then
+          route_has_src=true
+        else
+          route_has_from=true
+        fi
+        ;;
+    esac
+  done
+done <<<"$route_snapshot"
+[[ "$route_source_tokens_valid" == true && ( "$route_has_src" == true || "$route_has_from" == true ) ]] || block 'Infrastructure private route does not use the configured Application private IP'
 for port in 5432 9000 6379; do timeout 5 bash -c "</dev/tcp/$infra_ip/$port" >/dev/null || block "Infrastructure private TCP connectivity on port $port"; done
 echo '[PASS] Infrastructure PostgreSQL, MinIO, and Redis private TCP connectivity'
 

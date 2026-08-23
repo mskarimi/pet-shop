@@ -66,6 +66,8 @@ require "'80/tcp=:80'|'443/tcp=:443'" "$preflight" 'preflight accepts only Docke
 require 'GIT_OPTIONAL_LOCKS=0 git -c core\.fsmonitor=false -c core\.untrackedCache=false -C "\$repo" status --porcelain' "$preflight" 'preflight checks Git cleanliness without refreshing the index or invoking configured hooks'
 require 'existing Application source cleanliness is unverifiable' "$preflight" 'preflight fails closed when Git cleanliness cannot be determined'
 require 'ip route get "\$infra_ip" from "\$application_private_ip"' "$preflight" 'preflight constrains Infrastructure routing to the configured Application private IP'
+require 'route_has_src=false' "$preflight" 'preflight distinguishes explicit route src output from forced-route output'
+require 'src\|from' "$preflight" 'preflight validates exact route source tokens'
 require 'Docker port bindings inspected for' "$preflight" 'preflight redacts Docker port mappings from operator output'
 require 'docker stats --no-stream --format '\''\{\{\.MemUsage\}\}'\''' "$preflight" 'preflight requests aggregate Docker memory data without container identities'
 ! rg -q '\. "\$runtime"|source "\$runtime"' "$preflight" || { echo '[FAIL] preflight shell-sources protected runtime data' >&2; exit 1; }
@@ -255,7 +257,16 @@ cat >"$preflight_test_dir/bin/ip" <<'EOF'
 #!/usr/bin/env bash
 case " $* " in
   *' -4 -o addr show '*) printf '%s\n' '2: eth1    inet 10.10.0.10/24 brd 10.10.0.255 scope global eth1' ;;
-  *' route get '*) printf '%s\n' "10.0.0.215 via 10.10.0.1 dev eth1 src ${ROUTE_SOURCE:-10.10.0.10}" ;;
+  *' route get '*)
+    case "${ROUTE_OUTPUT_MODE:-src}" in
+      src) printf '%s\n' "10.0.0.215 via 10.10.0.1 dev eth1 src ${ROUTE_SOURCE:-10.10.0.10}" ;;
+      from-only) printf '%s\n' "10.0.0.215 from 10.10.0.10 via 10.10.0.1 dev eth1" ;;
+      wrong-from) printf '%s\n' '10.0.0.215 from 10.10.0.11 via 10.10.0.1 dev eth1' ;;
+      wrong-src-with-correct-from) printf '%s\n' '10.0.0.215 from 10.10.0.10 via 10.10.0.1 dev eth1 src 10.10.0.11' ;;
+      no-source-token) printf '%s\n' '10.0.0.215 via 10.10.0.1 dev eth1' ;;
+      *) exit 99 ;;
+    esac
+    ;;
   *) exit 0 ;;
 esac
 EOF
@@ -412,6 +423,18 @@ expect_remote_block 'unverifiable Git source cleanliness'
 write_preflight_runtime
 ROUTE_SOURCE=10.10.0.11 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
 expect_remote_block 'wrong Application private route source'
+write_preflight_runtime
+ROUTE_OUTPUT_MODE=from-only PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_pass 'forced private route reported with from only'
+write_preflight_runtime
+ROUTE_OUTPUT_MODE=wrong-from PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'wrong forced private route source'
+write_preflight_runtime
+ROUTE_OUTPUT_MODE=wrong-src-with-correct-from PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'wrong explicit private route source overrides matching from token'
+write_preflight_runtime
+ROUTE_OUTPUT_MODE=no-source-token PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
+expect_remote_block 'missing private route source token'
 write_preflight_runtime
 perl -0pi -e "s|APPLICATION_VPS_PRIVATE_IP='[^']*'|APPLICATION_VPS_PRIVATE_IP='203.0.113.10'|" "$preflight_root/runtime/.env.runtime"
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight backend "$expected_commit"
