@@ -92,7 +92,7 @@ verify_persisted_origin() {
   set -e
   [[ "$status" -eq 0 && -n "$urls" ]] || block 'existing Application source origin metadata is unverifiable'
   while IFS= read -r url; do
-    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin metadata is not credential-free canonical HTTPS'
+    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin metadata is not credential-free canonical repository URL'
   done <<<"$urls"
   set +e
   push_urls="$(git -C "$repo" config --get-all remote.origin.pushurl 2>/dev/null)"
@@ -100,7 +100,7 @@ verify_persisted_origin() {
   set -e
   if [[ "$status" -eq 0 ]]; then
     while IFS= read -r url; do
-      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin push metadata is not credential-free canonical HTTPS'
+      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || block 'existing Application source origin push metadata is not credential-free canonical repository URL'
     done <<<"$push_urls"
     block 'existing Application source origin push metadata is not canonical'
   fi

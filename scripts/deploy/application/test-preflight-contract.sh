@@ -81,6 +81,8 @@ require 'persist_canonical_origin "\$canonical_origin"' "$remote" 'normal deploy
 require 'git_remote_helper="\$repo/scripts/deploy/shared/git-remote\.py"' "$preflight" 'read-only preflight uses the shared deployed Git-origin validator'
 require 'config --get-all remote\.origin\.url' "$preflight" 'read-only preflight validates every persisted origin fetch URL'
 require 'config --get-all remote\.origin\.pushurl' "$preflight" 'read-only preflight validates persisted origin push metadata'
+require 'ssh://git@' "$git_remote_helper" 'shared origin validator canonicalizes supported SSH remotes'
+require 'git@\(\?P<host>' "$git_remote_helper" 'shared origin validator recognizes supported SCP-style SSH remotes'
 ! rg -q 'git -C .* (fetch|checkout|reset)( |$)|git clone|install -d|sed -i|mktemp|docker run|docker compose run|compose run|docker rm|docker image (build|pull|prune|rm)' "$preflight" || { echo '[FAIL] read-only preflight contains a deployment mutation' >&2; exit 1; }
 require_before 'resource preflight permits sequential source builds' 'backend\) backend_preflight_container=' "$preflight" 'resource admission occurs before Backend container admission'
 require_before 'resource preflight permits sequential source builds' 'cms\) cms_preflight_container=' "$preflight" 'resource admission occurs before CMS container admission'
@@ -213,6 +215,20 @@ git -C "$origin_test_repo" config --unset-all remote.origin.pushurl
 [[ "$(git -C "$origin_test_repo" -c remote.origin.url="$credential_origin" config --get remote.origin.url)" == "$credential_origin" ]] || { echo '[FAIL] deployment origin was not available through a temporary Git override' >&2; exit 1; }
 python3 "$git_remote_helper" --validate "$canonical_origin" >/dev/null || { echo '[FAIL] canonical origin failed shared validator' >&2; exit 1; }
 ! python3 "$git_remote_helper" --validate "$credential_origin" >/dev/null 2>&1 || { echo '[FAIL] credential-bearing origin passed shared validator' >&2; exit 1; }
+
+ssh_origin='ssh://git@example.invalid/owner/repo.git'
+scp_ssh_origin='git@example.invalid:owner/repo.git'
+canonical_ssh_origin="$(python3 "$git_remote_helper" --sanitize "$ssh_origin")"
+[[ "$canonical_ssh_origin" == "$ssh_origin" ]] || { echo '[FAIL] canonical SSH origin changed unexpectedly' >&2; exit 1; }
+[[ "$(python3 "$git_remote_helper" --sanitize "$scp_ssh_origin")" == "$ssh_origin" ]] || { echo '[FAIL] SCP-style SSH origin was not normalized to canonical SSH form' >&2; exit 1; }
+python3 "$git_remote_helper" --validate "$ssh_origin" >/dev/null || { echo '[FAIL] canonical SSH origin failed shared validator' >&2; exit 1; }
+for invalid_ssh_origin in 'ssh://root@example.invalid/owner/repo.git' 'ssh://git:password@example.invalid/owner/repo.git' 'ssh://git@example.invalid/owner/repo.git?token=secret' 'ssh://git@example.invalid/owner/repo.git#fragment' 'git@example.invalid:'; do
+  ! python3 "$git_remote_helper" --sanitize "$invalid_ssh_origin" >/dev/null 2>&1 || { echo '[FAIL] invalid SSH deployment origin passed shared sanitizer' >&2; exit 1; }
+  ! python3 "$git_remote_helper" --validate "$invalid_ssh_origin" >/dev/null 2>&1 || { echo '[FAIL] invalid persisted SSH origin passed shared validator' >&2; exit 1; }
+done
+git -C "$origin_test_repo" config --replace-all remote.origin.url "$canonical_ssh_origin"
+[[ "$(git -C "$origin_test_repo" config --get-all remote.origin.url)" == "$canonical_ssh_origin" ]] || { echo '[FAIL] existing checkout did not retain canonical SSH origin' >&2; exit 1; }
+[[ "$(git -C "$origin_test_repo" -c remote.origin.url="$scp_ssh_origin" config --get remote.origin.url)" == "$scp_ssh_origin" ]] || { echo '[FAIL] SSH deployment origin was not available through a temporary Git override' >&2; exit 1; }
 
 cat >"$preflight_test_dir/bin/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -400,6 +416,15 @@ git -C "$preflight_root/repository" remote set-url origin "$canonical_origin"
 write_preflight_runtime
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
 expect_remote_pass 'credential-free canonical persisted origin'
+git -C "$preflight_root/repository" remote set-url origin "$canonical_ssh_origin"
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_pass 'credential-free canonical SSH persisted origin'
+git -C "$preflight_root/repository" remote set-url origin 'ssh://root@example.invalid/owner/repo.git'
+write_preflight_runtime
+PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"
+expect_remote_block 'non-git persisted SSH origin'
+git -C "$preflight_root/repository" remote set-url origin "$canonical_origin"
 git -C "$preflight_root/repository" config --add remote.origin.pushurl "$credential_origin"
 write_preflight_runtime
 PREFLIGHT_HTTP_MODE=success DOCKER_STATS_MODE=success run_remote_preflight storefront "$expected_commit"

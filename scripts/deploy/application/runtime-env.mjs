@@ -174,10 +174,15 @@ for (const key of ["MAIN_DOMAIN", "MEDUSA_PANEL_DOMAIN", "STRAPI_PANEL_DOMAIN"])
   if (!validDomain(values.get(key))) throw new Error(`[BLOCKED] ${key}\nRequired for: a valid canonical Application hostname`);
 }
 if (!isIP(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isIP(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP")) || !isRfc1918(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isRfc1918(values.get("INFRASTRUCTURE_VPS_PRIVATE_IP"))) throw new Error("[BLOCKED] VPS private addresses must be RFC1918 IPv4");
-try {
-  const url = new URL(values.get("DEPLOYMENT_GIT_REPOSITORY"));
-  if (!url.username || !url.hostname || !/^https:$/.test(url.protocol)) throw new Error();
-} catch { throw new Error("[BLOCKED] DEPLOYMENT_GIT_REPOSITORY\nRequired for: authenticated private repository source"); }
+function validDeploymentGitRepository(value) {
+  if (/^git@[^@:/?#\s]+:[^/\s?#][^\s?#]+$/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:") return Boolean(url.username && url.hostname && url.pathname && url.pathname !== "/");
+    return url.protocol === "ssh:" && url.username === "git" && !url.password && (!url.port || (Number(url.port) >= 1 && Number(url.port) <= 65535)) && Boolean(url.hostname && url.pathname && url.pathname !== "/") && !url.search && !url.hash;
+  } catch { return false; }
+}
+if (!validDeploymentGitRepository(values.get("DEPLOYMENT_GIT_REPOSITORY"))) throw new Error("[BLOCKED] DEPLOYMENT_GIT_REPOSITORY\nRequired for: authenticated HTTPS or configured SSH private repository source");
 derive(values);
 validateSmsProvider(values);
 assertPrivateServiceRouting(values);

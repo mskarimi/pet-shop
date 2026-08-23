@@ -156,7 +156,7 @@ git_failure() {
   if grep -Eqi 'authentication failed|repository not found|could not read Username|terminal prompts disabled|access denied' "$output_file"; then
     echo '[BLOCKED] Deployment repository authentication failed' >&2
   elif grep -Eqi 'could not resolve|failed to connect|connection timed out|network is unreachable|SSL certificate problem' "$output_file"; then
-    echo '[BLOCKED] VPS GitHub HTTPS connectivity failed' >&2
+    echo '[BLOCKED] VPS deployment repository connectivity failed' >&2
   else
     echo '[BLOCKED] Deployment repository clone/fetch failed' >&2
   fi
@@ -174,7 +174,7 @@ verify_persisted_origin() {
   set -e
   [[ "$status" -eq 0 && -n "$url_output" ]] || { echo '[BLOCKED] persisted Application origin metadata is unverifiable' >&2; exit 1; }
   while IFS= read -r url; do
-    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin metadata is not credential-free canonical HTTPS' >&2; exit 1; }
+    python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin metadata is not credential-free canonical repository URL' >&2; exit 1; }
   done <<<"$url_output"
   set +e
   push_output="$(git -C "$repo" config --get-all remote.origin.pushurl 2>/dev/null)"
@@ -182,7 +182,7 @@ verify_persisted_origin() {
   set -e
   if [[ "$status" -eq 0 ]]; then
     while IFS= read -r url; do
-      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin push metadata is not credential-free canonical HTTPS' >&2; exit 1; }
+      python3 "$git_remote_helper" --validate "$url" >/dev/null 2>&1 || { echo '[BLOCKED] persisted Application origin push metadata is not credential-free canonical repository URL' >&2; exit 1; }
     done <<<"$push_output"
     echo '[BLOCKED] persisted Application origin push metadata is not canonical' >&2
     exit 1
@@ -256,7 +256,7 @@ fi
 ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"
 [[ -n "$ref" ]] || { echo '[BLOCKED] DEPLOYMENT_GIT_BRANCH/REF/COMMIT'; echo 'Required for: deterministic Application source selection'; exit 1; }
 git_url="$(getenv DEPLOYMENT_GIT_REPOSITORY)"
-canonical_origin="$(canonicalize_deployment_origin "$git_url")" || { echo '[BLOCKED] DEPLOYMENT_GIT_REPOSITORY'; echo 'Required for: a supported HTTPS deployment repository URL' >&2; exit 1; }
+canonical_origin="$(canonicalize_deployment_origin "$git_url")" || { echo '[BLOCKED] DEPLOYMENT_GIT_REPOSITORY'; echo 'Required for: a supported HTTPS or configured SSH deployment repository URL' >&2; exit 1; }
 if [[ -d "$repo/.git" ]]; then
   if ! git -C "$repo" diff --quiet || ! git -C "$repo" diff --cached --quiet; then
     test -z "$(find "$repo" -mindepth 1 -maxdepth 1 ! -name .git -print -quit)" || { echo '[BLOCKED] deployment-managed checkout has local changes'; exit 1; }
