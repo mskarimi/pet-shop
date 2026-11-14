@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Pet Shop TLS renewal twice daily
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+RandomizedDelaySec=1800
+Persistent=true
+Unit=pet-shop-tls-renewal.service
+
+[Install]
+WantedBy=timers.target
