@@ -8,6 +8,8 @@ export type PaymentResultStatus =
   | "expired"
   | "pending"
   | "unknown"
+  | "wallet_credited"
+  | "review"
 
 export type PaymentResultPayment = {
   provider: string
@@ -16,13 +18,24 @@ export type PaymentResultPayment = {
   reference_id: string | null
   tracking_id: string | null
   order_id: string | null
+  cart_id?: string | null
 }
 
 export type PaymentResultResponse = {
   success: boolean
   status: PaymentResultStatus
   message: string
+  tracking_id?: string
+  bank_tracking_id?: string | null
+  payment_review_required?: boolean
   payment?: PaymentResultPayment
+}
+
+export type CompletedCheckoutOutcome = {
+  method: "sep" | "wallet" | "jibimo" | null
+  status: "confirmed" | "pending" | "review"
+  order_id: string | null
+  result_id: string | null
 }
 
 export const paymentService = {
@@ -55,6 +68,13 @@ export const paymentService = {
       body,
       config,
     ),
+  initiateSepPayment: (cartId: string, config?: ApiRequestOptions) =>
+    apiPost<{
+      status: "ready" | "pending" | "completed"
+      result_id: string | null
+      payment_url: string | null
+      checkout_outcome?: CompletedCheckoutOutcome
+    }, Record<string, never>>(`/store/carts/${encodeURIComponent(cartId)}/sep-payment`, {}, config),
   retrievePaymentResult: (resultId: string, config?: ApiRequestOptions) =>
     apiGet<PaymentResultResponse>(
       `/store/payment/results/${encodeURIComponent(resultId)}`,

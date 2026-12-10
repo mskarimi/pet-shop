@@ -4,6 +4,9 @@ import path from "node:path"
 import { createRequire } from "node:module"
 
 import { z } from "zod"
+import { AdminOrderCreateFulfillment, AdminOrderCreateShipment } from "@medusajs/medusa/api/admin/orders/validators"
+import { AdminCreateFulfillment, AdminCreateShipment } from "@medusajs/medusa/api/admin/fulfillments/validators"
+import { AdminCreateWorkflowsRun } from "@medusajs/medusa/api/admin/workflows-executions/validators"
 
 type HttpMethod = "get" | "post" | "put" | "patch" | "delete" | "options" | "head"
 
@@ -108,7 +111,7 @@ const verifyOtpResponseSchema = z.object({
 
 const paymentResultStatusSchema = {
   type: "string",
-  enum: ["success", "failed", "canceled", "expired", "pending", "unknown"],
+  enum: ["success", "failed", "canceled", "expired", "pending", "unknown", "wallet_credited", "review"],
 }
 
 const mockJibimoStatusSchema = {
@@ -138,8 +141,8 @@ const sanitizeJsonSchema = (schema: unknown): unknown => {
   )
 }
 
-const zodToJsonSchema = (schema: z.ZodTypeAny): JsonSchema => {
-  return sanitizeJsonSchema(z.toJSONSchema(schema, { io: "input" })) as JsonSchema
+const zodToJsonSchema = (schema: z.ZodTypeAny, unrepresentable: "throw" | "any" = "throw"): JsonSchema => {
+  return sanitizeJsonSchema(z.toJSONSchema(schema, { io: "input", unrepresentable })) as JsonSchema
 }
 
 const getMedusaVersion = () => {
@@ -408,6 +411,13 @@ const createDefaultResponses = (apiPath: string, method: HttpMethod) => {
   }
 }
 
+const adminDispatchSchemas: Record<string, () => z.ZodTypeAny> = {
+  "/admin/fulfillments": () => AdminCreateFulfillment,
+  "/admin/fulfillments/{id}/shipment": () => AdminCreateShipment,
+  "/admin/orders/{id}/fulfillments": AdminOrderCreateFulfillment,
+  "/admin/orders/{id}/fulfillments/{fulfillment_id}/shipments": AdminOrderCreateShipment,
+}
+
 const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenApiOperation> | undefined => {
   if (apiPath === "/store/auth/otp/request" && method === "post") {
     return {
@@ -541,15 +551,15 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
   if (apiPath === "/store/wallet/top-up/initiate" && method === "post") {
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
-      summary: "Initiate a Jibimo wallet top-up",
+      summary: "Initiate a mock wallet top-up",
       description:
-        "Customer-authenticated wallet top-up initiation. The request amount is always a positive integer Rial value; a frontend may accept Toman from users, but it must convert and send Rial to this backend. The backend creates an independent pending wallet_top_up record with currency_code=irr and passes a wallet-specific return_url to Jibimo.",
+        "Customer-authenticated wallet top-up initiation available in development and isolated tests with mock payments enabled. The request amount must be a positive integer Rial value. The backend creates an independent pending wallet_top_up record with currency_code=irr and a mock gateway link.",
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/WalletTopUpInitiateInput",
       }),
       responses: {
         "200": createSchemaResponse("Pending top-up plus payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
-        "400": createSchemaResponse("Invalid amount.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("Invalid amount or mock wallet top-up unavailable.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
@@ -559,16 +569,16 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
   if (apiPath === "/payment/wallet/jibimo/callback" && method === "get") {
     return {
       tags: ["Wallet Top Up", "Public gateway"],
-      summary: "Handle a Jibimo wallet top-up callback",
+      summary: "Handle a mock wallet top-up callback",
       description:
-        "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
+        "Public callback available in development and isolated tests with mock payments enabled. An exact gateway transaction ID identifies the top-up, and any supplied payment reference must match. This flow credits the customer's Rial wallet once. Replays recover the original ledger credit. Unresolved processing redirects with pending status.",
       parameters: [
         {
           name: "trx",
           in: "query",
           required: false,
           schema: { type: "string", pattern: "^mock_jibimo_trx_" },
-          description: "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id.",
+          description: "Mock gateway transaction ID. Supply trx or transaction_id.",
         },
         {
           name: "transaction_id",
@@ -612,10 +622,11 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
           headers: {
             Location: {
               schema: { type: "string", format: "uri" },
-              description: "Storefront /payment-result URL with type=wallet_top_up, status, top_up_id when known, and reference when known.",
+              description: "Storefront /payment-result URL with type=wallet_top_up, status (success, failed, cancelled or pending), and known top_up_id and reference.",
             },
           },
         },
+        "404": createSchemaResponse("Mock wallet top-up unavailable.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response before redirect.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
@@ -638,23 +649,425 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/orders/{id}/cancel-to-wallet" && method === "get") {
+    return {
+      tags: ["Order", "Store API (custom)"],
+      summary: "Check customer cancellation eligibility",
+      security: [{ customerBearerAuth: [] }, { customerSession: [] }],
+      responses: {
+        "200": {
+          description: "Current eligibility to cancel the order and receive a wallet credit.",
+          content: { "application/json": { schema: {
+            type: "object", required: ["eligible"], properties: { eligible: { type: "boolean" } },
+          } } },
+        },
+        "400": createSchemaResponse("Order belongs to another customer.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Customer authentication is required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/orders/{id}/cancel-to-wallet" && method === "post") {
     return {
       tags: ["Order", "Store API (custom)"],
       summary: "Cancel a paid order and refund to wallet",
       description:
-        "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
+        "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid SEP and Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/CancelOrderToWalletInput",
       }),
       responses: {
         "200": createSchemaResponse("Order canceled and wallet/store-credit refund credited once.", "#/components/schemas/CancelOrderToWalletResponse"),
-        "400": createSchemaResponse("Order is already canceled, already refunded to wallet, fulfilled/shipped, unpaid, or has no refundable amount.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("The order belongs to another customer or is ineligible for a wallet refund.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
-        "403": createSchemaResponse("The order does not belong to the authenticated customer.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("A cancellation-to-wallet request is already in progress or needs manual review to prevent duplicate wallet credit.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  const shipmentBody = method === "post" ? adminDispatchSchemas[apiPath]?.() : undefined
+  if (shipmentBody) {
+    return {
+      description: apiPath === "/admin/fulfillments"
+        ? "Create a standalone fulfillment. Line items must belong to the specified order. SEP fulfillment uses the order route."
+        : "Run the native fulfillment or shipment operation after checking order settlement and applicable SEP shipment permission.",
+      requestBody: createJsonRequestBody(zodToJsonSchema(shipmentBody, "any")),
+      responses: {
+        ...createDefaultResponses(apiPath, method),
+        "400": createSchemaResponse("Invalid request or shipment permission denied.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("The order is blocked by a settlement.", "#/components/schemas/ErrorResponse"),
+      },
+    }
+  }
+
+  if (apiPath === "/admin/workflows-executions/{workflow_id}/run" && method === "post") {
+    return {
+      description: "Run an Admin workflow. Dispatch and fulfillment update workflows require the dedicated guarded API.",
+      requestBody: createJsonRequestBody(zodToJsonSchema(AdminCreateWorkflowsRun)),
+      responses: {
+        "200": { description: "Workflow execution acknowledged." },
+        "400": createSchemaResponse("Invalid request or a restricted dispatch workflow.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+      },
+    }
+  }
+
+  if (apiPath === "/admin/sep-shipment-worklist" && method === "get") {
+    return {
+      summary: "List SEP orders eligible for shipment",
+      description: "Currently permitted SEP orders with dispatchable quantities. A bounded scan can return a short page. Continue while a cursor is present.",
+      parameters: [
+        { name: "cursor", in: "query", schema: { type: "string", pattern: "^ckad_[A-Za-z0-9]+$" } },
+        { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50, default: 20 } },
+      ],
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      responses: {
+        "200": {
+          description: "Eligible SEP orders.",
+          content: { "application/json": { schema: {
+            type: "object", required: ["order_ids", "next_cursor"],
+            properties: {
+              order_ids: { type: "array", items: { type: "string" } },
+              next_cursor: { type: "string", nullable: true },
+            },
+          } } },
+        },
+        "400": { description: "Invalid worklist filters." },
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+      },
+    }
+  }
+
+  if ((apiPath === "/admin/sep-attempts" || apiPath === "/admin/sep-attempts/{id}") && method === "get") {
+    const list = apiPath === "/admin/sep-attempts"
+    const string = { type: "string" }
+    const nullableString = { ...string, nullable: true }
+    const dateTime = { ...string, format: "date-time" }
+    const outcome = { ...string, enum: ["pending", "order_confirmed", "wallet_credited", "review", "failed"] }
+    const object = (properties: Record<string, unknown>, nullable = false) => ({
+      type: "object", properties, required: Object.keys(properties), ...(nullable && { nullable }),
+    })
+    const nullableInteger = { type: "integer", nullable: true }
+    const nullableDateTime = { ...dateTime, nullable: true }
+    const failureStage = { ...nullableString, enum: ["link_issuance", null] }
+    const identifiers = {
+      store_tracking_code: string, bank_tracking_code: nullableString, trx: nullableString,
+      attempt_id: string, order_id: nullableString, order_display_id: nullableString,
+      payment_id: nullableString, cart_id: string, wallet_reference: nullableString,
+      wallet_transaction_id: nullableString, created_at: dateTime, last_activity_at: nullableDateTime,
+      outcome, failure_stage: failureStage,
+    }
+    const observed = object({
+      operation: nullableString, requested_at: nullableDateTime,
+      observed_at: nullableDateTime, http_status: nullableInteger,
+      status: nullableInteger, state: nullableInteger, trx: nullableString, terminal: nullableString,
+      amount: nullableInteger, bank_tracking_code: nullableString, outcome: nullableString,
+      classification: nullableString,
+      comparison: { ...string, enum: ["match", "mismatch", "insufficient_evidence"] },
+      mismatches: { type: "array", items: object({
+        field: string,
+        expected: { oneOf: [string, { type: "integer" }] },
+        observed: { oneOf: [string, { type: "integer" }] },
+      }) },
+    }, true)
+    const creationFailureSchema = object({
+      requested_at: nullableDateTime, observed_at: nullableDateTime, http_status: nullableInteger,
+      outcome: nullableString, failure_category: nullableString,
+      request_not_sent: { type: "boolean", nullable: true },
+    }, true)
+    const observedCall = { call_id: string, value: observed }
+    const detail = object({
+      ...identifiers,
+      expected: object({
+        trx: nullableString, amount: nullableInteger, terminal: nullableString,
+        currency: string, bank_tracking_code: nullableString,
+      }),
+      creation_failure: creationFailureSchema,
+      confirmation: object({ ...observedCall, call_id: nullableString,
+        source: { ...string, enum: ["recorded", "legacy"] },
+      }, true),
+      latest_inquiry: object(observedCall, true),
+      shipment_inquiry: object(observedCall, true),
+      shipment: object({
+        eligible: { type: "boolean" }, reason: nullableString,
+        basis: { ...nullableString, enum: ["inquiry", "manual_approval", null] }, decision_call_id: nullableString,
+      }, true),
+      operator_evidence: { type: "object", nullable: true, additionalProperties: true },
+      history: { type: "array", items: object({
+        call_id: string, operation: { ...string, enum: ["verify", "inquire"] },
+        requested_at: dateTime, completed_at: nullableDateTime, evidence: observed,
+      }) },
+      history_total: { type: "integer" },
+      history_limit: { type: "integer" },
+    })
+    return {
+      summary: list ? "Search SEP payment attempts" : "Read sanitized SEP attempt evidence",
+      description: list ? "Exactly match an identifier or order_id as written. Use the returned cursor to continue an unchanged query." :
+        "Read payment confirmation, recorded inquiries, operator evidence and the backend shipment decision.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      ...(list && {
+        parameters: Object.entries({
+          q: { ...string, minLength: 1, maxLength: 128 },
+          order_id: { ...string, minLength: 1, maxLength: 128 },
+          cursor: { ...string, minLength: 1, maxLength: 128 },
+          created_from: dateTime, created_to: dateTime, outcome,
+          discrepancy: { ...string, enum: ["mismatch", "clear"] },
+        }).map(([name, schema]) => ({ name, in: "query", required: false, schema })),
+      }),
+      responses: {
+        "200": { description: list ? "Matching SEP attempts." : "SEP attempt evidence.",
+          content: { "application/json": { schema: list ? object({
+            attempts: { type: "array", items: object({
+              ...identifiers, amount: nullableInteger, currency_code: string, discrepancy: { type: "boolean" },
+              matched_identifiers: { type: "array", items: string },
+            }) }, next_cursor: nullableString,
+          }) : detail } },
+        },
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        ...(list ? { "400": { description: "Invalid SEP attempt filters." } } :
+          { "404": createSchemaResponse("SEP attempt not found.", "#/components/schemas/ErrorResponse") }),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/admin/sep-attempts/{id}/creation-evidence" && (method === "get" || method === "post")) {
+    const evidenceReference = { type: "string", pattern: "^[A-Za-z0-9_-]{1,128}$" }
+    const reason = { type: "string", minLength: 1, maxLength: 500 }
+    const entry = {
+      type: "object", required: ["actor_id", "at", "reason", "evidence_reference", "outcome"],
+      properties: {
+        actor_id: { type: "string" }, at: { type: "string", format: "date-time" }, reason,
+        evidence_reference: evidenceReference, outcome: { type: "string", enum: ["held"] },
+      },
+    }
+    const properties = {
+      attempt_id: { type: "string" }, cart_id: { type: "string" }, amount: { type: "integer" },
+      currency_code: { type: "string", enum: ["irr"] }, request_started_at: { type: "string", format: "date-time" },
+      expected_terminal: { type: "string", nullable: true }, reason: { type: "string", enum: ["unknown_link_creation"] },
+      evidence_references: { type: "array", items: entry },
+    }
+    return {
+      summary: method === "get" ? "Inspect a held SEP link creation" : "Record a SEP creation evidence reference",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      ...(method === "post" ? {
+        requestBody: createJsonRequestBody({
+          type: "object", additionalProperties: false, required: ["reason", "evidence_reference"],
+          properties: { reason, evidence_reference: evidenceReference },
+        }),
+      } : {}),
+      responses: {
+        ...(method === "get" ? {
+          "200": {
+            description: "Held attempt and evidence references.",
+            content: { "application/json": { schema: { type: "object", required: Object.keys(properties), properties } } },
+          },
+        } : {
+          "204": { description: "Evidence reference recorded. Reservation stays held." },
+          "400": createSchemaResponse("Invalid evidence reference.", "#/components/schemas/ErrorResponse"),
+        }),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("SEP evidence permission required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Attempt was not found.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("Attempt is outside unknown link creation review.", "#/components/schemas/ErrorResponse"),
+      },
+    }
+  }
+
+  if (apiPath === "/admin/sep-attempts/{id}/settlement-reconciliation" && (method === "get" || method === "post")) {
+    const input = {
+      action: { type: "string", enum: ["reconcile_unapplied_payment", "reconcile_incomplete_capture"] },
+      reason: { type: "string", minLength: 1, maxLength: 500 },
+    }
+    const check = {
+      actor_id: { type: "string" }, at: { type: "string", format: "date-time" },
+      ...input, outcome: { type: "string", enum: ["matched", "held"] },
+      references: { type: "object", additionalProperties: { type: "string" } },
+    }
+    return {
+      summary: method === "get" ? "Read SEP settlement reconciliation history" : "Reconcile a held SEP settlement",
+      description: "Checks persisted evidence only. Replaying the same operator, reason, action, outcome and references reuses the audit entry. Financial records, reservation and shipment state do not change.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      ...(method === "post" ? {
+        requestBody: createJsonRequestBody({
+          type: "object", additionalProperties: false, required: Object.keys(input), properties: input,
+        }),
+      } : {}),
+      responses: {
+        ...(method === "get" ? {
+          "200": {
+            description: "Attempt and its reconciliation audit history.",
+            content: { "application/json": { schema: {
+              type: "object", required: ["attempt_id", "checks"],
+              properties: {
+                attempt_id: { type: "string" },
+                checks: { type: "array", items: { type: "object", required: Object.keys(check), properties: check } },
+              },
+            } } },
+          },
+        } : {
+          "204": { description: "Matching evidence recorded." },
+          "400": createSchemaResponse("Invalid reconciliation action.", "#/components/schemas/ErrorResponse"),
+          "409": createSchemaResponse("Settlement remains held. Matching evidence is required.", "#/components/schemas/ErrorResponse"),
+        }),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("SEP evidence permission required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("SEP attempt was not found.", "#/components/schemas/ErrorResponse"),
+      },
+    }
+  }
+
+  if (apiPath === "/admin/orders/{id}/sep-shipment" && (method === "get" || method === "post")) {
+    const stringOrNull = { type: "string", nullable: true }
+    const dateOrNull = { ...stringOrNull, format: "date-time" }
+    const actions = {
+      type: "object", required: ["annotate_terminal", "retry_inquiry", "approve_shipment"],
+      properties: { annotate_terminal: { type: "boolean" }, retry_inquiry: { type: "boolean" }, approve_shipment: { type: "boolean" } },
+    }
+    const auditProperties = {
+      actor_id: { type: "string" }, at: { type: "string", format: "date-time" }, reason: { type: "string" },
+    }
+    const properties = {
+      sep: { type: "boolean", description: "Whether the order uses the SEP shipment policy." },
+      eligible: { type: "boolean" },
+      reason: { ...stringOrNull, enum: ["follow_up_not_due", "inquiry_pending", "inquiry_unavailable", "inquiry_insufficient", "review", "missing_evidence", "settlement", "canceled", "no_dispatchable_items", null] },
+      follow_up_due_at: dateOrNull,
+      next_check_at: dateOrNull,
+      latest_inquiry: {
+        type: "object", nullable: true, required: ["observed_at", "state", "http_status", "outcome"],
+        properties: {
+          observed_at: dateOrNull, state: { type: "integer", nullable: true },
+          http_status: { type: "integer", nullable: true }, outcome: stringOrNull,
+        },
+      },
+      attempt_id: stringOrNull,
+      operator_evidence: {
+        type: "object", nullable: true,
+        properties: {
+          terminal_annotation: {
+            type: "object", required: [...Object.keys(auditProperties), "terminal_code"],
+            properties: { ...auditProperties, terminal_code: { type: "string" } },
+          },
+          settlement_checks: {
+            type: "array",
+            items: {
+              type: "object", required: [...Object.keys(auditProperties), "outcome", "references"],
+              properties: {
+                ...auditProperties, outcome: { type: "string", enum: ["held", "matched"] },
+                references: { type: "object", additionalProperties: { type: "string" } },
+              },
+            },
+          },
+          inquiry_retries: {
+            type: "array",
+            items: {
+              type: "object", required: ["actor_id", "reason", "queued_at", "run_at"],
+              properties: {
+                actor_id: { type: "string" }, reason: { type: "string" },
+                queued_at: { type: "string", format: "date-time" }, run_at: { type: "string", format: "date-time" },
+              },
+            },
+          },
+        },
+      },
+      basis: { ...stringOrNull, enum: ["inquiry", "manual_approval", null] },
+      manual_shipment_approval: { type: "object", nullable: true },
+      financial_review: { type: "object", nullable: true },
+      approval_payment: {
+        type: "object", nullable: true, required: ["trx", "amount", "terminal_code"],
+        properties: { trx: { type: "string" }, amount: { type: "integer" }, terminal_code: stringOrNull },
+      },
+      actions,
+    }
+    const errors = {
+      "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+      "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+    }
+    const reason = { type: "string", minLength: 1, maxLength: 500 }
+    return {
+      summary: method === "get" ? "Read order shipment permission" : "Record a SEP reconciliation action",
+      description: method === "get" ? "Derived permission and sanitized evidence. Operator evidence and actions require an allowlisted Admin user." :
+        "An allowlisted Admin user may annotate a missing gateway terminal, retry a due inquiry, reconcile a cancellation using persisted evidence, or approve shipment after three qualifying failures.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      ...(method === "post" ? {
+        requestBody: createJsonRequestBody({ oneOf: [
+          {
+            type: "object", additionalProperties: false,
+            required: ["action", "reason", "evidence_reference", "trx", "amount", "terminal_code"],
+            properties: {
+              action: { type: "string", enum: ["approve_shipment"] }, reason,
+              evidence_reference: { type: "string", minLength: 1, maxLength: 250 },
+              trx: { type: "string", maxLength: 128 }, amount: { type: "integer", minimum: 1 },
+              terminal_code: { ...stringOrNull, pattern: "^[0-9]{1,32}$" },
+            },
+          },
+          {
+            type: "object", additionalProperties: false, required: ["action", "reason", "terminal_code"],
+            properties: { action: { type: "string", enum: ["annotate_terminal"] }, reason, terminal_code: { type: "string", pattern: "^[0-9]{1,32}$" } },
+          },
+          {
+            type: "object", additionalProperties: false, required: ["action", "reason"],
+            properties: { action: { type: "string", enum: ["retry_inquiry", "reconcile_settlement"] }, reason },
+          },
+        ] }),
+        responses: {
+          ...errors,
+          "204": { description: "Action accepted. An identical annotation replay has the same result." },
+          "400": { description: "Invalid action or unavailable SEP attempt." },
+          "403": { description: "SEP evidence permission required." },
+          "409": { description: "Conflicting annotation, inquiry outside the allowed window, or insufficient settlement evidence." },
+        },
+      } : {
+        responses: {
+          ...errors,
+          "200": {
+            description: "Current shipment permission.",
+            content: { "application/json": { schema: { type: "object", required: Object.keys(properties), properties } } },
+          },
+        },
+      }),
+    }
+  }
+
+  if (apiPath === "/payment/gateways/sep/callback" && method === "get") {
+    return {
+      tags: ["Payment", "Payment (custom)"],
+      summary: "Signal reconciliation for a known SEP transaction",
+      security: [],
+      parameters: [{ name: "trx", in: "query", required: true, schema: { type: "string", pattern: "^[A-Za-z0-9_+=-]{1,128}$" } }],
+      responses: {
+        "302": { description: "Redirect to the configured payment result with the opaque result handle." },
+        "400": createSchemaResponse("Malformed transaction identifier.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Unknown transaction or SEP unavailable.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/carts/{cart_id}/sep-payment" && method === "post") {
+    return {
+      tags: ["Payment", "Store API (custom)"],
+      summary: "Start or resume a SEP payment",
+      security: [{ customerBearerAuth: [] }, { customerSession: [] }],
+      responses: {
+        "200": {
+          description: "SEP initiation state or the persisted outcome of a completed checkout.",
+          content: { "application/json": { schema: {
+            type: "object",
+            required: ["status", "result_id", "payment_url"],
+            properties: {
+              status: { type: "string", enum: ["ready", "pending", "completed"] },
+              result_id: { type: "string", nullable: true },
+              payment_url: { type: "string", nullable: true },
+              checkout_outcome: { $ref: "#/components/schemas/CompletedCheckoutOutcome" },
+            },
+          } } },
+        },
+        "400": createSchemaResponse("The cart is not payable.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Customer authentication is required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("The cart was not found or SEP is unavailable.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("The checkout is in progress or under review.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -664,7 +1077,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Payment", "Store API (custom)"],
       summary: "Retrieve a safe payment result",
       description:
-        "Returns the safe, user-facing payment result created by the mock Jibimo callback. Internal payment session data, raw gateway responses, stack traces, and secrets are never returned.",
+        "Returns a sanitized payment result. SEP results require the authenticated owner. Unknown, anonymous SEP, and non-owner SEP requests return 404.",
       responses: {
         "200": createSchemaResponse("Safe payment result response.", "#/components/schemas/PaymentResultResponse"),
         "404": createSchemaResponse("Payment result was not found.", "#/components/schemas/PaymentResultResponse"),
@@ -781,7 +1194,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         $ref: "#/components/schemas/CompleteCartWithStoreCreditInput",
       }),
       responses: {
-        "200": createSchemaResponse("Cart was already completed by a previous wallet checkout request.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
+        "200": createSchemaResponse("Returns the persisted checkout outcome without attempting another payment.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
         "201": createSchemaResponse("Wallet credit covered the full cart total and a Medusa order was created.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
         "400": createSchemaResponse(
           "Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
@@ -868,7 +1281,7 @@ const createOperation = ({
   }
 
   const requestBody = manualOperation?.requestBody ?? (middleware?.bodySchema ? createJsonRequestBody(middleware.bodySchema) : undefined)
-  const security = getSecurity(apiPath, middleware)
+  const security = manualOperation?.security ?? getSecurity(apiPath, middleware)
 
   return {
     tags: manualOperation?.tags ?? [getTag(apiPath, custom)],
@@ -1331,7 +1744,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
         already_processed: { type: "boolean", example: false },
         payment_source: {
           type: "string",
-          enum: ["store_credit", "jibimo", "mixed", "unknown"],
+          enum: ["store_credit", "jibimo", "sep", "mixed", "unknown"],
         },
         refund: { $ref: "#/components/schemas/CancelOrderToWalletRefund" },
         store_credit: {
@@ -1464,11 +1877,23 @@ const createComponents = (): OpenApiDocument["components"] => ({
       },
       required: ["transactions", "count", "limit", "offset"],
     },
+    CompletedCheckoutOutcome: {
+      type: "object",
+      additionalProperties: false,
+      required: ["method", "status", "order_id", "result_id"],
+      properties: {
+        method: { type: "string", nullable: true, enum: ["sep", "wallet", "jibimo", null] },
+        status: { type: "string", enum: ["confirmed", "pending", "review"] },
+        order_id: { type: "string", nullable: true },
+        result_id: { type: "string", nullable: true },
+      },
+    },
     CompleteCartWithStoreCreditResponse: {
       type: "object",
       additionalProperties: false,
       properties: {
-        success: { type: "boolean", enum: [true] },
+        success: { type: "boolean", description: "Whether wallet checkout is confirmed." },
+        checkout_outcome: { $ref: "#/components/schemas/CompletedCheckoutOutcome" },
         cart_id: { type: "string", example: "cart_123" },
         order_id: { type: "string", nullable: true, example: "order_123" },
         order: {
@@ -1530,6 +1955,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
           example: "mock_jibimo_trx_123",
         },
         order_id: { type: "string", nullable: true, example: "order_123" },
+        cart_id: { type: "string", description: "Cart associated with a confirmed order when requested by its owner." },
       },
       required: ["provider", "amount", "currency_code", "reference_id", "tracking_id", "order_id"],
     },
@@ -1540,6 +1966,9 @@ const createComponents = (): OpenApiDocument["components"] => ({
         success: { type: "boolean" },
         status: { $ref: "#/components/schemas/PaymentResultStatus" },
         message: { type: "string", example: "پرداخت با موفقیت انجام شد." },
+        tracking_id: { type: "string", description: "Stable Store tracking code on every authorized SEP result." },
+        bank_tracking_id: { type: "string", nullable: true, description: "Bank tracking code when its gateway mapping is confirmed." },
+        payment_review_required: { type: "boolean", description: "Current SEP discrepancy, independent of the historical payment outcome." },
         payment: { $ref: "#/components/schemas/PaymentResultPayment" },
       },
       required: ["success", "status", "message"],

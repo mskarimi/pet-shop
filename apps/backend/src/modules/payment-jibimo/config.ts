@@ -6,6 +6,10 @@ export const isMockPaymentEnabled = (): boolean =>
   process.env.JIBIMO_MOCK_ENABLED !== "false" &&
   paymentProviderMode() === "mock"
 
+export const isMockWalletTopUpEnabled = (): boolean =>
+  (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") &&
+  isMockPaymentEnabled()
+
 export const assertOnlinePaymentEnabled = (): void => {
   if (paymentProviderMode() === "disabled") {
     const error = new Error("ONLINE_PAYMENT_UNAVAILABLE")

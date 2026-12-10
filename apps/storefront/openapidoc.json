@@ -9097,7 +9097,296 @@
           "Admin API"
         ],
         "summary": "POST /admin/fulfillments",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Create a standalone fulfillment. Line items must belong to the specified order. SEP fulfillment uses the order route.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "location_id": {
+                    "type": "string"
+                  },
+                  "provider_id": {
+                    "type": "string"
+                  },
+                  "delivery_address": {
+                    "type": "object",
+                    "properties": {
+                      "first_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "last_name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "phone": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "company": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "address_1": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "address_2": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "city": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "country_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "province": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "postal_code": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "metadata": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "sku": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        },
+                        "barcode": {
+                          "type": "string"
+                        },
+                        "line_item_id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "inventory_item_id": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "sku",
+                        "quantity",
+                        "barcode"
+                      ]
+                    }
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tracking_number": {
+                          "type": "string"
+                        },
+                        "tracking_url": {
+                          "type": "string"
+                        },
+                        "label_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tracking_number",
+                        "tracking_url",
+                        "label_url"
+                      ]
+                    }
+                  },
+                  "order_id": {
+                    "type": "string"
+                  },
+                  "shipping_option_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "packed_at": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shipped_at": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "delivered_at": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "canceled_at": {
+                    "anyOf": [
+                      {},
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "metadata": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "location_id",
+                  "provider_id",
+                  "delivery_address",
+                  "items",
+                  "labels",
+                  "order_id",
+                  "data",
+                  "metadata"
+                ]
+              }
+            }
+          }
+        },
         "security": [
           {
             "adminBearerAuth": []
@@ -9114,7 +9403,7 @@
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid request or shipment permission denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9145,6 +9434,16 @@
           },
           "404": {
             "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is blocked by a settlement.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9257,7 +9556,7 @@
           "Admin API"
         ],
         "summary": "POST /admin/fulfillments/{id}/shipment",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Run the native fulfillment or shipment operation after checking order settlement and applicable SEP shipment permission.",
         "parameters": [
           {
             "name": "id",
@@ -9268,6 +9567,43 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tracking_number": {
+                          "type": "string"
+                        },
+                        "tracking_url": {
+                          "type": "string"
+                        },
+                        "label_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tracking_number",
+                        "tracking_url",
+                        "label_url"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "labels"
+                ]
+              }
+            }
+          }
+        },
         "security": [
           {
             "adminBearerAuth": []
@@ -9284,7 +9620,7 @@
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid request or shipment permission denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9315,6 +9651,16 @@
           },
           "404": {
             "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is blocked by a settlement.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12974,7 +13320,7 @@
           "Order"
         ],
         "summary": "POST /admin/orders/{id}/cancel",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -13314,7 +13660,7 @@
           "Order"
         ],
         "summary": "POST /admin/orders/{id}/fulfillments",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Run the native fulfillment or shipment operation after checking order settlement and applicable SEP shipment permission.",
         "parameters": [
           {
             "name": "id",
@@ -13325,6 +13671,84 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "location_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shipping_option_id": {
+                    "type": "string"
+                  },
+                  "no_notification": {
+                    "type": "boolean"
+                  },
+                  "metadata": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "additional_data": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
         "security": [
           {
             "adminBearerAuth": []
@@ -13341,7 +13765,7 @@
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid request or shipment permission denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13372,6 +13796,16 @@
           },
           "404": {
             "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is blocked by a settlement.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13585,7 +14019,7 @@
           "Order"
         ],
         "summary": "POST /admin/orders/{id}/fulfillments/{fulfillment_id}/shipments",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Run the native fulfillment or shipment operation after checking order settlement and applicable SEP shipment permission.",
         "parameters": [
           {
             "name": "id",
@@ -13604,6 +14038,92 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "quantity": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "quantity"
+                      ]
+                    }
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tracking_number": {
+                          "type": "string"
+                        },
+                        "tracking_url": {
+                          "type": "string"
+                        },
+                        "label_url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tracking_number",
+                        "tracking_url",
+                        "label_url"
+                      ]
+                    }
+                  },
+                  "no_notification": {
+                    "type": "boolean"
+                  },
+                  "metadata": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "additional_data": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
         "security": [
           {
             "adminBearerAuth": []
@@ -13620,7 +14140,7 @@
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid request or shipment permission denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13651,6 +14171,16 @@
           },
           "404": {
             "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The order is blocked by a settlement.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13838,6 +14368,462 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/admin/orders/{id}/sep-shipment": {
+      "get": {
+        "tags": [
+          "Order"
+        ],
+        "summary": "Read order shipment permission",
+        "description": "Derived permission and sanitized evidence. Operator evidence and actions require an allowlisted Admin user.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current shipment permission.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sep",
+                    "eligible",
+                    "reason",
+                    "follow_up_due_at",
+                    "next_check_at",
+                    "latest_inquiry",
+                    "attempt_id",
+                    "operator_evidence",
+                    "basis",
+                    "manual_shipment_approval",
+                    "financial_review",
+                    "approval_payment",
+                    "actions"
+                  ],
+                  "properties": {
+                    "sep": {
+                      "type": "boolean",
+                      "description": "Whether the order uses the SEP shipment policy."
+                    },
+                    "eligible": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "follow_up_not_due",
+                        "inquiry_pending",
+                        "inquiry_unavailable",
+                        "inquiry_insufficient",
+                        "review",
+                        "missing_evidence",
+                        "settlement",
+                        "canceled",
+                        "no_dispatchable_items",
+                        null
+                      ]
+                    },
+                    "follow_up_due_at": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time"
+                    },
+                    "next_check_at": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time"
+                    },
+                    "latest_inquiry": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "observed_at",
+                        "state",
+                        "http_status",
+                        "outcome"
+                      ],
+                      "properties": {
+                        "observed_at": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time"
+                        },
+                        "state": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "http_status": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "attempt_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "operator_evidence": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "terminal_annotation": {
+                          "type": "object",
+                          "required": [
+                            "actor_id",
+                            "at",
+                            "reason",
+                            "terminal_code"
+                          ],
+                          "properties": {
+                            "actor_id": {
+                              "type": "string"
+                            },
+                            "at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "terminal_code": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "settlement_checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "actor_id",
+                              "at",
+                              "reason",
+                              "outcome",
+                              "references"
+                            ],
+                            "properties": {
+                              "actor_id": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "outcome": {
+                                "type": "string",
+                                "enum": [
+                                  "held",
+                                  "matched"
+                                ]
+                              },
+                              "references": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "inquiry_retries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "actor_id",
+                              "reason",
+                              "queued_at",
+                              "run_at"
+                            ],
+                            "properties": {
+                              "actor_id": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "queued_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "run_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "basis": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "inquiry",
+                        "manual_approval",
+                        null
+                      ]
+                    },
+                    "manual_shipment_approval": {
+                      "type": "object",
+                      "nullable": true
+                    },
+                    "financial_review": {
+                      "type": "object",
+                      "nullable": true
+                    },
+                    "approval_payment": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "trx",
+                        "amount",
+                        "terminal_code"
+                      ],
+                      "properties": {
+                        "trx": {
+                          "type": "string"
+                        },
+                        "amount": {
+                          "type": "integer"
+                        },
+                        "terminal_code": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "actions": {
+                      "type": "object",
+                      "required": [
+                        "annotate_terminal",
+                        "retry_inquiry",
+                        "approve_shipment"
+                      ],
+                      "properties": {
+                        "annotate_terminal": {
+                          "type": "boolean"
+                        },
+                        "retry_inquiry": {
+                          "type": "boolean"
+                        },
+                        "approve_shipment": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Order"
+        ],
+        "summary": "Record a SEP reconciliation action",
+        "description": "An allowlisted Admin user may annotate a missing gateway terminal, retry a due inquiry, reconcile a cancellation using persisted evidence, or approve shipment after three qualifying failures.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "reason",
+                      "evidence_reference",
+                      "trx",
+                      "amount",
+                      "terminal_code"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "approve_shipment"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "evidence_reference": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 250
+                      },
+                      "trx": {
+                        "type": "string",
+                        "maxLength": 128
+                      },
+                      "amount": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "terminal_code": {
+                        "type": "string",
+                        "nullable": true,
+                        "pattern": "^[0-9]{1,32}$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "reason",
+                      "terminal_code"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "annotate_terminal"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      },
+                      "terminal_code": {
+                        "type": "string",
+                        "pattern": "^[0-9]{1,32}$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action",
+                      "reason"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "retry_inquiry",
+                          "reconcile_settlement"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Action accepted. An identical annotation replay has the same result."
+          },
+          "400": {
+            "description": "Invalid action or unavailable SEP attempt."
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SEP evidence permission required."
+          },
+          "404": {
+            "description": "Order was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting annotation, inquiry outside the allowed window, or insufficient settlement evidence."
           }
         }
       }
@@ -14250,10 +15236,10 @@
     "/admin/payment-collections/{id}": {
       "delete": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "DELETE /admin/payment-collections/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -14335,10 +15321,10 @@
     "/admin/payment-collections/{id}/mark-as-paid": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/payment-collections/{id}/mark-as-paid",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -14420,10 +15406,10 @@
     "/admin/payment-collections/{id}/payment-sessions": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/payment-collections/{id}/payment-sessions",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -14665,10 +15651,10 @@
     "/admin/payments/{id}/capture": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/payments/{id}/capture",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -14750,10 +15736,10 @@
     "/admin/payments/{id}/refund": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/payments/{id}/refund",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -26793,6 +27779,1630 @@
         }
       }
     },
+    "/admin/sep-attempts": {
+      "get": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Search SEP payment attempts",
+        "description": "Exactly match an identifier or order_id as written. Use the returned cursor to continue an unchanged query.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "order_confirmed",
+                "wallet_credited",
+                "review",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "discrepancy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mismatch",
+                "clear"
+              ]
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching SEP attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "store_tracking_code": {
+                            "type": "string"
+                          },
+                          "bank_tracking_code": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "trx": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "attempt_id": {
+                            "type": "string"
+                          },
+                          "order_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "order_display_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "payment_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "cart_id": {
+                            "type": "string"
+                          },
+                          "wallet_reference": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "wallet_transaction_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "last_activity_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "order_confirmed",
+                              "wallet_credited",
+                              "review",
+                              "failed"
+                            ]
+                          },
+                          "failure_stage": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "link_issuance",
+                              null
+                            ]
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "currency_code": {
+                            "type": "string"
+                          },
+                          "discrepancy": {
+                            "type": "boolean"
+                          },
+                          "matched_identifiers": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "store_tracking_code",
+                          "bank_tracking_code",
+                          "trx",
+                          "attempt_id",
+                          "order_id",
+                          "order_display_id",
+                          "payment_id",
+                          "cart_id",
+                          "wallet_reference",
+                          "wallet_transaction_id",
+                          "created_at",
+                          "last_activity_at",
+                          "outcome",
+                          "failure_stage",
+                          "amount",
+                          "currency_code",
+                          "discrepancy",
+                          "matched_identifiers"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "attempts",
+                    "next_cursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid SEP attempt filters."
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sep-attempts/{id}": {
+      "get": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Read sanitized SEP attempt evidence",
+        "description": "Read payment confirmation, recorded inquiries, operator evidence and the backend shipment decision.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SEP attempt evidence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "store_tracking_code": {
+                      "type": "string"
+                    },
+                    "bank_tracking_code": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trx": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attempt_id": {
+                      "type": "string"
+                    },
+                    "order_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "order_display_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "payment_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "cart_id": {
+                      "type": "string"
+                    },
+                    "wallet_reference": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "wallet_transaction_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "last_activity_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "order_confirmed",
+                        "wallet_credited",
+                        "review",
+                        "failed"
+                      ]
+                    },
+                    "failure_stage": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "link_issuance",
+                        null
+                      ]
+                    },
+                    "expected": {
+                      "type": "object",
+                      "properties": {
+                        "trx": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "terminal": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "bank_tracking_code": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "trx",
+                        "amount",
+                        "terminal",
+                        "currency",
+                        "bank_tracking_code"
+                      ]
+                    },
+                    "creation_failure": {
+                      "type": "object",
+                      "properties": {
+                        "requested_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "observed_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "http_status": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "failure_category": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "request_not_sent": {
+                          "type": "boolean",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "requested_at",
+                        "observed_at",
+                        "http_status",
+                        "outcome",
+                        "failure_category",
+                        "request_not_sent"
+                      ],
+                      "nullable": true
+                    },
+                    "confirmation": {
+                      "type": "object",
+                      "properties": {
+                        "call_id": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "value": {
+                          "type": "object",
+                          "properties": {
+                            "operation": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "requested_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "observed_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "http_status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "state": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "trx": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "terminal": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "amount": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "bank_tracking_code": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "classification": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "comparison": {
+                              "type": "string",
+                              "enum": [
+                                "match",
+                                "mismatch",
+                                "insufficient_evidence"
+                              ]
+                            },
+                            "mismatches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "expected": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  },
+                                  "observed": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "expected",
+                                  "observed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "operation",
+                            "requested_at",
+                            "observed_at",
+                            "http_status",
+                            "status",
+                            "state",
+                            "trx",
+                            "terminal",
+                            "amount",
+                            "bank_tracking_code",
+                            "outcome",
+                            "classification",
+                            "comparison",
+                            "mismatches"
+                          ],
+                          "nullable": true
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "recorded",
+                            "legacy"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "call_id",
+                        "value",
+                        "source"
+                      ],
+                      "nullable": true
+                    },
+                    "latest_inquiry": {
+                      "type": "object",
+                      "properties": {
+                        "call_id": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "object",
+                          "properties": {
+                            "operation": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "requested_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "observed_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "http_status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "state": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "trx": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "terminal": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "amount": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "bank_tracking_code": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "classification": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "comparison": {
+                              "type": "string",
+                              "enum": [
+                                "match",
+                                "mismatch",
+                                "insufficient_evidence"
+                              ]
+                            },
+                            "mismatches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "expected": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  },
+                                  "observed": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "expected",
+                                  "observed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "operation",
+                            "requested_at",
+                            "observed_at",
+                            "http_status",
+                            "status",
+                            "state",
+                            "trx",
+                            "terminal",
+                            "amount",
+                            "bank_tracking_code",
+                            "outcome",
+                            "classification",
+                            "comparison",
+                            "mismatches"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "call_id",
+                        "value"
+                      ],
+                      "nullable": true
+                    },
+                    "shipment_inquiry": {
+                      "type": "object",
+                      "properties": {
+                        "call_id": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "object",
+                          "properties": {
+                            "operation": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "requested_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "observed_at": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "http_status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "status": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "state": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "trx": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "terminal": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "amount": {
+                              "type": "integer",
+                              "nullable": true
+                            },
+                            "bank_tracking_code": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "outcome": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "classification": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "comparison": {
+                              "type": "string",
+                              "enum": [
+                                "match",
+                                "mismatch",
+                                "insufficient_evidence"
+                              ]
+                            },
+                            "mismatches": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "expected": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  },
+                                  "observed": {
+                                    "oneOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "integer"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "expected",
+                                  "observed"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "operation",
+                            "requested_at",
+                            "observed_at",
+                            "http_status",
+                            "status",
+                            "state",
+                            "trx",
+                            "terminal",
+                            "amount",
+                            "bank_tracking_code",
+                            "outcome",
+                            "classification",
+                            "comparison",
+                            "mismatches"
+                          ],
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "call_id",
+                        "value"
+                      ],
+                      "nullable": true
+                    },
+                    "shipment": {
+                      "type": "object",
+                      "properties": {
+                        "eligible": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "basis": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "inquiry",
+                            "manual_approval",
+                            null
+                          ]
+                        },
+                        "decision_call_id": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "eligible",
+                        "reason",
+                        "basis",
+                        "decision_call_id"
+                      ],
+                      "nullable": true
+                    },
+                    "operator_evidence": {
+                      "type": "object",
+                      "nullable": true,
+                      "additionalProperties": true
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "call_id": {
+                            "type": "string"
+                          },
+                          "operation": {
+                            "type": "string",
+                            "enum": [
+                              "verify",
+                              "inquire"
+                            ]
+                          },
+                          "requested_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "completed_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "evidence": {
+                            "type": "object",
+                            "properties": {
+                              "operation": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "requested_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              },
+                              "observed_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
+                              },
+                              "http_status": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "status": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "state": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "trx": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "terminal": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "amount": {
+                                "type": "integer",
+                                "nullable": true
+                              },
+                              "bank_tracking_code": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "outcome": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "classification": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "comparison": {
+                                "type": "string",
+                                "enum": [
+                                  "match",
+                                  "mismatch",
+                                  "insufficient_evidence"
+                                ]
+                              },
+                              "mismatches": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "field": {
+                                      "type": "string"
+                                    },
+                                    "expected": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "integer"
+                                        }
+                                      ]
+                                    },
+                                    "observed": {
+                                      "oneOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "integer"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "field",
+                                    "expected",
+                                    "observed"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "operation",
+                              "requested_at",
+                              "observed_at",
+                              "http_status",
+                              "status",
+                              "state",
+                              "trx",
+                              "terminal",
+                              "amount",
+                              "bank_tracking_code",
+                              "outcome",
+                              "classification",
+                              "comparison",
+                              "mismatches"
+                            ],
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "call_id",
+                          "operation",
+                          "requested_at",
+                          "completed_at",
+                          "evidence"
+                        ]
+                      }
+                    },
+                    "history_total": {
+                      "type": "integer"
+                    },
+                    "history_limit": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "store_tracking_code",
+                    "bank_tracking_code",
+                    "trx",
+                    "attempt_id",
+                    "order_id",
+                    "order_display_id",
+                    "payment_id",
+                    "cart_id",
+                    "wallet_reference",
+                    "wallet_transaction_id",
+                    "created_at",
+                    "last_activity_at",
+                    "outcome",
+                    "failure_stage",
+                    "expected",
+                    "creation_failure",
+                    "confirmation",
+                    "latest_inquiry",
+                    "shipment_inquiry",
+                    "shipment",
+                    "operator_evidence",
+                    "history",
+                    "history_total",
+                    "history_limit"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SEP attempt not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sep-attempts/{id}/creation-evidence": {
+      "get": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Inspect a held SEP link creation",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Held attempt and evidence references.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attempt_id",
+                    "cart_id",
+                    "amount",
+                    "currency_code",
+                    "request_started_at",
+                    "expected_terminal",
+                    "reason",
+                    "evidence_references"
+                  ],
+                  "properties": {
+                    "attempt_id": {
+                      "type": "string"
+                    },
+                    "cart_id": {
+                      "type": "string"
+                    },
+                    "amount": {
+                      "type": "integer"
+                    },
+                    "currency_code": {
+                      "type": "string",
+                      "enum": [
+                        "irr"
+                      ]
+                    },
+                    "request_started_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expected_terminal": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "unknown_link_creation"
+                      ]
+                    },
+                    "evidence_references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "actor_id",
+                          "at",
+                          "reason",
+                          "evidence_reference",
+                          "outcome"
+                        ],
+                        "properties": {
+                          "actor_id": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "evidence_reference": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "held"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SEP evidence permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Attempt was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Attempt is outside unknown link creation review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Record a SEP creation evidence reference",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason",
+                  "evidence_reference"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "evidence_reference": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Evidence reference recorded. Reservation stays held."
+          },
+          "400": {
+            "description": "Invalid evidence reference.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SEP evidence permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Attempt was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Attempt is outside unknown link creation review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sep-attempts/{id}/settlement-reconciliation": {
+      "get": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Read SEP settlement reconciliation history",
+        "description": "Checks persisted evidence only. Replaying the same operator, reason, action, outcome and references reuses the audit entry. Financial records, reservation and shipment state do not change.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attempt and its reconciliation audit history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "attempt_id",
+                    "checks"
+                  ],
+                  "properties": {
+                    "attempt_id": {
+                      "type": "string"
+                    },
+                    "checks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "actor_id",
+                          "at",
+                          "action",
+                          "reason",
+                          "outcome",
+                          "references"
+                        ],
+                        "properties": {
+                          "actor_id": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "reconcile_unapplied_payment",
+                              "reconcile_incomplete_capture"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "matched",
+                              "held"
+                            ]
+                          },
+                          "references": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SEP evidence permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SEP attempt was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "Reconcile a held SEP settlement",
+        "description": "Checks persisted evidence only. Replaying the same operator, reason, action, outcome and references reuses the audit entry. Financial records, reservation and shipment state do not change.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "reason"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "reconcile_unapplied_payment",
+                      "reconcile_incomplete_capture"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Matching evidence recorded."
+          },
+          "400": {
+            "description": "Invalid reconciliation action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "SEP evidence permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SEP attempt was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Settlement remains held. Matching evidence is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/sep-shipment-worklist": {
+      "get": {
+        "tags": [
+          "Admin API (custom)"
+        ],
+        "summary": "List SEP orders eligible for shipment",
+        "description": "Currently permitted SEP orders with dispatchable quantities. A bounded scan can return a short page. Continue while a cursor is present.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^ckad_[A-Za-z0-9]+$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible SEP orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "order_ids",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "order_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "next_cursor": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid worklist filters."
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/shipping-option-types": {
       "post": {
         "tags": [
@@ -33122,7 +35732,7 @@
           "Admin API"
         ],
         "summary": "POST /admin/workflows-executions/{workflow_id}/run",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Run an Admin workflow. Dispatch and fulfillment update workflows require the dedicated guarded API.",
         "parameters": [
           {
             "name": "workflow_id",
@@ -33133,6 +35743,22 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "input": {},
+                  "transaction_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
         "security": [
           {
             "adminBearerAuth": []
@@ -33146,10 +35772,10 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+            "description": "Workflow execution acknowledged."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid request or a restricted dispatch workflow.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33159,37 +35785,7 @@
             }
           },
           "401": {
-            "description": "Authentication is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The authenticated principal is not allowed to access this resource.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Unexpected error response.",
+            "description": "Admin authentication required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33608,14 +36204,207 @@
         }
       }
     },
+    "/payment/gateways/sep/callback": {
+      "get": {
+        "tags": [
+          "Payment",
+          "Payment (custom)"
+        ],
+        "summary": "Signal reconciliation for a known SEP transaction",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_+=-]{1,128}$"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "Redirect to the configured payment result with the opaque result handle."
+          },
+          "400": {
+            "description": "Malformed transaction identifier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown transaction or SEP unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment/gateways/sep/fixture/{trx}": {
+      "get": {
+        "tags": [
+          "Public gateway"
+        ],
+        "summary": "GET /payment/gateways/sep/fixture/{trx}",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Public gateway"
+        ],
+        "summary": "POST /payment/gateways/sep/fixture/{trx}",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/payment/wallet/jibimo/callback": {
       "get": {
         "tags": [
           "Wallet Top Up",
           "Public gateway"
         ],
-        "summary": "Handle a Jibimo wallet top-up callback",
-        "description": "Public gateway callback used only by the Jibimo/mock Jibimo wallet top-up return flow. This route is intentionally outside /store and requires no customer token, customer session, bearer auth, storefront auth, or x-publishable-api-key. It identifies an independent wallet top-up by payment reference or transaction id, verifies payment through the Jibimo adapter/provider, validates amount/reference/currency, credits @medusajs/loyalty-plugin store credit only after successful backend verification, and is idempotent for already-terminal top-ups. It does not create orders, touch carts, use payment collections, or share behavior with the separate order/cart callback at /payment/gateways/jibimo/callback.",
+        "summary": "Handle a mock wallet top-up callback",
+        "description": "Public callback available in development and isolated tests with mock payments enabled. An exact gateway transaction ID identifies the top-up, and any supplied payment reference must match. This flow credits the customer's Rial wallet once. Replays recover the original ledger credit. Unresolved processing redirects with pending status.",
         "parameters": [
           {
             "name": "trx",
@@ -33625,7 +36414,7 @@
               "type": "string",
               "pattern": "^mock_jibimo_trx_"
             },
-            "description": "Mock Jibimo transaction id. The handler may also match the top-up by this gateway_transaction_id."
+            "description": "Mock gateway transaction ID. Supply trx or transaction_id."
           },
           {
             "name": "transaction_id",
@@ -33695,7 +36484,17 @@
                   "type": "string",
                   "format": "uri"
                 },
-                "description": "Storefront /payment-result URL with type=wallet_top_up, status, top_up_id when known, and reference when known."
+                "description": "Storefront /payment-result URL with type=wallet_top_up, status (success, failed, cancelled or pending), and known top_up_id and reference."
+              }
+            }
+          },
+          "404": {
+            "description": "Mock wallet top-up unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
               }
             }
           },
@@ -33951,7 +36750,7 @@
         },
         "responses": {
           "200": {
-            "description": "Cart was already completed by a previous wallet checkout request.",
+            "description": "Returns the persisted checkout outcome without attempting another payment.",
             "content": {
               "application/json": {
                 "schema": {
@@ -34023,13 +36822,119 @@
         }
       }
     },
+    "/store/carts/{cart_id}/sep-payment": {
+      "post": {
+        "tags": [
+          "Payment",
+          "Store API (custom)"
+        ],
+        "summary": "Start or resume a SEP payment",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "cart_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SEP initiation state or the persisted outcome of a completed checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "result_id",
+                    "payment_url"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "pending",
+                        "completed"
+                      ]
+                    },
+                    "result_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "payment_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "checkout_outcome": {
+                      "$ref": "#/components/schemas/CompletedCheckoutOutcome"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The cart is not payable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The cart was not found or SEP is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The checkout is in progress or under review.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/store/carts/{id}": {
       "post": {
         "tags": [
           "Cart"
         ],
         "summary": "POST /store/carts/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34175,7 +37080,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/complete",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34249,7 +37154,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/customer",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34323,7 +37228,7 @@
           "Cart"
         ],
         "summary": "DELETE /store/carts/{id}/gift-cards",
-        "description": "@medusajs/loyalty-plugin route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34395,7 +37300,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/gift-cards",
-        "description": "@medusajs/loyalty-plugin route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34469,7 +37374,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/line-items",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34543,7 +37448,7 @@
           "Cart"
         ],
         "summary": "DELETE /store/carts/{id}/line-items/{line_id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34623,7 +37528,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/line-items/{line_id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34705,7 +37610,7 @@
           "Cart"
         ],
         "summary": "DELETE /store/carts/{id}/promotions",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34777,7 +37682,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/promotions",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -34851,7 +37756,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/shipping-methods",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -35025,7 +37930,7 @@
           "Cart"
         ],
         "summary": "POST /store/carts/{id}/taxes",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -36479,7 +39384,7 @@
           "Store API (custom)"
         ],
         "summary": "Cancel a paid order and refund to wallet",
-        "description": "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
+        "description": "Customer-authenticated flow for canceling an eligible paid, unfulfilled order and crediting the eligible amount to the customer's loyalty store-credit wallet. Gateway-paid SEP and Jibimo orders are refunded to store credit, and Store Credit-paid orders restore the original debit with a new credit transaction. This endpoint does not refund the original payment gateway; wallet balance is handled by @medusajs/loyalty-plugin and the custom order-cancellation module only records audit/idempotency state.",
         "parameters": [
           {
             "name": "id",
@@ -36512,7 +39417,7 @@
             }
           },
           "400": {
-            "description": "Order is already canceled, already refunded to wallet, fulfilled/shipped, unpaid, or has no refundable amount.",
+            "description": "The order belongs to another customer or is ineligible for a wallet refund.",
             "content": {
               "application/json": {
                 "schema": {
@@ -36523,16 +39428,6 @@
           },
           "401": {
             "description": "Customer authentication is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The order does not belong to the authenticated customer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -36563,6 +39458,82 @@
           },
           "default": {
             "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Order",
+          "Store API (custom)"
+        ],
+        "summary": "Check customer cancellation eligibility",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "customerBearerAuth": []
+          },
+          {
+            "customerSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current eligibility to cancel the order and receive a wallet credit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "eligible"
+                  ],
+                  "properties": {
+                    "eligible": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Order belongs to another customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Customer authentication is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -36876,7 +39847,7 @@
           "Payment"
         ],
         "summary": "POST /store/payment-collections",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "responses": {
           "200": {
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
@@ -36940,7 +39911,7 @@
           "Payment"
         ],
         "summary": "POST /store/payment-collections/{id}/payment-sessions",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -37014,7 +39985,7 @@
           "Payment"
         ],
         "summary": "GET /store/payment-providers",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "responses": {
           "200": {
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
@@ -37079,7 +40050,7 @@
           "Store API (custom)"
         ],
         "summary": "Retrieve a safe payment result",
-        "description": "Returns the safe, user-facing payment result created by the mock Jibimo callback. Internal payment session data, raw gateway responses, stack traces, and secrets are never returned.",
+        "description": "Returns a sanitized payment result. SEP results require the authenticated owner. Unknown, anonymous SEP, and non-owner SEP requests return 404.",
         "parameters": [
           {
             "name": "result_id",
@@ -38638,8 +41609,8 @@
           "Wallet Top Up",
           "Store API (custom)"
         ],
-        "summary": "Initiate a Jibimo wallet top-up",
-        "description": "Customer-authenticated wallet top-up initiation. The request amount is always a positive integer Rial value; a frontend may accept Toman from users, but it must convert and send Rial to this backend. The backend creates an independent pending wallet_top_up record with currency_code=irr and passes a wallet-specific return_url to Jibimo.",
+        "summary": "Initiate a mock wallet top-up",
+        "description": "Customer-authenticated wallet top-up initiation available in development and isolated tests with mock payments enabled. The request amount must be a positive integer Rial value. The backend creates an independent pending wallet_top_up record with currency_code=irr and a mock gateway link.",
         "requestBody": {
           "required": true,
           "content": {
@@ -38670,7 +41641,7 @@
             }
           },
           "400": {
-            "description": "Invalid amount.",
+            "description": "Invalid amount or mock wallet top-up unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -39377,6 +42348,7 @@
             "enum": [
               "store_credit",
               "jibimo",
+              "sep",
               "mixed",
               "unknown"
             ]
@@ -39670,15 +42642,54 @@
           "offset"
         ]
       },
+      "CompletedCheckoutOutcome": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "method",
+          "status",
+          "order_id",
+          "result_id"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "sep",
+              "wallet",
+              "jibimo",
+              null
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "pending",
+              "review"
+            ]
+          },
+          "order_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "result_id": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
       "CompleteCartWithStoreCreditResponse": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "success": {
             "type": "boolean",
-            "enum": [
-              true
-            ]
+            "description": "Whether wallet checkout is confirmed."
+          },
+          "checkout_outcome": {
+            "$ref": "#/components/schemas/CompletedCheckoutOutcome"
           },
           "cart_id": {
             "type": "string",
@@ -39781,7 +42792,9 @@
           "canceled",
           "expired",
           "pending",
-          "unknown"
+          "unknown",
+          "wallet_credited",
+          "review"
         ]
       },
       "PaymentResultPayment": {
@@ -39815,6 +42828,10 @@
             "type": "string",
             "nullable": true,
             "example": "order_123"
+          },
+          "cart_id": {
+            "type": "string",
+            "description": "Cart associated with a confirmed order when requested by its owner."
           }
         },
         "required": [
@@ -39839,6 +42856,19 @@
           "message": {
             "type": "string",
             "example": "پرداخت با موفقیت انجام شد."
+          },
+          "tracking_id": {
+            "type": "string",
+            "description": "Stable Store tracking code on every authorized SEP result."
+          },
+          "bank_tracking_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bank tracking code when its gateway mapping is confirmed."
+          },
+          "payment_review_required": {
+            "type": "boolean",
+            "description": "Current SEP discrepancy, independent of the historical payment outcome."
           },
           "payment": {
             "$ref": "#/components/schemas/PaymentResultPayment"

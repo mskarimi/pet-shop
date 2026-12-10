@@ -13,7 +13,7 @@ Medusa owns shipping options, fulfillments, shipment, and delivery. The initial 
 
 ## Cancellation safety
 
-Cancellation MUST be blocked by active/non-canceled fulfillment, fulfilled/shipped/delivered state, or positive corresponding item quantities. Payment capture/order completion MUST NOT imply fulfillment.
+Cancellation MUST be blocked by active/non-canceled fulfillment, fulfilled/shipped/delivered state, or positive corresponding item quantities. Payment capture and order completion leave fulfillment to Admin. For SEP, check Shipment Permission under the order settlement lock before creating fulfillment and again before shipment. An eligible paid order may cancel before a due inquiry. The scheduled inquiry remains active for financial review after cancellation. [SEP shipment and evidence](online-payment.md#admin-shipment-and-evidence)
 
 ## Needs verification
 

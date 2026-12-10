@@ -1,4 +1,0 @@
-[    2051ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:8015/api/app/customer/me:0
-[   32001ms] [ERROR] Failed to load resource: net::ERR_TIMED_OUT @ https://trustseal.enamad.ir/logo.aspx?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF:0
-[   50717ms] [ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:8015/api/app/customer/me:0
-[   80643ms] [ERROR] Failed to load resource: net::ERR_TIMED_OUT @ https://trustseal.enamad.ir/logo.aspx?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF:0

@@ -18,7 +18,9 @@ Owned checkout-ready cart, items, address, shipping method, usable email, matchi
 
 ## Failure, compensation, and idempotency
 
-Completed-cart retry returns the existing order and may repair missing payment metadata. An incomplete cart with an existing debit is blocked for manual support. MUST NOT duplicate debit, order, or paid effects.
+A completed-cart retry reads the persisted winning payment outcome. A wallet admission with a committed debit but an unresolved order remains reserved for manual review. A failed admission can release only after confirming the absence of a debit and order and reconciling cart credit lines.
+
+Cart admission commits before wallet checkout takes the customer-and-currency wallet lock and enters the core cart workflow. Balance reads and debits use that lock. Cancellation takes its order settlement lock before the wallet lock. Unapplied SEP settlement takes its payment attempt lock before the wallet lock.
 
 ## Prohibited
 

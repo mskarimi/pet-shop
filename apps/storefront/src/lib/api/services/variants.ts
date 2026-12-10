@@ -4,7 +4,7 @@ import { HttpTypes } from "@medusajs/types"
 export const variantService = {
   retrieve: (
     variantId: string,
-    params?: HttpTypes.FindParams,
+    params?: HttpTypes.SelectParams & HttpTypes.StoreProductPricingContext,
     config?: ApiRequestOptions,
   ) =>
     apiGet<{ variant: HttpTypes.StoreProductVariant }>(

@@ -17,6 +17,10 @@ type PaymentResultCardProps = {
     status: string
     provider: string
     trackingId: string
+    storeTrackingId: string
+    bankTrackingId: string
+    bankTrackingPending: string
+    paymentReview: string
     referenceId: string
     orderId: string
     retry: string
@@ -55,6 +59,16 @@ const statusStyles: Record<
     className: "bg-orange-100 text-orange-700 ring-orange-200",
     panel: "from-orange-50 via-white to-white",
   },
+  wallet_credited: {
+    icon: "✓",
+    className: "bg-emerald-100 text-emerald-700 ring-emerald-200",
+    panel: "from-emerald-50 via-white to-white",
+  },
+  review: {
+    icon: "!",
+    className: "bg-amber-100 text-amber-700 ring-amber-200",
+    panel: "from-amber-50 via-white to-white",
+  },
   pending: {
     icon: "…",
     className: "bg-sky-100 text-sky-700 ring-sky-200",
@@ -92,8 +106,13 @@ export function PaymentResultCard({
     payment?.provider
       ? { label: labels.provider, value: payment.provider }
       : null,
-    payment?.tracking_id
-      ? { label: labels.trackingId, value: payment.tracking_id }
+    result?.tracking_id
+      ? { label: labels.storeTrackingId, value: result.tracking_id }
+      : payment?.tracking_id
+        ? { label: labels.trackingId, value: payment.tracking_id }
+        : null,
+    result?.tracking_id
+      ? { label: labels.bankTrackingId, value: result.bank_tracking_id ?? labels.bankTrackingPending }
       : null,
     payment?.reference_id
       ? { label: labels.referenceId, value: payment.reference_id }
@@ -143,6 +162,12 @@ export function PaymentResultCard({
             </dl>
           </div>
         ) : null}
+
+        {status === "success" && result?.payment_review_required && (
+          <p role="status" className="text-sm font-bold text-amber-900">
+            {labels.paymentReview}
+          </p>
+        )}
 
         <PaymentResultActions
           status={status}

@@ -67,6 +67,7 @@ export const queryKeys = {
     topUp: (id?: string) => ["wallet", "top-up", id] as const,
   },
   orders: {
+    cancellationEligibility: (id: string) => ["orders", "cancellation-eligibility", id] as const,
     all: ["orders"] as const,
     list: (params?: Record<string, unknown>) =>
       ["orders", "list", params] as const,

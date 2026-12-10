@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { orderService, OrderListParams } from "@lib/api/services/orders"
 import { ApiError } from "@lib/api"
-import { cancelOrderToWallet } from "@lib/data/orders"
+import { cancelOrderToWallet, retrieveCancellationEligibility } from "@lib/data/orders"
 import { useTranslate } from "@lib/i18n/client"
 import { toast } from "sonner"
 
@@ -24,6 +24,12 @@ export const useOrderQuery = (id?: string | null) =>
       return orderService.retrieve(id)
     },
     enabled: Boolean(id),
+  })
+
+export const useCancellationEligibility = (orderId: string) =>
+  useQuery({
+    queryKey: queryKeys.orders.cancellationEligibility(orderId),
+    queryFn: () => retrieveCancellationEligibility(orderId),
   })
 
 const getCancelOrderErrorMessage = (
@@ -94,7 +100,8 @@ export const useCancelOrderToWallet = () => {
         }),
       ])
     },
-    onError: (error) => {
+    onError: (error, orderId) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.cancellationEligibility(orderId) })
       toast.error(getCancelOrderErrorMessage(error, t))
     },
   })

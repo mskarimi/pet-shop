@@ -11,10 +11,9 @@ import {
 } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { cn } from "@lib/utils"
-import { useCancelOrderToWallet } from "@queries/orders"
+import { useCancellationEligibility, useCancelOrderToWallet } from "@queries/orders"
 
 import type { AccountOrder } from "../types"
-import { isOrderCancelableToWallet } from "../utils"
 
 type CancelOrderButtonProps = {
   order: AccountOrder
@@ -30,7 +29,8 @@ export function CancelOrderButton({
   const cancelOrderMutation = useCancelOrderToWallet()
   const isPending = cancelOrderMutation.isPending
 
-  if (!isOrderCancelableToWallet(order)) {
+  const eligibility = useCancellationEligibility(order.id)
+  if (eligibility.data?.eligible !== true) {
     return null
   }
 

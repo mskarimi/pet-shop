@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react"
 
-import { clearActiveCart } from "@lib/data/cart"
+import { clearConfirmedPaymentCart } from "@lib/data/payment"
 import { useTranslate } from "@lib/i18n/client"
 import { clearActiveCartQueryState } from "@queries/cart-cache"
 import { queryKeys } from "@queries/keys"
@@ -29,6 +29,8 @@ const statuses: PaymentResultStatus[] = [
   "expired",
   "pending",
   "unknown",
+  "wallet_credited",
+  "review",
 ]
 
 const normalizeStatus = (status?: string): PaymentResultStatus =>
@@ -57,6 +59,10 @@ export function PaymentResultView({
       status: t("paymentResult.status"),
       provider: t("paymentResult.provider"),
       trackingId: t("paymentResult.trackingId"),
+      storeTrackingId: t("paymentResult.storeTrackingId"),
+      bankTrackingId: t("paymentResult.bankTrackingId"),
+      bankTrackingPending: t("paymentResult.bankTrackingPending"),
+      paymentReview: t("paymentResult.paymentReview"),
       referenceId: t("paymentResult.referenceId"),
       orderId: t("paymentResult.orderId"),
       retry: t("paymentResult.retry"),
@@ -71,25 +77,12 @@ export function PaymentResultView({
         expired: t("paymentResult.statusValues.expired"),
         pending: t("paymentResult.statusValues.pending"),
         unknown: t("paymentResult.statusValues.unknown"),
+        wallet_credited: t("paymentResult.statusValues.wallet_credited"),
+        review: t("paymentResult.statusValues.review"),
       },
     }),
     [t],
   )
-
-  useEffect(() => {
-    if (!walletOrderId || clearedResultIdRef.current === walletOrderId) {
-      return
-    }
-
-    clearedResultIdRef.current = walletOrderId
-
-    void clearActiveCart()
-      .then(() => clearActiveCartQueryState(queryClient))
-      .catch(async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
-        clearedResultIdRef.current = null
-      })
-  }, [queryClient, walletOrderId])
 
   useEffect(() => {
     const topUp = walletTopUpQuery.data?.top_up
@@ -129,8 +122,9 @@ export function PaymentResultView({
 
     clearedResultIdRef.current = resultId ?? null
 
-    void clearActiveCart()
-      .then(() => clearActiveCartQueryState(queryClient))
+    if (!resultId) return
+    void clearConfirmedPaymentCart(resultId)
+      .then((cleared) => cleared ? clearActiveCartQueryState(queryClient) : undefined)
       .catch(async () => {
         await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
         clearedResultIdRef.current = null

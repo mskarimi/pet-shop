@@ -1,0 +1,55 @@
+import { MedusaError } from "@medusajs/framework/utils"
+
+import type CheckoutAdmissionService from "../checkout-admission/service"
+
+export const fixtureSepEnabled = () => process.env.NODE_ENV === "test" && process.env.SEP_TEST_PROVIDER === "true"
+
+export const newFixtureSepPaymentsEnabled = () => fixtureSepEnabled() && process.env.SEP_ADMISSION_PAUSED !== "true"
+
+export const SEP_FIXTURE_TRX = /^sepfx_[0-9A-Z]+$/i
+export const SEP_FIXTURE_FOLLOW_UP_MS = 24 * 60 * 60 * 1_000
+
+export function requireFixtureSep() {
+  if (!fixtureSepEnabled()) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP is unavailable")
+}
+
+export function fixtureGateway(service: CheckoutAdmissionService) {
+  return {
+    async findByAttempt(attemptId: string) {
+      const [transaction] = await service.listSepGatewayFixtures({ attempt_id: attemptId }, { take: 1 })
+      return transaction
+    },
+    async request(attemptId: string, amount: number) {
+      requireFixtureSep()
+      return service.createSepGatewayFixtures({ attempt_id: attemptId, amount })
+    },
+    async inquire(transactionId: string) {
+      requireFixtureSep()
+      const [transaction] = await service.listSepGatewayFixtures({ id: transactionId }, { take: 1 })
+      return transaction
+    },
+    async verify(transactionId: string, now: Date) {
+      const transaction = await this.inquire(transactionId)
+      if (!transaction?.paid_at || transaction.verified_at) return transaction
+      if (now.getTime() >= transaction.paid_at.getTime() + 30 * 60_000) return transaction
+      return service.updateSepGatewayFixtures({ id: transactionId, verified_at: now })
+    },
+
+    async pay(transactionId: string) {
+      const transaction = await this.inquire(transactionId)
+      if (!transaction) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP transaction was not found")
+      if (transaction.closed_at) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "SEP transaction is closed")
+      if (!transaction.paid_at) await service.updateSepGatewayFixtures({ id: transaction.id, paid_at: new Date() })
+    },
+  }
+}
+
+export function fixturePaymentLink(trx: string) {
+  const base = process.env.BACKEND_PUBLIC_URL ?? "http://127.0.0.1:9000"
+  const url = new URL(`payment/gateways/sep/fixture/${trx}`, `${base.replace(/\/$/, "")}/`)
+  if (!["http:", "https:"].includes(url.protocol) ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password) {
+    throw new Error("Invalid SEP fixture backend URL")
+  }
+  return url.toString()
+}

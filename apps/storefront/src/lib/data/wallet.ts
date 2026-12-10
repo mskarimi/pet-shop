@@ -1,5 +1,7 @@
 "use server"
 
+import { clearActiveCartIfMatching } from "./cart"
+
 import { customerWalletService, walletService } from "@lib/api/services/wallet"
 import type {
   StoreCreditAccountListParams,
@@ -87,6 +89,9 @@ export const completeCartWithStoreCredit = async (cartId: string) => {
       { headers },
     )
     .then(async (response) => {
+      if (response.success && response.order_id && response.cart_id === cartId) {
+        await clearActiveCartIfMatching(cartId)
+      }
       await revalidateCacheTag(CACHE_TAGS.carts)
       await revalidateCacheTag(CACHE_TAGS.customers)
       await revalidateCacheTag(CACHE_TAGS.wallet)

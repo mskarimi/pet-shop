@@ -45,6 +45,8 @@ export const orderService = {
       ...config,
       params,
     }),
+  cancellationEligibility: (id: string, config?: ApiRequestOptions) =>
+    apiGet<{ eligible: boolean }>(`/store/orders/${encodeURIComponent(id)}/cancel-to-wallet`, config),
   cancelToWallet: (
     id: string,
     reason = "customer_request",

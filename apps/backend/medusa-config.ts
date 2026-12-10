@@ -1,7 +1,13 @@
 import { loadEnv, defineConfig, Modules } from '@medusajs/framework/utils'
 
+import { liveSepConfig, liveSepEnabled } from "./src/modules/payment-sep/jibimo-client"
+
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
+const sepTestProvider = process.env.NODE_ENV === "test" && process.env.SEP_TEST_PROVIDER === "true"
+const sepLiveProvider = liveSepEnabled()
+if (sepLiveProvider) liveSepConfig()
+const sepProvider = sepTestProvider || sepLiveProvider
 const paymentProviderMode = process.env.PAYMENT_PROVIDER_MODE || process.env.JIBIMO_PROVIDER_MODE || "mock"
 if ((process.env.NODE_ENV || "development") === "production" && paymentProviderMode === "mock") {
   throw new Error("PAYMENT_PROVIDER_MODE=mock is not allowed in production")
@@ -47,7 +53,7 @@ module.exports = defineConfig({
       options: {
         providers: [
           {
-            resolve: "@medusajs/locking-postgres",
+            resolve: "@medusajs/medusa/locking-postgres",
             id: "locking-postgres",
             is_default: true,
           },
@@ -84,6 +90,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/payment-result",
     },
     {
+      resolve: "./src/modules/checkout-admission",
+    },
+    {
       resolve: "./src/modules/location",
     },
     {
@@ -94,8 +103,11 @@ module.exports = defineConfig({
     },
     {
       resolve: "@medusajs/medusa/payment",
+      ...(sepProvider ? { dependencies: ["checkoutAdmission"] } : {}),
       options: {
-        providers: paymentProviderMode === "disabled" ? [] : [
+        providers: [
+          ...(sepProvider ? [{ resolve: "./src/modules/payment-sep", id: "sep" }] : []),
+          // Medusa still resolves this provider to delete persisted payment sessions.
           {
             resolve: "./src/modules/payment-jibimo",
             id: "jibimo",
@@ -110,6 +122,7 @@ module.exports = defineConfig({
       },
     },
   ],
+  ...(sepTestProvider ? { admin: { disable: true } } : {}),
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
     databaseDriverOptions: {

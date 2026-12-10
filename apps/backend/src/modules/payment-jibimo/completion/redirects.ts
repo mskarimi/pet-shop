@@ -28,7 +28,7 @@ const storefrontBaseUrl = (): string => {
   return url.toString()
 }
 
-export type WalletTopUpRedirectStatus = "success" | "failed" | "cancelled"
+export type WalletTopUpRedirectStatus = "success" | "failed" | "cancelled" | "pending"
 
 export const buildWalletTopUpResultRedirectUrl = (input: {
   status: WalletTopUpRedirectStatus

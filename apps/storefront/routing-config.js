@@ -55,7 +55,7 @@ const requireBucket = (value, variableName) => {
 }
 
 const createDevelopmentRewrites = (environment = process.env) => {
-  if (environment.NODE_ENV !== "development") return []
+  if (!["development", "test"].includes(environment.NODE_ENV)) return []
 
   const medusa = normalizeOrigin(
     environment.MEDUSA_INTERNAL_URL,
@@ -82,6 +82,10 @@ const createDevelopmentRewrites = (environment = process.env) => {
     {
       source: "/api/commerce/store/:path*",
       destination: `${medusa}/store/:path*`,
+    },
+    {
+      source: "/api/commerce/payment/gateways/sep/callback",
+      destination: `${medusa}/payment/gateways/sep/callback`,
     },
     {
       source: "/api/content/articles/:path*",

@@ -1,5 +1,6 @@
 import {
   AbstractPaymentProvider,
+  MedusaError,
   PaymentActions,
   PaymentSessionStatus,
 } from "@medusajs/framework/utils";
@@ -32,7 +33,7 @@ import { buildCallbackUrl, JIBIMO_PROVIDER_ID, toNumberAmount } from "./utils";
 
 export default class JibimoPaymentProvider extends AbstractPaymentProvider<JibimoProviderOptions> {
   static identifier = JIBIMO_PROVIDER_ID;
-  protected readonly client: JibimoClient;
+  protected readonly client: JibimoClient | null;
   protected readonly backendPublicUrl: string;
 
   constructor(
@@ -42,7 +43,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
     super(container, options);
 
     const mode = options.mode ?? "mock";
-    if (mode !== "mock") {
+    if (mode !== "mock" && mode !== "disabled") {
       throw new Error("Jibimo real mode is not implemented yet");
     }
 
@@ -50,9 +51,16 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
       options.backendPublicUrl ??
       process.env.BACKEND_PUBLIC_URL ??
       "http://localhost:9000";
-    this.client = new MockJibimoClient({
+    this.client = mode === "disabled" ? null : new MockJibimoClient({
       backendPublicUrl: this.backendPublicUrl,
     });
+  }
+
+  private requireMockClient(): JibimoClient {
+    if (!this.client) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Jibimo payments are disabled");
+    }
+    return this.client;
   }
 
   async initiatePayment(
@@ -61,7 +69,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
     const amount = toNumberAmount(input.amount);
     const customer = input.context?.customer;
     const existing = input.data ?? {};
-    const result = await this.client.requestPayment({
+    const result = await this.requireMockClient().requestPayment({
       amount,
       currencyCode: input.currency_code,
       callbackUrl:
@@ -128,6 +136,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
   async authorizePayment(
     input: AuthorizePaymentInput,
   ): Promise<AuthorizePaymentOutput> {
+    this.requireMockClient();
     const now = new Date().toISOString();
     const data = { ...input.data, authorized_at: now };
 
@@ -150,6 +159,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
   }
 
   async updatePayment(input: UpdatePaymentInput): Promise<UpdatePaymentOutput> {
+    this.requireMockClient();
     return {
       status: PaymentSessionStatus.REQUIRES_MORE,
       data: {
@@ -171,6 +181,7 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
   async capturePayment(
     input: CapturePaymentInput,
   ): Promise<CapturePaymentOutput> {
+    this.requireMockClient();
     const now = new Date().toISOString();
     const amount = toNumberAmount(input.data?.amount);
 
@@ -193,9 +204,11 @@ export default class JibimoPaymentProvider extends AbstractPaymentProvider<Jibim
     };
   }
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
+    this.requireMockClient();
     return { data: input.data };
   }
   async cancelPayment(input: CancelPaymentInput): Promise<CancelPaymentOutput> {
+    this.requireMockClient();
     return { data: { ...input.data, canceled_at: new Date().toISOString() } };
   }
   async getWebhookActionAndData(

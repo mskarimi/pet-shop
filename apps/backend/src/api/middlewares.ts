@@ -19,6 +19,46 @@ export default defineMiddlewares({
   routes: [
     {
       method: ["GET"],
+      matcher: "/admin/sep-shipment-worklist",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/admin/sep-attempts",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/admin/sep-attempts/:id",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET", "POST"],
+      matcher: "/admin/sep-attempts/:id/creation-evidence",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET", "POST"],
+      matcher: "/admin/sep-attempts/:id/settlement-reconciliation",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET", "POST"],
+      matcher: "/admin/orders/:id/sep-shipment",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/store/carts/:cart_id/sep-payment",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/payment/results/:result_id",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
+    },
+    {
+      method: ["GET"],
       matcher: "/store/customers/me/wallet",
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
@@ -68,6 +108,11 @@ export default defineMiddlewares({
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreCompleteCartWithStoreCredit),
       ],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/orders/:id/cancel-to-wallet",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
       method: ["POST"],

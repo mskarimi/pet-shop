@@ -1,7 +1,7 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { AuthenticatedMedusaRequest, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { cancelOrderToWalletWorkflow } from "../../../../../workflows/order-cancellation"
+import { cancellationEligibility, cancelOrderToWalletWorkflow } from "../../../../../workflows/order-cancellation"
 
 type CancelToWalletBody = { reason?: string }
 
@@ -20,4 +20,12 @@ export async function POST(req: MedusaRequest<CancelToWalletBody>, res: MedusaRe
   })
 
   res.status(200).json({ success: true, ...result })
+}
+
+export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
+  const eligible = await cancellationEligibility(req.scope, {
+    order_id: req.params.id, customer_id: req.auth_context.actor_id,
+  })
+  res.setHeader("Cache-Control", "no-store")
+  res.json({ eligible })
 }

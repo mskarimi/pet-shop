@@ -59,3 +59,8 @@ export const cancelOrderToWallet = async (orderId: string, reason?: string) => {
     })
     .catch((err) => medusaError(err))
 }
+
+export async function retrieveCancellationEligibility(orderId: string) {
+  const headers = await getStoreRequestHeaders()
+  return orderService.cancellationEligibility(orderId, { headers })
+}

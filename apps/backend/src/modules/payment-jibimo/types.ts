@@ -56,7 +56,7 @@ export interface JibimoClient {
 }
 
 export type JibimoProviderOptions = {
-  mode?: "mock" | "real"
+  mode?: "mock" | "real" | "disabled"
   mockEnabled?: boolean
   backendPublicUrl?: string
   redirectMethod?: "GET"

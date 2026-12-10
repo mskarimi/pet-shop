@@ -1,3 +1,4 @@
+import { checkoutAdmissions, paymentInProgress, withCartAdmission } from "../../../workflows/cart/admission"
 import type { IPaymentModuleService, MedusaContainer } from "@medusajs/framework/types"
 import { Modules } from "@medusajs/framework/utils"
 import { capturePaymentWorkflow, completeCartWorkflow } from "@medusajs/medusa/core-flows"
@@ -73,7 +74,7 @@ const findPaymentForSession = async (
   const matched = payments.find((candidate) => {
     const session = (candidate as PaymentForCapture).payment_session
     return session?.id === paymentSessionId
-  }) ?? payments[0]
+  })
 
   return matched ? matched as PaymentForCapture : null
 }
@@ -101,7 +102,7 @@ const captureOrderPaymentIfNeeded = async (input: {
   return result as PaymentForCapture
 }
 
-export const completeVerifiedJibimoPayment = async (container: MedusaContainer, verification: GatewayVerificationResult): Promise<JibimoCompletionResult> => {
+const completeVerifiedJibimoPaymentUnderLock = async (container: MedusaContainer, verification: GatewayVerificationResult): Promise<JibimoCompletionResult> => {
   if (!verification.success) {
     throw new Error(verification.failureReason ?? "Jibimo payment was not successful")
   }
@@ -149,8 +150,10 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
   if (!sameAmount(collection.amount ?? cart.total, verification.amount)) throw new Error("Payment amount mismatch")
 
   const sessions = Array.isArray(collection.payment_sessions) ? collection.payment_sessions : []
-  const session = sessions.find((candidate: Record<string, any>) => candidate.id === verification.paymentSessionId) ?? sessions[0]
-  if (!session?.id) throw new Error("Payment session was not found")
+  const session = sessions.find((candidate: Record<string, any>) => candidate.id === verification.paymentSessionId)
+  if (!session?.id || session.provider_id !== "pp_jibimo_jibimo" || sessions.length !== 1) {
+    throw new Error("Active payment session did not match the verified Jibimo transaction")
+  }
   if (session.currency_code && session.currency_code !== verification.currencyCode) throw new Error("Payment session currency mismatch")
   if (!sameAmount(session.amount ?? verification.amount, verification.amount)) throw new Error("Payment session amount mismatch")
 
@@ -203,3 +206,11 @@ export const completeVerifiedJibimoPayment = async (container: MedusaContainer, 
   })
   return { orderId, order: result, alreadyCompleted: false }
 }
+
+export const completeVerifiedJibimoPayment = (
+  container: MedusaContainer,
+  verification: GatewayVerificationResult,
+): Promise<JibimoCompletionResult> => withCartAdmission(container, verification.cartId, async () => {
+  if (await checkoutAdmissions(container).activeForCart(verification.cartId)) throw paymentInProgress()
+  return await completeVerifiedJibimoPaymentUnderLock(container, verification)
+})

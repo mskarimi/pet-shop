@@ -1,5 +1,5 @@
 import { Text, clx } from "@modules/common/components/ui"
-import { VariantPrice } from "types/global"
+import type { VariantPrice } from "@lib/util/get-product-price"
 
 export default async function PreviewPrice({ price }: { price: VariantPrice }) {
   if (!price) {

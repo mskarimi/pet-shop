@@ -9,12 +9,10 @@ import {
   deleteCartCreditLinesWorkflow,
   markPaymentCollectionAsPaid,
   refreshCartItemsWorkflow,
-  updateCartWorkflow,
   updateOrderWorkflow,
 } from "@medusajs/medusa/core-flows"
 
 import {
-  findCurrencyWalletAccount,
   listWalletAccounts,
   normalizeWallet,
   payableCartTotal,
@@ -22,12 +20,16 @@ import {
   storeCreditLineIds,
   toNumber,
 } from "../../api/store/wallet-helpers"
-import { normalizeIranianMobilePhone } from "../../modules/otp-auth/phone"
+import { ensureCheckoutEmail } from "./checkout-email"
+import { withCustomerWallet } from "../../modules/wallet-top-up/wallet-lock"
+import { readCompletedCheckout } from "./completed-checkout"
+import { activeCheckoutForMutation, checkoutAdmissions, checkoutOwner, paymentInProgress, withCartAdmission } from "./admission"
 
 type Input = { cart_id: string; customer_id: string; reason?: string }
 
 type Output = {
-  success: true
+  success: boolean
+  checkout_outcome?: Awaited<ReturnType<typeof readCompletedCheckout>>
   cart_id: string
   order_id: string | null
   order: unknown
@@ -159,7 +161,6 @@ const ensureZeroPaymentCollectionForCoveredOrder = async (container: any, order:
   return updated
 }
 
-
 type StoreCreditTransaction = Pick<ModuleAccountTransaction, "id" | "account_id" | "amount" | "type" | "reference" | "reference_id">
 
 const isStoreCreditDebit = (tx: StoreCreditTransaction): boolean =>
@@ -289,71 +290,6 @@ const ensureWalletOrderPaymentIsPaid = async (container: any, orderId: string, c
   throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "وضعیت پرداخت سفارش با کیف پول به درستی ثبت نشد.")
 }
 
-const SIMPLE_EMAIL_REGEX = /^[a-z0-9._%-]+@[a-z0-9.-]+\.[a-z]{2,}$/
-
-const normalizeEmail = (value: unknown): string | null => {
-  if (typeof value !== "string") return null
-  const email = value.trim().toLowerCase()
-  if (!email || email.includes(" ") || email.includes("+") || /[^a-z0-9@._%-]/.test(email)) return null
-  return SIMPLE_EMAIL_REGEX.test(email) ? email : null
-}
-
-const normalizePhoneForPlaceholder = (value: unknown): string | null => {
-  if (typeof value !== "string") return null
-
-  try {
-    return normalizeIranianMobilePhone(value).replace(/\D/g, "") || null
-  } catch {
-    return null
-  }
-}
-
-const loadCustomerContact = async (query: any, customerId: string) => {
-  const { data } = await query.graph({
-    entity: "customer",
-    fields: ["id", "email", "phone", "metadata"],
-    filters: { id: customerId },
-  })
-  return data?.[0] as Record<string, any> | undefined
-}
-
-const ensureCartEmailForCompletion = async (container: any, query: any, cart: Record<string, any>, customerId: string): Promise<Record<string, any>> => {
-  const existingCartEmail = normalizeEmail(cart.email)
-  if (existingCartEmail) return cart
-
-  const customer = await loadCustomerContact(query, customerId)
-  if (!customer) throw new MedusaError(MedusaError.Types.NOT_FOUND, `مشتری ${customerId} پیدا نشد.`)
-
-  const customerEmail = normalizeEmail(customer.email)
-  const normalizedPhone = normalizePhoneForPlaceholder(customer.phone)
-  const email = customerEmail ?? (normalizedPhone ? `${normalizedPhone}@phone.local` : null)
-
-  if (!email) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "اطلاعات تماس کاربر برای ثبت سفارش کامل نیست.")
-  }
-
-  const metadata = customerEmail
-    ? cart.metadata
-    : {
-        ...(cart.metadata ?? {}),
-        email_is_placeholder: (cart.metadata ?? {}).email_is_placeholder ?? true,
-        email_placeholder_source: (cart.metadata ?? {}).email_placeholder_source ?? "phone",
-        customer_auth_method: (cart.metadata ?? {}).customer_auth_method ?? "phone_otp",
-      }
-
-  await updateCartWorkflow(container).run({
-    input: {
-      id: cart.id,
-      email,
-      metadata,
-    },
-  })
-
-  const updated = await loadCheckoutCart(query, cart.id)
-  if (!updated) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سبد خرید ${cart.id} پیدا نشد.`)
-  return updated
-}
-
 const validateCartForWalletCompletion = (cart: Record<string, any>, customerId: string) => {
   if (cart.customer_id !== customerId) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "این سبد خرید متعلق به مشتری وارد شده نیست.")
   if (!cart.currency_code) throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید واحد پولی معتبر ندارد.")
@@ -364,94 +300,136 @@ const validateCartForWalletCompletion = (cart: Record<string, any>, customerId: 
 
 const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-step", async (input: Input, { container }) => {
   const query = container.resolve("query") as any
-  const cart = await loadCheckoutCart(query, input.cart_id)
-  if (!cart) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سبد خرید ${input.cart_id} پیدا نشد.`)
-
-  const accounts = await listWalletAccounts(container, input.customer_id)
-  const wallet = normalizeWallet(accounts, cart.currency_code)
-
-  if (cart.completed_at) {
-    const orderId = await findOrderIdForCart(query, input.cart_id)
-    if (orderId) {
-      const paidOrder = await ensureWalletOrderPaymentIsPaid(container, orderId, input.customer_id, cart)
-      const metadata = paidOrder.metadata ?? {}
-      const accountId = typeof metadata.store_credit_account_id === "string"
-        ? metadata.store_credit_account_id
-        : findCurrencyWalletAccount(accounts, cart.currency_code)?.id
-      const amount = toNumber(metadata.store_credit_amount || Math.abs(toNumber(paidOrder.credit_line_total || cart.credit_line_total)))
-      if (accountId && amount > 0 && (!metadata.store_credit_debit_transaction_id || !metadata.store_credit_reference_id)) {
-        await persistWalletPaymentMetadata(container, paidOrder, { account_id: accountId, cart_id: input.cart_id, amount })
-        const metadataOrder = await loadOrderPaymentState(container, orderId)
-        return new StepResponse<Output>({ success: true, cart_id: input.cart_id, order_id: orderId, order: metadataOrder ?? paidOrder, already_completed: true, wallet })
-      }
-      return new StepResponse<Output>({ success: true, cart_id: input.cart_id, order_id: orderId, order: paidOrder, already_completed: true, wallet })
+  const admissions = checkoutAdmissions(container)
+  const checkout = await withCartAdmission(container, input.cart_id, async () => {
+    const cart = await loadCheckoutCart(query, input.cart_id)
+    if (!cart) throw new MedusaError(MedusaError.Types.NOT_FOUND, "سبد خرید پیدا نشد.")
+    if (cart.customer_id !== input.customer_id) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "این سبد خرید متعلق به مشتری وارد شده نیست.")
     }
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید قبلاً تکمیل شده است.")
-  }
 
-  const cartWithEmail = await ensureCartEmailForCompletion(container, query, cart, input.customer_id)
-  validateCartForWalletCompletion(cartWithEmail, input.customer_id)
+    const orderId = await findOrderIdForCart(query, input.cart_id)
+    if (cart.completed_at || orderId) {
+      const accounts = await listWalletAccounts(container, input.customer_id)
+      return { completed: true, orderId, currency: cart.currency_code, wallet: normalizeWallet(accounts, cart.currency_code) } as const
+    }
+    if (await activeCheckoutForMutation(container, input.cart_id)) throw paymentInProgress()
 
-  const account = findCurrencyWalletAccount(accounts, cartWithEmail.currency_code)
-  if (!account) throw new MedusaError(MedusaError.Types.INVALID_DATA, "برای واحد پولی این سبد خرید حساب کیف پول پیدا نشد.")
+    validateCartForWalletCompletion(cart, input.customer_id)
+    if (cart.currency_code !== "irr") throw new MedusaError(MedusaError.Types.INVALID_DATA, "واحد پولی باید ریال باشد.")
+    if ((cart.credit_lines ?? []).some((line: { reference: string }) => line.reference !== "store-credit")) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "پرداخت ترکیبی با کیف پول پشتیبانی نمی‌شود.")
+    }
 
-  const existingLineIds = storeCreditLineIds(cartWithEmail)
-  const payable = payableCartTotal(cartWithEmail)
-  const walletAmount = payable > 0 ? payable : Math.abs(toNumber(cartWithEmail.credit_line_total))
-  if (walletAmount <= 0) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ سبد خرید به درستی محاسبه نشد.")
-  }
-  if (payable <= 0 && existingLineIds.length === 0) throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سبد خرید معتبر نیست.")
-  const existingDebit = await findVerifiedStoreCreditDebitForCart(container, {
-    account_id: account.id,
-    cart_id: cartWithEmail.id,
-    amount: walletAmount,
-    allowMissing: true,
-  })
-  if (existingDebit) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "پرداخت کیف پول برای این سبد خرید قبلاً از حساب کسر شده اما سبد تکمیل نشده است. لطفاً با پشتیبانی تماس بگیرید.")
-  }
-
-  if (toNumber(account.balance) < walletAmount) throw new MedusaError(MedusaError.Types.INVALID_DATA, "موجودی کیف پول برای پرداخت کامل این سفارش کافی نیست.")
-
-  if (existingLineIds.length && payable > 0) {
-    await deleteCartCreditLinesWorkflow(container).run({ input: { id: existingLineIds } })
-    await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartWithEmail.id } })
-  }
-
-  if (payable > 0) {
-    await addStoreCreditsToCartWorkflow(container).run({ input: { cart_id: cartWithEmail.id, amount: payable } })
-  }
-  const refreshed = await loadCheckoutCart(query, cartWithEmail.id)
-  if (!refreshed) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سبد خرید ${cartWithEmail.id} پیدا نشد.`)
-  if (payableCartTotal(refreshed) > 0) throw new MedusaError(MedusaError.Types.INVALID_DATA, "اعتبار کیف پول مبلغ سفارش را کامل پوشش نداد.")
-
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
-  ;(logger as any).debug("Wallet checkout financial state", {
-    cart_id: refreshed.id,
-    customer_id: refreshed.customer_id,
-    cart_total: toNumber(refreshed.total),
-    cart_subtotal: toNumber(refreshed.subtotal),
-    cart_credit_line_total: toNumber(refreshed.credit_line_total),
-    credit_lines_count: refreshed.credit_lines?.length ?? 0,
-    payment_collection_id: refreshed.payment_collection?.id,
+    const admission = await admissions.createCheckoutAdmissions({
+      cart_id: input.cart_id, customer_id: input.customer_id, currency_code: "irr",
+      method: "wallet", status: "reserved",
+    })
+    return { completed: false, cart, admission } as const
   })
 
-  const { errors, result } = await completeCartWorkflow(container).run({ input: { id: cartWithEmail.id }, throwOnError: false })
-  if (errors?.[0]) {
-    const message = (errors[0] as any)?.message ?? (errors[0] as any)?.error?.message ?? "خطا در تکمیل سفارش با کیف پول."
-    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, message)
+  if (checkout.completed) {
+    const outcome = await readCompletedCheckout(container, {
+      cart_id: input.cart_id, customer_id: input.customer_id, order_id: checkout.orderId,
+      currency_code: checkout.currency,
+    })
+    const confirmedWallet = outcome.status === "confirmed" && outcome.method === "wallet"
+    const order = confirmedWallet && checkout.orderId ? await loadOrderPaymentState(container, checkout.orderId) : null
+    return new StepResponse<Output>({
+      success: confirmedWallet, cart_id: input.cart_id, order_id: checkout.orderId, order: order ?? null,
+      already_completed: true, wallet: checkout.wallet, checkout_outcome: outcome,
+    })
   }
 
-  const orderId = getOrderId(result) ?? await findOrderIdForCart(query, cartWithEmail.id)
-  if (!orderId) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "سفارش پس از پرداخت کیف پول پیدا نشد.")
+  const { admission, cart } = checkout
+  let mayRelease = false
+  try {
+    return await withCustomerWallet(container, input.customer_id, admission.currency_code, async () => {
+      const storeCredit = container.resolve<IStoreCreditModuleService>(STORE_CREDIT_MODULE)
+      const [account] = await storeCredit.listStoreCreditAccounts({
+        customer_id: input.customer_id, currency_code: admission.currency_code,
+      }, { take: 1 })
+      if (!account) {
+        mayRelease = storeCreditLineIds(cart).length === 0
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, "برای واحد پولی این سبد خرید حساب کیف پول پیدا نشد.")
+      }
+      const entries = await listStoreCreditAccountTransactions(container, account.id)
+      if (entries.some((tx) => tx.reference === "cart" && tx.reference_id === cart.id && isStoreCreditDebit(tx))) {
+        mayRelease = false
+        throw paymentInProgress()
+      }
+      const stats = await storeCredit.retrieveAccountStats({ account_id: account.id })
+      mayRelease = storeCreditLineIds(cart).length === 0
+      const emailUpdated = await ensureCheckoutEmail(container, query, { id: cart.id, email: cart.email, metadata: cart.metadata }, input.customer_id)
+      const cartWithEmail = emailUpdated ? await loadCheckoutCart(query, cart.id) : cart
+      if (!cartWithEmail) throw new MedusaError(MedusaError.Types.NOT_FOUND, `سبد خرید ${cart.id} پیدا نشد.`)
+      const existingLineIds = storeCreditLineIds(cartWithEmail)
+      let payableCart = cartWithEmail
+      if (existingLineIds.length) {
+        mayRelease = false
+        await deleteCartCreditLinesWorkflow(container).run({ input: { id: existingLineIds } })
+        await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartWithEmail.id } })
+        const refreshed = await loadCheckoutCart(query, cartWithEmail.id)
+        if (!refreshed || refreshed.credit_lines?.length) throw paymentInProgress()
+        payableCart = refreshed
+        mayRelease = true
+      }
 
-  const paidOrder = await ensureWalletOrderPaymentIsPaid(container, orderId, input.customer_id, refreshed)
-  const debit = await findVerifiedStoreCreditDebitForCart(container, { account_id: account.id, cart_id: cartWithEmail.id, amount: walletAmount })
-  await persistWalletPaymentMetadata(container, paidOrder, { account_id: account.id, cart_id: cartWithEmail.id, amount: walletAmount, debit })
-  const metadataOrder = await loadOrderPaymentState(container, orderId)
+      const walletAmount = payableCartTotal(payableCart)
+      if (!Number.isSafeInteger(walletAmount) || walletAmount <= 0) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, "مبلغ قابل پرداخت سبد خرید معتبر نیست.")
+      }
+      if (toNumber(stats.balance) < walletAmount) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, "موجودی کیف پول برای پرداخت کامل این سفارش کافی نیست.")
+      }
+      mayRelease = false
+      await admissions.updateCheckoutAdmissions({ id: admission.id, amount: walletAmount, wallet_account_id: account.id })
+      await addStoreCreditsToCartWorkflow(container).run({ input: { cart_id: cartWithEmail.id, amount: walletAmount } })
+      const refreshed = await loadCheckoutCart(query, cartWithEmail.id)
+      const lines = refreshed?.credit_lines ?? []
+      if (
+        !refreshed || toNumber(refreshed.total) !== 0 || lines.length !== 1
+        || lines[0].reference !== "store-credit" || lines[0].reference_id !== account.id
+        || toNumber(lines[0].amount) !== walletAmount
+      ) throw new MedusaError(MedusaError.Types.INVALID_DATA, "اعتبار کیف پول مبلغ سفارش را کامل پوشش نداد.")
 
-  return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: metadataOrder ?? paidOrder ?? result, already_completed: false, wallet })
+      const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+      ;(logger as any).debug("Wallet checkout financial state", {
+        cart_id: refreshed.id,
+        customer_id: refreshed.customer_id,
+        cart_total: toNumber(refreshed.total),
+        cart_subtotal: toNumber(refreshed.subtotal),
+        cart_credit_line_total: toNumber(refreshed.credit_line_total),
+        credit_lines_count: refreshed.credit_lines?.length ?? 0,
+        payment_collection_id: refreshed.payment_collection?.id,
+      })
+
+      const { errors, result } = await checkoutOwner.run({ id: admission.id, method: "wallet" }, () =>
+        completeCartWorkflow(container).run({ input: { id: cartWithEmail.id }, throwOnError: false }),
+      )
+      if (errors?.[0]) {
+        const message = (errors[0] as any)?.message ?? (errors[0] as any)?.error?.message ?? "خطا در تکمیل سفارش با کیف پول."
+        throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, message)
+      }
+
+      const orderId = getOrderId(result) ?? await findOrderIdForCart(query, cartWithEmail.id)
+      if (!orderId) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "سفارش پس از پرداخت کیف پول پیدا نشد.")
+
+      const debit = await findVerifiedStoreCreditDebitForCart(container, { account_id: account.id, cart_id: cartWithEmail.id, amount: walletAmount })
+      const paidOrder = await ensureWalletOrderPaymentIsPaid(container, orderId, input.customer_id, refreshed)
+      await persistWalletPaymentMetadata(container, paidOrder, { account_id: account.id, cart_id: cartWithEmail.id, amount: walletAmount, debit })
+      const metadataOrder = await loadOrderPaymentState(container, orderId)
+
+      const wallet = normalizeWallet(await listWalletAccounts(container, input.customer_id), cart.currency_code)
+      await admissions.updateCheckoutAdmissions({ id: admission.id, order_id: orderId, status: "applied", active: false })
+      return new StepResponse<Output>({ success: true, cart_id: cartWithEmail.id, order_id: orderId, order: metadataOrder ?? paidOrder ?? result, already_completed: false, wallet })
+    })
+  } catch (error) {
+    await admissions.updateCheckoutAdmissions(mayRelease
+      ? { id: admission.id, status: "released", active: false }
+      : { id: admission.id, status: "review" })
+    throw error
+  }
 })
 
 export const completeCartWithStoreCreditWorkflow = createWorkflow("complete-cart-with-store-credit", (input: Input) => {

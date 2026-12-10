@@ -55,19 +55,24 @@ test("server service bases require normalized internal origins", () => {
 })
 
 test("development rewrites use only fixed trusted targets", () => {
-  const rewrites = createDevelopmentRewrites({
+  const environment = {
     NODE_ENV: "development",
     MEDUSA_INTERNAL_URL: "http://backend:9000/",
     STRAPI_INTERNAL_URL: "http://cms:1337/",
     MINIO_PUBLIC_INTERNAL_URL: "http://minio:9000/",
     MINIO_MEDUSA_BUCKET: "pet-shop-medusa",
     MINIO_STRAPI_BUCKET: "pet-shop-strapi",
-  })
+  }
+  const rewrites = createDevelopmentRewrites(environment)
 
   assert.deepEqual(rewrites, [
     {
       source: "/api/commerce/store/:path*",
       destination: "http://backend:9000/store/:path*",
+    },
+    {
+      source: "/api/commerce/payment/gateways/sep/callback",
+      destination: "http://backend:9000/payment/gateways/sep/callback",
     },
     {
       source: "/api/content/articles/:path*",
@@ -90,6 +95,7 @@ test("development rewrites use only fixed trusted targets", () => {
     createDevelopmentRewrites({ NODE_ENV: "production" }),
     [],
   )
+  assert.deepEqual(createDevelopmentRewrites({ ...environment, NODE_ENV: "test" }), rewrites)
   assert.ok(rewrites.every(({ source }) => !source.includes(":host")))
   assert.throws(
     () =>

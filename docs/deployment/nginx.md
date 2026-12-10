@@ -19,7 +19,7 @@ Other main-domain commerce/content/media paths return `404`; the direct CMS doma
 
 ## Ownership and precedence
 
-Development keeps the existing Storefront `next.config.js` rewrite contract unchanged; normal local development does not need Nginx. In production, Nginx owns the same external paths before its final `location /` Storefront fallback, so matching browser traffic does not traverse Next.js. The production locations reproduce the development transformations:
+Next.js handles local development rewrites, including the fixed SEP callback in development and test modes. [Online payment configuration](../flows/online-payment.md) In production, Nginx owns the same external paths before its final `location /` Storefront fallback, so matching browser traffic does not traverse Next.js. The production locations reproduce the development transformations:
 
 | Incoming path | Production upstream path |
 | --- | --- |

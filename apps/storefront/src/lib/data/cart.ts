@@ -90,6 +90,12 @@ const isCartNoLongerUsableError = (error: unknown) => {
   )
 }
 
+export async function clearActiveCartIfMatching(expectedCartId: string) {
+  if (!expectedCartId || (await getCartId()) !== expectedCartId) return false
+  await clearActiveCart()
+  return true
+}
+
 export async function clearActiveCart() {
   await removeCartId()
   await revalidateCacheTag(CACHE_TAGS.carts)

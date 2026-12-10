@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from "react"
 import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
+import type { CompletedCheckoutOutcome } from "@lib/api/services/payment"
+import { initiateSepCheckout } from "@lib/data/payment"
+import { usePaymentProvidersQuery } from "@queries/payment"
 import { useTranslate } from "@lib/i18n/client"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import CartTotals from "@modules/common/components/cart-totals"
@@ -43,6 +46,15 @@ type TwoStepCheckoutProps = {
 }
 
 const DEBOUNCE_MS = 450
+const paymentResultUrl = (resultId: string) => `/payment-result?result_id=${encodeURIComponent(resultId)}`
+const walletResultUrl = (orderId: string) => `/payment-result?wallet_success=1&order_id=${encodeURIComponent(orderId)}`
+
+function completedCheckoutUrl(outcome: CompletedCheckoutOutcome) {
+  if (outcome.result_id) return paymentResultUrl(outcome.result_id)
+  if (outcome.status === "confirmed" && outcome.method === "wallet" && outcome.order_id) {
+    return walletResultUrl(outcome.order_id)
+  }
+}
 
 export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const { t } = useTranslate("common")
@@ -61,8 +73,8 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const [addressError, setAddressError] = useState<string | null>(null)
   const [addressLoading, setAddressLoading] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
-  const [selectedPaymentMethod, setSelectedPaymentMethod] =
-    useState<CheckoutPaymentMethod>("online")
+  const [preferredPaymentMethod, setSelectedPaymentMethod] =
+    useState<CheckoutPaymentMethod | null>(null)
   const [draftQuantities, setDraftQuantities] = useState<
     Record<string, number>
   >({})
@@ -89,13 +101,22 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     typeof payableAmount === "number" &&
     payableAmount > 0 &&
     walletBalance >= payableAmount
-  const onlinePaymentEnabled = process.env.NEXT_PUBLIC_PAYMENT_PROVIDER_MODE !== "disabled"
-
-  const canPay =
-    items.length > 0 &&
-    !completeWithStoreCredit.isPending &&
-    !(selectedPaymentMethod === "wallet" && isWalletBalanceLoading) &&
-    (selectedPaymentMethod === "wallet" || onlinePaymentEnabled)
+  const providers = usePaymentProvidersQuery(activeCart.region_id ?? "")
+  const sepAvailable = providers.data?.payment_providers.some(({ id }) => id === "pp_sep_sep") ?? false
+  const onlinePaymentEnabled = process.env.NODE_ENV === "development" &&
+    (process.env.NEXT_PUBLIC_PAYMENT_PROVIDER_MODE ?? "mock") === "mock" &&
+    Boolean(providers.data?.payment_providers.some(({ id }) => id === "pp_jibimo_jibimo"))
+  const availableMethods = [
+    ...(sepAvailable ? ["sep" as const] : []),
+    ...(onlinePaymentEnabled ? ["online" as const] : []),
+    ...(canUseWallet ? ["wallet" as const] : []),
+  ]
+  const selectedPaymentMethod = preferredPaymentMethod && availableMethods.includes(preferredPaymentMethod)
+    ? preferredPaymentMethod
+    : availableMethods[0] ?? null
+  const hasPendingEdits = items.some(({ id, quantity }) => draftQuantities[id] !== undefined && draftQuantities[id] !== quantity)
+    || updateLine.isPending || deleteLine.isPending
+  const canPay = items.length > 0 && !hasPendingEdits && !completeWithStoreCredit.isPending && selectedPaymentMethod !== null
 
   useEffect(() => {
     const hasSelectedAddress = addresses.some(
@@ -106,18 +127,6 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       setSelectedAddressId(addresses[0].id)
     }
   }, [addresses, selectedAddressId])
-
-  useEffect(() => {
-    if (!canUseWallet && selectedPaymentMethod === "wallet") {
-      setSelectedPaymentMethod("online")
-    }
-  }, [canUseWallet, selectedPaymentMethod])
-
-  useEffect(() => {
-    if (!onlinePaymentEnabled && selectedPaymentMethod === "online" && canUseWallet) {
-      setSelectedPaymentMethod("wallet")
-    }
-  }, [canUseWallet, onlinePaymentEnabled, selectedPaymentMethod])
 
   useEffect(() => {
     const timers = Object.entries(draftQuantities).map(([lineId, quantity]) =>
@@ -185,27 +194,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.missingAddress"))
       }
 
-      if (typeof payableAmount !== "number" || payableAmount <= 0) {
-        throw new Error(t("checkout.paymentMethod.payableUnavailable"))
-      }
-
-      const addressResult = await applyCheckoutAddress(
-        activeCart.id,
-        selectedAddress,
-        activeCustomer.email,
-      )
-
-      if (addressResult.error) {
-        throw new Error(t("checkout.addressUpdateFailed"))
-      }
-
       const addressCart = await retrieveCheckoutCart(activeCart.id)
 
       if (!addressCart) {
         throw new Error(t("checkout.missingCart"))
       }
 
-      const shippingReadyCart = await ensureFreeShippingMethod(
+      const preparedCart = addressCart.completed_at ? addressCart : await ensureFreeShippingMethod(
         activeCart.id,
         {
           shippingAddressRequired: t("checkout.shippingAddressRequired"),
@@ -216,10 +211,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         addressCart,
       )
 
-      const preparedCart =
-        (await retrieveCheckoutCart(shippingReadyCart.id)) ?? shippingReadyCart
-
-      if (!preparedCart.shipping_methods?.length) {
+      if (!preparedCart.completed_at && !preparedCart.shipping_methods?.length) {
         throw new Error(t("checkout.cartNotReadyForPayment"))
       }
 
@@ -228,30 +220,42 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           throw new Error(t("checkout.paymentMethod.authRequired"))
         }
 
-        if (walletBalanceError || typeof walletBalance !== "number") {
-          throw new Error(t("checkout.paymentMethod.balanceUnavailable"))
+        if (!preparedCart.completed_at) {
+          if (walletBalanceError || typeof walletBalance !== "number") {
+            throw new Error(t("checkout.paymentMethod.balanceUnavailable"))
+          }
+          if (typeof preparedCart.total !== "number" || preparedCart.total <= 0) {
+            throw new Error(t("checkout.paymentMethod.payableUnavailable"))
+          }
+          if (walletBalance < preparedCart.total) {
+            throw new Error(t("checkout.paymentMethod.insufficientBalance"))
+          }
         }
 
-        if (typeof preparedCart.total !== "number" || preparedCart.total <= 0) {
-          throw new Error(t("checkout.paymentMethod.payableUnavailable"))
+        const walletResult = await completeWithStoreCredit.mutateAsync(preparedCart.id)
+        if (walletResult.checkout_outcome) {
+          const url = completedCheckoutUrl(walletResult.checkout_outcome)
+          if (url) return url
+          throw new Error(t(`paymentResult.${walletResult.checkout_outcome.status === "review" ? "review" : "pending"}Description`))
         }
 
-        if (walletBalance < preparedCart.total) {
-          throw new Error(t("checkout.paymentMethod.insufficientBalance"))
-        }
-
-        const walletResult = await completeWithStoreCredit.mutateAsync(
-          preparedCart.id,
-        )
         const orderId = walletResult.order_id ?? walletResult.order?.id
-
-        if (!orderId) {
+        if (!walletResult.success || !orderId) {
           throw new Error(t("checkout.paymentMethod.walletFailed"))
         }
+        return walletResultUrl(orderId)
+      }
 
-        return `/payment-result?wallet_success=1&order_id=${encodeURIComponent(
-          orderId,
-        )}`
+      if (selectedPaymentMethod === "sep") {
+        const result = await initiateSepCheckout(preparedCart.id)
+        if (result.checkout_outcome) {
+          const url = completedCheckoutUrl(result.checkout_outcome)
+          if (url) return url
+          throw new Error(t(`paymentResult.${result.checkout_outcome.status === "review" ? "review" : "pending"}Description`))
+        }
+        if (result.status === "ready" && result.payment_url) return result.payment_url
+        if (result.result_id) return paymentResultUrl(result.result_id)
+        throw new Error(t("checkout.paymentSessionCreateFailed"))
       }
 
       if (!onlinePaymentEnabled) {
@@ -318,7 +322,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   })
 
   const handlePaymentMethodChange = (method: CheckoutPaymentMethod) => {
-    if (method === selectedPaymentMethod) {
+    if (method === preferredPaymentMethod) {
       return
     }
 
@@ -327,7 +331,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   }
 
   const handlePayment = () => {
-    if (paymentMutation.isPending) return
+    if (paymentMutation.isPending || !canPay) return
     paymentMutation.mutate()
   }
 
@@ -396,6 +400,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
                 payableAmount={payableAmount}
                 currencyCode={currencyCode}
                 onlinePaymentEnabled={onlinePaymentEnabled}
+                sepAvailable={sepAvailable}
               />
             }
             onBack={() => setStep("address")}

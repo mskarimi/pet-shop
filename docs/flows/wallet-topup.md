@@ -6,7 +6,7 @@ Top-up credits loyalty `store_credit` through its own `wallet_top_up` attempt, p
 
 ## Preconditions
 
-Authenticated customer and positive safe-integer input. UI accepts Toman, multiplies once by 10, and sends Rial; backend fixes `irr`/`jibimo` and verifies reference, amount, and currency.
+Development mock mode, an authenticated customer and positive safe-integer input. UI accepts Toman, multiplies once by 10, and sends Rial; backend fixes `irr`/`jibimo` and verifies reference, amount, and currency.
 
 ## Happy path
 
@@ -17,7 +17,7 @@ Authenticated customer and positive safe-integer input. UI accepts Toman, multip
 
 ## Failure, compensation, and idempotency
 
-Succeeded and terminal-failure callbacks MUST NOT credit again. A failure after credit but before marking the attempt succeeded may allow a duplicate credit; durable transaction lookup/recovery tests are **Needs verification**. Only GET is exported although the handler can parse a body.
+The callback serializes account and ledger work by customer and currency. A database constraint permits one credit per top-up reference. If the credit commits before status persistence, the next callback recovers its exact account, reference, amount and transaction ID. An unresolved write remains processing for review. The callback accepts GET.
 
 ## Prohibited
 

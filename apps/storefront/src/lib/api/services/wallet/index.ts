@@ -1,3 +1,4 @@
+import type { CompletedCheckoutOutcome } from "../payment"
 import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 
 export type StoreCreditAccount = {
@@ -141,7 +142,8 @@ export type CompleteCartWithStoreCreditInput = {
 }
 
 export type CompleteCartWithStoreCreditResponse = {
-  success: true
+  success: boolean
+  checkout_outcome?: CompletedCheckoutOutcome
   cart_id: string
   order_id: string | null
   order: ({ id?: string | null } & Record<string, unknown>) | null

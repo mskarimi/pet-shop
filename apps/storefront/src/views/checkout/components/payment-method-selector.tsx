@@ -6,10 +6,10 @@ import { useTranslate } from "@lib/i18n/client"
 import { convertToLocale } from "@lib/util/money"
 import { cn } from "@lib/utils"
 
-export type CheckoutPaymentMethod = "wallet" | "online"
+export type CheckoutPaymentMethod = "wallet" | "online" | "sep"
 
 export type PaymentMethodSelectorProps = {
-  selectedMethod: CheckoutPaymentMethod
+  selectedMethod: CheckoutPaymentMethod | null
   onMethodChange: (method: CheckoutPaymentMethod) => void
   isAuthenticated: boolean
   walletBalance: number | null
@@ -18,6 +18,7 @@ export type PaymentMethodSelectorProps = {
   payableAmount: number | null
   currencyCode: string
   onlinePaymentEnabled: boolean
+  sepAvailable: boolean
 }
 
 export function PaymentMethodSelector({
@@ -30,6 +31,7 @@ export function PaymentMethodSelector({
   payableAmount,
   currencyCode,
   onlinePaymentEnabled,
+  sepAvailable,
 }: PaymentMethodSelectorProps) {
   const { t } = useTranslate("common")
   const hasValidPayableAmount =
@@ -105,33 +107,31 @@ export function PaymentMethodSelector({
           </span>
         </button>
 
-        <button
-          type="button"
-          disabled={!onlinePaymentEnabled}
-          aria-pressed={selectedMethod === "online"}
-          onClick={() => onMethodChange("online")}
-          className={cn(
-            "rounded-3xl border p-4 text-start transition",
-            selectedMethod === "online" && onlinePaymentEnabled
-              ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
-              : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
-          )}
-        >
-          <span className="flex items-center gap-2 text-base font-black text-slate-950">
-            <CreditCard className="size-5 text-emerald-700" />
-            {t("checkout.paymentMethod.online")}
-          </span>
-          <span className="mt-3 block text-sm font-semibold text-slate-700">
-            {t("checkout.paymentMethod.payableAmount", {
-              amount: formattedPayableAmount,
-            })}
-          </span>
-          <span className="mt-1 block text-xs leading-5 text-slate-500">
-            {onlinePaymentEnabled
-              ? t("checkout.paymentMethod.onlineAvailable")
-              : t("checkout.paymentMethod.onlineUnavailable")}
-          </span>
-        </button>
+        {(["sep", "online"] as const).map((method) => {
+          if (!(method === "sep" ? sepAvailable : onlinePaymentEnabled)) return null
+          return (
+            <button
+              key={method}
+              type="button"
+              aria-pressed={selectedMethod === method}
+              onClick={() => onMethodChange(method)}
+              className={cn(
+                "rounded-3xl border p-4 text-start transition",
+                selectedMethod === method
+                  ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
+                  : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
+              )}
+            >
+              <span className="flex items-center gap-2 text-base font-black text-slate-950">
+                <CreditCard className="size-5 text-emerald-700" />
+                {t(method === "sep" ? "checkout.paymentMethod.sep" : "checkout.paymentMethod.online")}
+              </span>
+              <span className="mt-3 block text-sm font-semibold text-slate-700">
+                {t("checkout.paymentMethod.payableAmount", { amount: formattedPayableAmount })}
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       {walletBalanceError ? (

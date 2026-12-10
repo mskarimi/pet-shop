@@ -9,7 +9,7 @@ export type ApplyCheckoutAddressResult = {
 }
 
 export const CHECKOUT_CART_FIELDS =
-  `${CART_LINE_ITEM_FIELDS}, *region, *promotions, +shipping_methods.name, *shipping_address, *payment_collection, *payment_collection.payment_sessions, *credit_lines`
+  `${CART_LINE_ITEM_FIELDS}, *region, *promotions, +shipping_methods.name, *shipping_address, *payment_collection, *payment_collection.payment_sessions, *credit_lines, completed_at`
 
 const addressToCartAddress = (
   address: HttpTypes.StoreCustomerAddress,
