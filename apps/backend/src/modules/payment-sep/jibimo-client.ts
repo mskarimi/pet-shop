@@ -1,9 +1,10 @@
+import { isValidSepAmount } from "./amount-policy"
+
 const origin = "https://api.jibimo.com"
 const timeoutMs = 5_000
 export const STOREFRONT_PAYMENT_RESULT_PATH = "/payment-result"
 export const SEP_TRANSACTION_ID = /^[A-Za-z0-9_+=-]{1,128}$/
-export const validJibimoAmount = (amount: number) =>
-  Number.isSafeInteger(amount) && amount >= 10_000 && amount <= 1_000_000_000
+export const validJibimoAmount = (amount: number) => isValidSepAmount(amount)
 
 export function liveSepEnabled() {
   return process.env.NODE_ENV !== "test" && process.env.SEP_PROVIDER_MODE === "real"

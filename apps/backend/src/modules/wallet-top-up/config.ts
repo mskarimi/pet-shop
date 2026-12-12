@@ -1,9 +1,7 @@
 import { isMockWalletTopUpEnabled } from "../payment-jibimo/config"
+import { narrowSepAmountBounds } from "../payment-sep/amount-policy"
 import { fixtureSepEnabled } from "../payment-sep/fixture-gateway"
 import { liveSepEnabled } from "../payment-sep/jibimo-client"
-
-export const WALLET_TOP_UP_SEP_DEFAULT_MIN_AMOUNT = 10_000
-export const WALLET_TOP_UP_SEP_DEFAULT_MAX_AMOUNT = 1_000_000_000
 
 const parseIdList = (value: string | undefined): Set<string> =>
   new Set(
@@ -13,29 +11,11 @@ const parseIdList = (value: string | undefined): Set<string> =>
       .filter(Boolean),
   )
 
-function parseBoundedAmount(raw: string | undefined, fallback: number): number {
-  if (!raw?.trim()) return fallback
-  const parsed = Number(raw.trim())
-  if (!Number.isSafeInteger(parsed)) return fallback
-  return Math.min(
-    WALLET_TOP_UP_SEP_DEFAULT_MAX_AMOUNT,
-    Math.max(WALLET_TOP_UP_SEP_DEFAULT_MIN_AMOUNT, parsed),
-  )
-}
-
 export function walletTopUpSepBounds() {
-  const minAmount = parseBoundedAmount(
+  return narrowSepAmountBounds(
     process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT,
-    WALLET_TOP_UP_SEP_DEFAULT_MIN_AMOUNT,
+    process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT,
   )
-  const maxAmount = Math.max(
-    minAmount,
-    parseBoundedAmount(
-      process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT,
-      WALLET_TOP_UP_SEP_DEFAULT_MAX_AMOUNT,
-    ),
-  )
-  return { minAmount, maxAmount }
 }
 
 export function isWalletTopUpSepConfigured() {

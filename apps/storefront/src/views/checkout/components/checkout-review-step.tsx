@@ -22,6 +22,7 @@ type CheckoutReviewStepProps = {
   refreshError: string | null
   isRefreshingQuote: boolean
   hasPendingEdits: boolean
+  hasSelectableMethod?: boolean
   quoteChangeNotice: QuoteNotice | null
   paymentMethodSelector: ReactNode
   isPlacingOrder: boolean
@@ -44,6 +45,7 @@ export function CheckoutReviewStep({
   refreshError,
   isRefreshingQuote,
   hasPendingEdits,
+  hasSelectableMethod = true,
   quoteChangeNotice,
   paymentMethodSelector,
   isPlacingOrder,
@@ -132,7 +134,9 @@ export function CheckoutReviewStep({
         <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-700">
           {hasPendingEdits
             ? t("checkout.reviewStep.pendingUpdateDisabled")
-            : t("checkout.reviewStep.paymentTodo")}
+            : !hasSelectableMethod
+              ? t("checkout.reviewStep.noEligiblePaymentMethod")
+              : t("checkout.reviewStep.paymentTodo")}
         </p>
       ) : null}
       {paymentError ? (

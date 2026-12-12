@@ -8,6 +8,11 @@ import type CheckoutAdmissionService from "../../modules/checkout-admission/serv
 import { isMockWalletTopUpEnabled } from "../../modules/payment-jibimo/config"
 import { MockJibimoClient } from "../../modules/payment-jibimo/mock-client"
 import {
+  formatSepAmountOutOfRangeMessage,
+  isValidSepAmount,
+  SEP_AMOUNT_OUT_OF_RANGE_CODE,
+} from "../../modules/payment-sep/amount-policy"
+import {
   fixtureGateway,
   fixtureSepEnabled,
   walletFixturePaymentLink,
@@ -128,11 +133,12 @@ async function initiateSepTopUp(
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "کلید یکتای درخواست شارژ کیف پول الزامی است.")
   }
 
-  const { minAmount, maxAmount } = walletTopUpSepBounds()
-  if (!Number.isSafeInteger(input.amount) || input.amount < minAmount || input.amount > maxAmount) {
+  const bounds = walletTopUpSepBounds()
+  if (!isValidSepAmount(input.amount, bounds)) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `مبلغ شارژ کیف پول باید عدد صحیح بین ${minAmount} تا ${maxAmount} ریال باشد.`,
+      formatSepAmountOutOfRangeMessage(bounds, "wallet_top_up"),
+      SEP_AMOUNT_OUT_OF_RANGE_CODE,
     )
   }
 

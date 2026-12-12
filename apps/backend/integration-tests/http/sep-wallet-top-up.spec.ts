@@ -1349,6 +1349,19 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         const amountInput = page.getByLabel("مبلغ شارژ (تومان)")
         const submitButton = page.locator('form button[type="submit"]')
         await amountInput.waitFor({ timeout: 20_000 })
+        await page.getByText(/محدوده مجاز شارژ با درگاه سپ:/).waitFor({ timeout: 20_000 })
+        // Enter 15,000 Toman -> sends 150,000 Rial. Wait for controlled comma formatting if Next hydration finishes mid-fill.
+        await page.waitForFunction(
+          () => Boolean((document.querySelector('form button[type="submit"]') as HTMLButtonElement | null)),
+          undefined,
+          { timeout: 20_000 },
+        )
+        for (let attempt = 0; attempt < 10; attempt++) {
+          await amountInput.fill("15000")
+          if ((await amountInput.inputValue()) === "15,000") break
+          await wait(250)
+        }
+        expect(await amountInput.inputValue()).toMatch(/15/)
         await page.waitForFunction(
           () => {
             const btn = document.querySelector('form button[type="submit"]') as HTMLButtonElement | null
@@ -1357,10 +1370,6 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           undefined,
           { timeout: 20_000 },
         )
-        await wait(500)
-        // Enter 15,000 Toman -> sends 150,000 Rial.
-        await amountInput.fill("15000")
-        expect(await amountInput.inputValue()).toMatch(/15/)
         await submitButton.click()
         try {
           await page.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, { timeout: 20_000 })

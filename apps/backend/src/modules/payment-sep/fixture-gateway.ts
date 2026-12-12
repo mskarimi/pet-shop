@@ -1,6 +1,11 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
 import type CheckoutAdmissionService from "../checkout-admission/service"
+import {
+  formatSepAmountOutOfRangeMessage,
+  isValidSepAmount,
+  SEP_AMOUNT_OUT_OF_RANGE_CODE,
+} from "./amount-policy"
 
 export const fixtureSepEnabled = () => process.env.NODE_ENV === "test" && process.env.SEP_TEST_PROVIDER === "true"
 
@@ -21,6 +26,13 @@ export function fixtureGateway(service: CheckoutAdmissionService) {
     },
     async request(attemptId: string, amount: number) {
       requireFixtureSep()
+      if (!isValidSepAmount(amount)) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          formatSepAmountOutOfRangeMessage(),
+          SEP_AMOUNT_OUT_OF_RANGE_CODE,
+        )
+      }
       return service.createSepGatewayFixtures({ attempt_id: attemptId, amount })
     },
     async inquire(transactionId: string) {

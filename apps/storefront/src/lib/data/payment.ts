@@ -5,7 +5,10 @@ import {
   isCartQuoteConflictPayload,
   type CartQuoteConflictPayload,
 } from "@lib/api/services/carts"
-import { paymentService } from "@lib/api/services/payment"
+import {
+  paymentService,
+  SEP_AMOUNT_OUT_OF_RANGE_CODE,
+} from "@lib/api/services/payment"
 import { clearActiveCartIfMatching } from "./cart"
 import { CACHE_TAGS, getStoreRequestHeaders, revalidateCacheTag } from "./cookies"
 
@@ -47,6 +50,11 @@ export type InitiateSepCheckoutResult =
   | {
       status: "quote_changed"
       conflict: CartQuoteConflictPayload
+    }
+  | {
+      status: "amount_out_of_range"
+      code: typeof SEP_AMOUNT_OUT_OF_RANGE_CODE
+      message: string
     }
 
 export async function initiateSepCheckout(

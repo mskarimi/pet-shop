@@ -102,10 +102,21 @@ describe("Jibimo IPG transport", () => {
     const transport = jest.fn(async () => { throw new Error("fixture abort") })
     const client = jibimoClient(config, transport)
     await expect(client.request(10_000.5)).rejects.toMatchObject({ outcome: "rejected" })
+    await expect(client.request(9_999)).rejects.toMatchObject({ outcome: "rejected" })
+    await expect(client.request(1_000_000_001)).rejects.toMatchObject({ outcome: "rejected" })
     expect(transport).not.toHaveBeenCalled()
     await expect(client.request(amount)).rejects.toMatchObject({ outcome: "unknown" })
     expect(transport).toHaveBeenCalledTimes(1)
   })
+
+  it.each([10_000, 10_001, 999_999_999, 1_000_000_000])(
+    "accepts boundary Rial amount %i and sends a single gateway request",
+    async (boundaryAmount) => {
+      const transport = jest.fn(async () => Response.json({ trx, link, amount: boundaryAmount }))
+      await expect(jibimoClient(config, transport).request(boundaryAmount)).resolves.toEqual({ trx, link })
+      expect(transport).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it.each([
     { trx: 9007199254740992, link },

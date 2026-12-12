@@ -5,8 +5,12 @@ import { CreditCard, StoreCredits } from "@medusajs/icons"
 import { useTranslate } from "@lib/i18n/client"
 import { convertToLocale } from "@lib/util/money"
 import { cn } from "@lib/utils"
+import type {
+  CheckoutPaymentMethod,
+  SepCheckoutEligibility,
+} from "../utils/sep-limits"
 
-export type CheckoutPaymentMethod = "wallet" | "online" | "sep"
+export type { CheckoutPaymentMethod }
 
 export type PaymentMethodSelectorProps = {
   selectedMethod: CheckoutPaymentMethod | null
@@ -18,7 +22,7 @@ export type PaymentMethodSelectorProps = {
   payableAmount: number | null
   currencyCode: string
   onlinePaymentEnabled: boolean
-  sepAvailable: boolean
+  sepEligibility: SepCheckoutEligibility
 }
 
 export function PaymentMethodSelector({
@@ -31,7 +35,7 @@ export function PaymentMethodSelector({
   payableAmount,
   currencyCode,
   onlinePaymentEnabled,
-  sepAvailable,
+  sepEligibility,
 }: PaymentMethodSelectorProps) {
   const { t } = useTranslate("common")
   const hasValidPayableAmount =
@@ -66,6 +70,49 @@ export function PaymentMethodSelector({
           : !walletHasUsableBalance
             ? t("checkout.paymentMethod.insufficientBalance")
             : null
+
+  const formattedSepBounds = sepEligibility.bounds
+    ? {
+        min: convertToLocale({
+          amount: sepEligibility.bounds.minAmount,
+          currency_code: currencyCode,
+        }),
+        max: convertToLocale({
+          amount: sepEligibility.bounds.maxAmount,
+          currency_code: currencyCode,
+        }),
+      }
+    : null
+
+  const sepStatusText = (() => {
+    switch (sepEligibility.reason) {
+      case "bounds_loading":
+        return t("checkout.paymentMethod.sepBoundsLoading")
+      case "bounds_unavailable":
+        return t("checkout.paymentMethod.sepBoundsUnavailable")
+      case "quote_unavailable":
+        return t("checkout.paymentMethod.sepQuoteUnavailable")
+      case "below_min":
+        return formattedSepBounds
+          ? t("checkout.paymentMethod.sepBelowMin", formattedSepBounds)
+          : t("checkout.paymentMethod.sepBoundsUnavailable")
+      case "above_max":
+        return formattedSepBounds
+          ? t("checkout.paymentMethod.sepAboveMax", formattedSepBounds)
+          : t("checkout.paymentMethod.sepBoundsUnavailable")
+      case null:
+        return formattedSepBounds
+          ? t("checkout.paymentMethod.sepRange", formattedSepBounds)
+          : null
+      default:
+        return null
+    }
+  })()
+
+  const isSepOutOfRange =
+    sepEligibility.reason === "below_min" ||
+    sepEligibility.reason === "above_max" ||
+    sepEligibility.reason === "bounds_unavailable"
 
   return (
     <section className="space-y-3" aria-labelledby="payment-method-title">
@@ -107,31 +154,68 @@ export function PaymentMethodSelector({
           </span>
         </button>
 
-        {(["sep", "online"] as const).map((method) => {
-          if (!(method === "sep" ? sepAvailable : onlinePaymentEnabled)) return null
-          return (
-            <button
-              key={method}
-              type="button"
-              aria-pressed={selectedMethod === method}
-              onClick={() => onMethodChange(method)}
-              className={cn(
-                "rounded-3xl border p-4 text-start transition",
-                selectedMethod === method
-                  ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
-                  : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
-              )}
-            >
-              <span className="flex items-center gap-2 text-base font-black text-slate-950">
-                <CreditCard className="size-5 text-emerald-700" />
-                {t(method === "sep" ? "checkout.paymentMethod.sep" : "checkout.paymentMethod.online")}
+        {sepEligibility.availableInRegion ? (
+          <button
+            type="button"
+            disabled={!sepEligibility.eligible}
+            aria-pressed={selectedMethod === "sep" && sepEligibility.eligible}
+            onClick={() => {
+              if (sepEligibility.eligible) {
+                onMethodChange("sep")
+              }
+            }}
+            className={cn(
+              "rounded-3xl border p-4 text-start transition disabled:cursor-not-allowed disabled:opacity-70",
+              selectedMethod === "sep" && sepEligibility.eligible
+                ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
+                : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
+            )}
+          >
+            <span className="flex items-center gap-2 text-base font-black text-slate-950">
+              <CreditCard className="size-5 text-emerald-700" />
+              {t("checkout.paymentMethod.sep")}
+            </span>
+            <span className="mt-3 block text-sm font-semibold text-slate-700">
+              {t("checkout.paymentMethod.payableAmount", {
+                amount: formattedPayableAmount,
+              })}
+            </span>
+            {sepStatusText ? (
+              <span
+                className={cn(
+                  "mt-1 block text-xs leading-5",
+                  isSepOutOfRange ? "text-rose-700" : "text-slate-500",
+                )}
+              >
+                {sepStatusText}
               </span>
-              <span className="mt-3 block text-sm font-semibold text-slate-700">
-                {t("checkout.paymentMethod.payableAmount", { amount: formattedPayableAmount })}
-              </span>
-            </button>
-          )
-        })}
+            ) : null}
+          </button>
+        ) : null}
+
+        {onlinePaymentEnabled ? (
+          <button
+            type="button"
+            aria-pressed={selectedMethod === "online"}
+            onClick={() => onMethodChange("online")}
+            className={cn(
+              "rounded-3xl border p-4 text-start transition",
+              selectedMethod === "online"
+                ? "border-emerald-500 bg-emerald-50 shadow-sm shadow-emerald-950/5"
+                : "border-slate-200 bg-slate-50 hover:border-emerald-200 hover:bg-emerald-50",
+            )}
+          >
+            <span className="flex items-center gap-2 text-base font-black text-slate-950">
+              <CreditCard className="size-5 text-emerald-700" />
+              {t("checkout.paymentMethod.online")}
+            </span>
+            <span className="mt-3 block text-sm font-semibold text-slate-700">
+              {t("checkout.paymentMethod.payableAmount", {
+                amount: formattedPayableAmount,
+              })}
+            </span>
+          </button>
+        ) : null}
       </div>
 
       {walletBalanceError ? (

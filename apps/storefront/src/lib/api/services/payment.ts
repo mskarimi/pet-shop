@@ -1,6 +1,20 @@
 import { apiGet, apiPost, ApiRequestOptions } from "@lib/api"
 import { HttpTypes } from "@medusajs/types"
 
+export const SEP_AMOUNT_OUT_OF_RANGE_CODE = "sep_amount_out_of_range"
+
+export type StorePaymentProviderWithLimits = HttpTypes.StorePaymentProvider & {
+  min_amount?: number
+  max_amount?: number
+}
+
+export type StorePaymentProviderListResponse = Omit<
+  HttpTypes.StorePaymentProviderListResponse,
+  "payment_providers"
+> & {
+  payment_providers: StorePaymentProviderWithLimits[]
+}
+
 export type PaymentResultStatus =
   | "success"
   | "failed"
@@ -40,7 +54,7 @@ export type CompletedCheckoutOutcome = {
 
 export const paymentService = {
   listPaymentProviders: (regionId: string, config?: ApiRequestOptions) =>
-    apiGet<HttpTypes.StorePaymentProviderListResponse>(
+    apiGet<StorePaymentProviderListResponse>(
       "/store/payment-providers",
       {
         ...config,

@@ -564,7 +564,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       }),
       responses: {
         "200": createSchemaResponse("Top-up attempt plus optional payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
-        "400": createSchemaResponse("Invalid amount, missing idempotency key, or out-of-bounds SEP amount.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("Invalid amount, missing idempotency key, or out-of-bounds SEP amount (code='sep_amount_out_of_range').", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Method unavailable or customer ineligible for SEP wallet top-up.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("Idempotency key reused with a different method or amount.", "#/components/schemas/ErrorResponse"),
@@ -1321,12 +1321,60 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/payment-providers" && method === "get") {
+    return {
+      tags: ["Payment", "Store API (custom)"],
+      summary: "List regional payment providers for checkout",
+      description:
+        "Returns enabled payment providers for the given region_id, excluding disabled or paused providers. When pp_sep_sep is returned, includes its inclusive Rial (irr) charge limits in min_amount and max_amount.",
+      security: [{ publishableApiKey: [] }],
+      parameters: [
+        {
+          name: "region_id",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+          description: "Medusa region ID to list available checkout payment providers for.",
+        },
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1 },
+        },
+        {
+          name: "offset",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 0 },
+        },
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+        },
+      ],
+      responses: {
+        "200": createSchemaResponse(
+          "Regional payment providers available for checkout.",
+          "#/components/schemas/StorePaymentProviderListResponse",
+        ),
+        "400": createSchemaResponse("Invalid query parameters.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Publishable API key is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("region_id query parameter is required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Resource not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/carts/{cart_id}/sep-payment" && method === "post") {
     return {
       tags: ["Payment", "Store API (custom)"],
       summary: "Start or resume a SEP payment",
       description:
-        "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, and return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed. Active attempts and completed carts return their persisted state without repricing.",
+        "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed, and validate the authoritative repriced integer Rial total against the inclusive configured SEP bounds (default 10,000 to 1,000,000,000 Rial, returning 400 with code='sep_amount_out_of_range' before creating a reservation, payment session, or gateway request). Active attempts and completed carts return their persisted state using stored evidence without repricing.",
       security: [{ customerBearerAuth: [] }, { customerSession: [] }],
       parameters: [
         {
@@ -1354,7 +1402,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
             },
           } } },
         },
-        "400": createSchemaResponse("The cart is not payable, quote_revision is missing, or a variant price is unavailable.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("The cart is not payable, quote_revision is missing, a variant price is unavailable, or the repriced cart total is outside the allowed SEP Rial bounds (code='sep_amount_out_of_range').", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is required.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("The cart was not found or SEP is unavailable.", "#/components/schemas/ErrorResponse"),
         "409": {
@@ -2147,6 +2195,39 @@ const createComponents = (): OpenApiDocument["components"] => ({
       additionalProperties: false,
       properties: { cart: { type: "object", additionalProperties: true } },
       required: ["cart"],
+    },
+    StorePaymentProvider: {
+      type: "object",
+      additionalProperties: true,
+      properties: {
+        id: { type: "string", example: "pp_sep_sep" },
+        is_enabled: { type: "boolean" },
+        min_amount: {
+          type: "integer",
+          description: "Inclusive minimum SEP payment amount in integer Rial (irr). Included for pp_sep_sep.",
+          example: 10000,
+        },
+        max_amount: {
+          type: "integer",
+          description: "Inclusive maximum SEP payment amount in integer Rial (irr). Included for pp_sep_sep.",
+          example: 1000000000,
+        },
+      },
+      required: ["id"],
+    },
+    StorePaymentProviderListResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        payment_providers: {
+          type: "array",
+          items: { $ref: "#/components/schemas/StorePaymentProvider" },
+        },
+        count: { type: "integer" },
+        offset: { type: "integer" },
+        limit: { type: "integer" },
+      },
+      required: ["payment_providers", "count", "offset", "limit"],
     },
     StartSepPaymentInput: zodToJsonSchema(startSepPaymentInputSchema),
     CompleteCartWithStoreCreditInput: zodToJsonSchema(completeCartWithStoreCreditInputSchema),

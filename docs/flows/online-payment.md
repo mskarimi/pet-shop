@@ -50,6 +50,34 @@ Medusa loads server settings through `loadEnv` in `apps/backend/medusa-config.ts
 - A successful order result requires one exact full capture and its matching order transaction. The result read requires the authenticated owner and performs no financial work. Checkout clears only the active cart associated with that confirmed order. Conclusively unapplied verified payments use a separate wallet ledger reference and result.
 - The authenticated cancellation decision is shared by the read and write routes. An uncertain wallet credit remains under review until the original ledger outcome can be proved.
 
+### SEP amount limits
+
+The terminal maximum is fixed at 1,000,000,000 Rial (100,000,000 Toman). The existing SEP minimum is 10,000 Rial (1,000 Toman). Both boundaries are inclusive. Apply the range to each new SEP charge for direct order payment and wallet top-up. A full wallet payment uses the customer's stored balance and remains available above the SEP maximum when the balance covers the cart.
+
+| Setting | Source and scope |
+| --- | --- |
+| `SEP_MIN_AMOUNT_RIAL`, `SEP_MAX_AMOUNT_RIAL` | Optional backend environment variables for direct checkout. Empty or unset values default to `10000` and `1000000000` Rial. Values can narrow the range within the fixed terminal limits. Provider discovery publishes the effective range. |
+| `WALLET_TOP_UP_SEP_MIN_AMOUNT`, `WALLET_TOP_UP_SEP_MAX_AMOUNT` | Optional backend environment variables for wallet top-up only. Empty or unset values default to `10000` and `1000000000` Rial. Values can narrow the range within the shared terminal limits. See the [environment inventory](../deployment/environment-inventory.md). |
+| `SEP_STOREFRONT_PLAYWRIGHT_MODULE` | Optional test-runner environment variable shared by SEP browser suites. Set it to the absolute path of an installed Playwright module when running browser tests. An unset value skips the browser cases. |
+
+Direct checkout checks the SEP range after repricing and before reserving a new attempt. The Jibimo adapter also validates the amount before requesting a link. The checkout UI uses provider availability, server bounds, and the current quote to determine whether SEP can be selected. The wallet top-up UI uses its own effective server bounds to control submission.
+
+| Task | Acceptance criteria |
+| --- | --- |
+| SEP-LIMIT-01 · Shared server policy | Define the inclusive range once for new SEP charges. Checkout uses the shared range. Preserve the existing wallet top-up settings to narrow its effective range within the same bounds. Compare integer Rial amounts. |
+| SEP-LIMIT-02 · Backend and API · after 01 | Expose the direct checkout range through payment provider discovery and preserve the wallet top-up range fields. For authenticated direct checkout, validate the authoritative repriced cart total under the admission lock and return a stable amount-range error before creating a reservation, session, or gateway request. Apply the same range rules in live and fixture issuance. Resume existing attempts through their stored evidence. Update runtime contracts and Swagger, then regenerate the Storefront OpenAPI snapshot from a running backend. |
+| SEP-LIMIT-03 · Checkout selection · after 02 | Use the current checkout quote total after shipping and discounts. Keep SEP disabled until the total and bounds are available. When SEP is available in the region but the total is out of range, show the disabled option and its reason in Persian, with limits formatted in Toman. Exclude it from default selection and submission. Clear an invalid SEP selection when the quote changes and handle a server-side amount-range rejection inline. Keep full wallet payment selectable when the existing wallet eligibility checks pass. |
+| SEP-LIMIT-04 · Wallet top-up form · after 01 | Compare the entered Toman amount after conversion to integer Rial against the top-up API bounds. Show the range while the customer enters the amount and disable continuation to SEP until the amount is valid. Keep submit-time validation as a fallback. |
+| SEP-LIMIT-05 · Verification · after 02–04 | Test one Rial below, at, and one Rial above each API boundary, plus the nearest representable Toman values in each UI. Cover changes to shipping or discounts after SEP selection, unavailable quote or bounds, direct API rejection without gateway calls, recovery of an existing attempt, and full wallet payment above the SEP maximum with sufficient balance. |
+
+#### Configuration follow-up tasks
+
+| Task | Acceptance criteria |
+| --- | --- |
+| SEP-CONFIG-01 · Environment inventory | Verify that both optional wallet amount keys appear once in the backend `.env.template` and that the template documents the defaults of `10000` and `1000000000` Rial. If either key is missing from a local backend `.env` and explicit values are needed, add it with its default. Preserve existing explicit limits, including intentionally narrower values and empty entries that use the fallback. Record the distinction between direct checkout constants, wallet-only overrides, and the optional Playwright test-runner setting. |
+| SEP-CONFIG-02 · Redundant amount aliases | Search for callers of `WALLET_TOP_UP_SEP_DEFAULT_MIN_AMOUNT` and `WALLET_TOP_UP_SEP_DEFAULT_MAX_AMOUNT`. Remove the aliases if they still have no callers. Keep shared code constants as the defaults and separate environment keys for direct checkout and wallet top-up narrowing. |
+| SEP-CONFIG-03 · Verification · after 01–02 | Confirm that unset, blank, and explicit default wallet settings yield the same effective bounds. Verify that each pair of environment keys affects only its own flow and direct checkout discovery publishes its effective bounds. Run the existing amount-policy and wallet configuration tests and `git diff --check`. |
+
 ### Recovery and release controls
 
 - Reuse the pending result handle while creation is in flight or an interrupted worker leaves its outcome unrecorded. A recorded creation failure can release the reservation if no link, transaction, session, or financial activity was recorded. Return a stored link only with current authoritative payability and an exact bound session and purchase snapshot. A known link requires evidence proving both closure and no outstanding payment before release. The live adapter currently returns a newly validated link once and withholds reuse pending SEP-01.

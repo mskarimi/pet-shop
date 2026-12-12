@@ -19,6 +19,7 @@ import {
 } from "@components/ui"
 import type { WalletTopUpMethod } from "@lib/api/services/wallet"
 import { useTranslate } from "@lib/i18n/client"
+import { convertToLocale } from "@lib/util/money"
 import { cn, getMutationErrorMessage, onlyNumberValue } from "@lib/utils"
 import { queryKeys } from "@queries/keys"
 import {
@@ -26,6 +27,12 @@ import {
   useInitiateWalletTopUpMutation,
   useWalletTopUpStatusQuery,
 } from "@queries/wallet"
+import {
+  evaluateWalletTopUpAmount,
+  extractSepTopUpBounds,
+  getRepresentableTomanBoundsInRial,
+  parseWalletTopUpTomanToRial,
+} from "../utils/top-up-amount"
 
 const TOP_UP_ID_KEYS = ["top_up_id", "topUpId", "top_up", "id"]
 const GATEWAY_RETURN_KEYS = ["trx", "mock_status", "status"]
@@ -148,6 +155,49 @@ export function WalletTopUpForm() {
             ? "mock"
             : null
 
+  const availableMethods: WalletTopUpMethod[] = [
+    ...(sepAvailable ? (["sep"] as const) : []),
+    ...(mockAvailable ? (["mock"] as const) : []),
+  ]
+
+  const watchedAmount = form.watch("amount")
+  const sepBounds = extractSepTopUpBounds(methods?.sep)
+  const sepMinAmount = sepBounds?.minAmount ?? null
+  const sepMaxAmount = sepBounds?.maxAmount ?? null
+  const formattedSepRange = useMemo(() => {
+    if (sepMinAmount === null || sepMaxAmount === null) return null
+    const { minRial, maxRial } = getRepresentableTomanBoundsInRial({
+      minAmount: sepMinAmount,
+      maxAmount: sepMaxAmount,
+    })
+    return {
+      min: convertToLocale({ amount: minRial, currency_code: "irr" }),
+      max: convertToLocale({ amount: maxRial, currency_code: "irr" }),
+    }
+  }, [sepMinAmount, sepMaxAmount])
+  const amountEvaluation = evaluateWalletTopUpAmount(
+    watchedAmount,
+    activeMethod,
+    sepBounds,
+  )
+  const hasAmountInput = onlyNumberValue(watchedAmount).length > 0
+  const liveAmountError = (() => {
+    if (!hasAmountInput) return null
+    if (amountEvaluation.reason === "invalid_positive") {
+      return t("wallet.topUp.validation.positive")
+    }
+    if (
+      amountEvaluation.reason === "below_min" ||
+      amountEvaluation.reason === "above_max" ||
+      amountEvaluation.reason === "out_of_range"
+    ) {
+      return formattedSepRange
+        ? t("wallet.topUp.validation.range", formattedSepRange)
+        : t("wallet.topUp.sepBoundsUnavailable")
+    }
+    return null
+  })()
+
   useEffect(() => {
     if (!topUpId && !hasGatewayReturnParams) {
       return
@@ -198,17 +248,34 @@ export function WalletTopUpForm() {
       return
     }
 
-    const tomanAmount = Number(parsedValues.data.amount)
-    const rialAmount = tomanAmount * 10
+    const converted = parseWalletTopUpTomanToRial(parsedValues.data.amount)
+    if (!converted.valid) {
+      form.setError("amount", {
+        type: "manual",
+        message:
+          converted.reason === "out_of_range" && formattedSepRange
+            ? t("wallet.topUp.validation.range", formattedSepRange)
+            : t("wallet.topUp.validation.positive"),
+      })
+      return
+    }
 
-    if (activeMethod === "sep" && methods?.sep) {
-      if (rialAmount < methods.sep.min_amount || rialAmount > methods.sep.max_amount) {
+    const rialAmount = converted.rialAmount
+
+    if (activeMethod === "sep") {
+      if (!sepBounds) {
         form.setError("amount", {
           type: "manual",
-          message: t("wallet.topUp.validation.range", {
-            min: Math.ceil(methods.sep.min_amount / 10).toLocaleString("fa-IR"),
-            max: Math.floor(methods.sep.max_amount / 10).toLocaleString("fa-IR"),
-          }),
+          message: t("wallet.topUp.sepBoundsUnavailable"),
+        })
+        return
+      }
+      if (rialAmount < sepBounds.minAmount || rialAmount > sepBounds.maxAmount) {
+        form.setError("amount", {
+          type: "manual",
+          message: formattedSepRange
+            ? t("wallet.topUp.validation.range", formattedSepRange)
+            : t("wallet.topUp.sepBoundsUnavailable"),
         })
         return
       }
@@ -270,11 +337,6 @@ export function WalletTopUpForm() {
     : hasGatewayReturnParams
       ? t("wallet.topUp.return.checking")
       : null
-
-  const availableMethods: WalletTopUpMethod[] = [
-    ...(sepAvailable ? (["sep"] as const) : []),
-    ...(mockAvailable ? (["mock"] as const) : []),
-  ]
 
   return (
     <section className="rounded-3xl border border-slate-100 bg-white p-5 text-right shadow-[0_20px_70px_-42px_rgba(15,23,42,0.35)] small:p-7">
@@ -362,14 +424,38 @@ export function WalletTopUpForm() {
                         field.onChange(onlyNumberValue(event.target.value))
                       }}
                       placeholder={t("wallet.topUp.amountPlaceholder")}
-                      variant={fieldState.error ? "error" : "default"}
+                      variant={
+                        fieldState.error || liveAmountError
+                          ? "error"
+                          : "default"
+                      }
                       disabled={initiateTopUp.isPending}
                     />
                   </FormControl>
-                  <FormDescription className="mt-0 text-xs leading-6 text-slate-500">
-                    {t("wallet.topUp.helper")}
+                  <FormDescription className="mt-0 space-y-1 text-xs leading-6 text-slate-500">
+                    <span className="block">{t("wallet.topUp.helper")}</span>
+                    {activeMethod === "sep" && formattedSepRange ? (
+                      <span className="block font-semibold text-slate-700">
+                        {t("wallet.topUp.sepRangeHelper", formattedSepRange)}
+                      </span>
+                    ) : activeMethod === "sep" && !walletQuery.isPending ? (
+                      <span className="block font-semibold text-amber-700">
+                        {t("wallet.topUp.sepBoundsUnavailable")}
+                      </span>
+                    ) : null}
                   </FormDescription>
-                  <FormMessage className="mt-0 text-xs font-bold" />
+                  {fieldState.error ? (
+                    <FormMessage className="mt-0 text-xs font-bold" />
+                  ) : liveAmountError ? (
+                    <p
+                      role="alert"
+                      className="mt-0 text-xs font-bold text-rose-600"
+                    >
+                      {liveAmountError}
+                    </p>
+                  ) : (
+                    <FormMessage className="mt-0 text-xs font-bold" />
+                  )}
                 </FormItem>
               )}
             />
@@ -383,7 +469,11 @@ export function WalletTopUpForm() {
             <Button
               type="submit"
               className="w-full small:w-auto"
-              disabled={!activeMethod}
+              disabled={
+                !activeMethod ||
+                initiateTopUp.isPending ||
+                !amountEvaluation.canSubmit
+              }
               isLoading={initiateTopUp.isPending}
               loadingContent={t("wallet.topUp.redirecting")}
             >

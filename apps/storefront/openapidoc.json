@@ -37528,7 +37528,7 @@
           "Store API (custom)"
         ],
         "summary": "Start or resume a SEP payment",
-        "description": "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, and return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed. Active attempts and completed carts return their persisted state without repricing.",
+        "description": "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed, and validate the authoritative repriced integer Rial total against the inclusive configured SEP bounds (default 10,000 to 1,000,000,000 Rial, returning 400 with code='sep_amount_out_of_range' before creating a reservation, payment session, or gateway request). Active attempts and completed carts return their persisted state using stored evidence without repricing.",
         "parameters": [
           {
             "name": "cart_id",
@@ -37604,7 +37604,7 @@
             }
           },
           "400": {
-            "description": "The cart is not payable, quote_revision is missing, or a variant price is unavailable.",
+            "description": "The cart is not payable, quote_revision is missing, a variant price is unavailable, or the repriced cart total is outside the allowed SEP Rial bounds (code='sep_amount_out_of_range').",
             "content": {
               "application/json": {
                 "schema": {
@@ -40895,16 +40895,66 @@
     "/store/payment-providers": {
       "get": {
         "tags": [
-          "Payment"
+          "Payment",
+          "Store API (custom)"
         ],
-        "summary": "GET /store/payment-providers",
-        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "summary": "List regional payment providers for checkout",
+        "description": "Returns enabled payment providers for the given region_id, excluding disabled or paused providers. When pp_sep_sep is returned, includes its inclusive Rial (irr) charge limits in min_amount and max_amount.",
+        "parameters": [
+          {
+            "name": "region_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Medusa region ID to list available checkout payment providers for."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "publishableApiKey": []
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+            "description": "Regional payment providers available for checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePaymentProviderListResponse"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Invalid query parameters.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40914,7 +40964,7 @@
             }
           },
           "401": {
-            "description": "Authentication is missing or invalid.",
+            "description": "Publishable API key is missing or invalid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40924,7 +40974,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal is not allowed to access this resource.",
+            "description": "region_id query parameter is required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -42554,7 +42604,7 @@
             }
           },
           "400": {
-            "description": "Invalid amount, missing idempotency key, or out-of-bounds SEP amount.",
+            "description": "Invalid amount, missing idempotency key, or out-of-bounds SEP amount (code='sep_amount_out_of_range').",
             "content": {
               "application/json": {
                 "schema": {
@@ -43446,6 +43496,59 @@
         },
         "required": [
           "cart"
+        ]
+      },
+      "StorePaymentProvider": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "pp_sep_sep"
+          },
+          "is_enabled": {
+            "type": "boolean"
+          },
+          "min_amount": {
+            "type": "integer",
+            "description": "Inclusive minimum SEP payment amount in integer Rial (irr). Included for pp_sep_sep.",
+            "example": 10000
+          },
+          "max_amount": {
+            "type": "integer",
+            "description": "Inclusive maximum SEP payment amount in integer Rial (irr). Included for pp_sep_sep.",
+            "example": 1000000000
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "StorePaymentProviderListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "payment_providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorePaymentProvider"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "payment_providers",
+          "count",
+          "offset",
+          "limit"
         ]
       },
       "StartSepPaymentInput": {

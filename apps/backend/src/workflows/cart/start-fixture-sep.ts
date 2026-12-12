@@ -4,10 +4,16 @@ import { ContainerRegistrationKeys, MathBN, MedusaError, Modules } from "@medusa
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { createPaymentCollectionForCartWorkflow, createPaymentSessionsWorkflow } from "@medusajs/medusa/core-flows"
 
+import {
+  formatSepAmountOutOfRangeMessage,
+  isValidSepAmount,
+  SEP_AMOUNT_OUT_OF_RANGE_CODE,
+  sepCheckoutAmountBounds,
+} from "../../modules/payment-sep/amount-policy"
 import { SEP_PROVIDER_ID } from "../../modules/payment-sep/capture-state"
 import { fixtureGateway, fixturePaymentLink, fixtureSepEnabled, newFixtureSepPaymentsEnabled } from "../../modules/payment-sep/fixture-gateway"
 import { recordSepGatewayEvidence } from "../../modules/payment-sep/gateway-evidence"
-import { jibimoClient, liveSepConfig, liveSepEnabled, SepGatewayError, validJibimoAmount } from "../../modules/payment-sep/jibimo-client"
+import { jibimoClient, liveSepConfig, liveSepEnabled, SepGatewayError } from "../../modules/payment-sep/jibimo-client"
 import { activeCheckoutForMutation, canRetrySepLinkRequest, checkoutAdmissions, checkoutOwner, paymentInProgress, withCartAdmission } from "./admission"
 import { buildQuoteConflictPayload, type CartQuoteConflictPayload, QUOTE_REVISION_REQUIRED_MESSAGE, repriceCartUnderAdmissionLock } from "./cart-quote"
 import { ensureCheckoutEmail } from "./checkout-email"
@@ -146,11 +152,19 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: Start
       })
       return { completed: false as const, conflict: true as const, quote_conflict }
     }
-    const amount = MathBN.convert(cart.total).toNumber()
-    if (cart.currency_code !== "irr" || !Number.isSafeInteger(amount) || amount <= 0 || !MathBN.eq(cart.total, amount) || (live && !validJibimoAmount(amount)) ||
+    if (cart.currency_code !== "irr" ||
       !cart.shipping_address?.country_code || !cart.shipping_methods.length ||
       !cart.items.length || cart.credit_lines?.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید برای پرداخت سپ آماده نیست.")
+    }
+    const amount = MathBN.convert(cart.total).toNumber()
+    const sepBounds = sepCheckoutAmountBounds()
+    if (!Number.isSafeInteger(amount) || !MathBN.eq(cart.total, amount) || !isValidSepAmount(amount, sepBounds)) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        formatSepAmountOutOfRangeMessage(sepBounds, "checkout"),
+        SEP_AMOUNT_OUT_OF_RANGE_CODE,
+      )
     }
     const attempt = await admissions.createCheckoutAdmissions({
       cart_id: cart.id, customer_id: input.customer_id, method: "sep",

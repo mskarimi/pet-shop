@@ -4,6 +4,10 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 import {
+  sepCheckoutAmountBounds,
+  sepCheckoutApiAmountBounds,
+} from "../../payment-sep/amount-policy"
+import {
   isWalletTopUpSepAdmissionOpen,
   isWalletAdjustmentOperator,
   walletTopUpMethods,
@@ -62,6 +66,32 @@ describe("wallet top-up SEP config and projection", () => {
 
     process.env.WALLET_TOP_UP_SEP_ADMISSION_PAUSED = "true"
     expect(isWalletTopUpSepAdmissionOpen()).toBe(false)
+  })
+
+  it("yields the same shared bounds for unset, blank, and explicit default wallet settings, and keeps checkout bounds isolated from wallet narrowing", () => {
+    const expectedBounds = { minAmount: 10_000, maxAmount: 1_000_000_000 }
+    const expectedApiBounds = { min_amount: 10_000, max_amount: 1_000_000_000 }
+
+    delete process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT
+    delete process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT
+    expect(walletTopUpSepBounds()).toEqual(expectedBounds)
+    expect(walletTopUpMethods().sep).toMatchObject(expectedApiBounds)
+
+    process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT = ""
+    process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT = "   "
+    expect(walletTopUpSepBounds()).toEqual(expectedBounds)
+    expect(walletTopUpMethods().sep).toMatchObject(expectedApiBounds)
+
+    process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT = "10000"
+    process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT = "1000000000"
+    expect(walletTopUpSepBounds()).toEqual(expectedBounds)
+    expect(walletTopUpMethods().sep).toMatchObject(expectedApiBounds)
+
+    process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT = "50000"
+    process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT = "250000"
+    expect(walletTopUpSepBounds()).toEqual({ minAmount: 50_000, maxAmount: 250_000 })
+    expect(sepCheckoutAmountBounds()).toEqual(expectedBounds)
+    expect(sepCheckoutApiAmountBounds()).toEqual(expectedApiBounds)
   })
 
   it("separates wallet adjustment operators from SEP shipment/evidence operators", () => {

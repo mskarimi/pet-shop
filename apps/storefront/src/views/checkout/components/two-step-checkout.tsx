@@ -43,6 +43,10 @@ import {
   CheckoutPaymentMethod,
   PaymentMethodSelector,
 } from "./payment-method-selector"
+import {
+  evaluateSepCheckoutEligibility,
+  resolveCheckoutPaymentSelection,
+} from "../utils/sep-limits"
 
 type CheckoutStep = "address" | "review"
 
@@ -125,20 +129,48 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     payableAmount > 0 &&
     walletBalance >= payableAmount
   const providers = usePaymentProvidersQuery(activeCart.region_id ?? "")
-  const sepAvailable = providers.data?.payment_providers.some(({ id }) => id === "pp_sep_sep") ?? false
-  const onlinePaymentEnabled = process.env.NODE_ENV === "development" &&
+  const sepProvider =
+    providers.data?.payment_providers.find(({ id }) => id === "pp_sep_sep") ??
+    null
+  const onlinePaymentEnabled =
+    process.env.NODE_ENV === "development" &&
     (process.env.NEXT_PUBLIC_PAYMENT_PROVIDER_MODE ?? "mock") === "mock" &&
-    Boolean(providers.data?.payment_providers.some(({ id }) => id === "pp_jibimo_jibimo"))
-  const availableMethods = [
-    ...(sepAvailable ? ["sep" as const] : []),
-    ...(onlinePaymentEnabled ? ["online" as const] : []),
-    ...(canUseWallet ? ["wallet" as const] : []),
-  ]
-  const selectedPaymentMethod = preferredPaymentMethod && availableMethods.includes(preferredPaymentMethod)
-    ? preferredPaymentMethod
-    : availableMethods[0] ?? null
-  const hasPendingEdits = items.some(({ id, quantity }) => draftQuantities[id] !== undefined && draftQuantities[id] !== quantity)
-    || isUpdatingLine || isDeletingLine
+    Boolean(
+      providers.data?.payment_providers.some(
+        ({ id }) => id === "pp_jibimo_jibimo",
+      ),
+    )
+  const hasPendingEdits =
+    items.some(
+      ({ id, quantity }) =>
+        draftQuantities[id] !== undefined && draftQuantities[id] !== quantity,
+    ) ||
+    isUpdatingLine ||
+    isDeletingLine
+  const isQuoteAvailable =
+    !isRefreshingQuote &&
+    !refreshError &&
+    !hasPendingEdits &&
+    quoteRevision !== null &&
+    typeof payableAmount === "number" &&
+    Number.isSafeInteger(payableAmount)
+  const sepEligibility = evaluateSepCheckoutEligibility({
+    provider: sepProvider,
+    isProvidersLoading: providers.isPending,
+    isProvidersError: providers.isError,
+    payableAmount,
+    isQuoteAvailable,
+  })
+  const {
+    availableMethods,
+    selectedMethod: selectedPaymentMethod,
+    shouldClearPreferred,
+  } = resolveCheckoutPaymentSelection({
+    preferredMethod: preferredPaymentMethod,
+    sepEligible: sepEligibility.eligible,
+    onlineEnabled: onlinePaymentEnabled,
+    walletEligible: canUseWallet,
+  })
   const canPay =
     items.length > 0 &&
     !hasPendingEdits &&
@@ -147,6 +179,12 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     quoteRevision !== null &&
     !completeWithStoreCredit.isPending &&
     selectedPaymentMethod !== null
+
+  useEffect(() => {
+    if (shouldClearPreferred) {
+      setSelectedPaymentMethod(null)
+    }
+  }, [shouldClearPreferred])
 
   const refreshReviewQuote = useCallback(
     async (cartId: string, options?: { showRefreshedNotice?: boolean }) => {
@@ -360,6 +398,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         conflict: CartQuoteConflictPayload
         submittedTotal: number | null
       }
+    | {
+        kind: "amount_out_of_range"
+        message: string
+      }
 
   const paymentMutation = useMutation<PaymentMutationOutcome>({
     mutationFn: async () => {
@@ -448,6 +490,28 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       }
 
       if (selectedPaymentMethod === "sep") {
+        if (!sepEligibility.eligible) {
+          const bounds = sepEligibility.bounds
+          if (
+            bounds &&
+            (sepEligibility.reason === "below_min" ||
+              sepEligibility.reason === "above_max")
+          ) {
+            throw new Error(
+              t("checkout.paymentMethod.sepOutOfRangeInline", {
+                min: convertToLocale({
+                  amount: bounds.minAmount,
+                  currency_code: currencyCode,
+                }),
+                max: convertToLocale({
+                  amount: bounds.maxAmount,
+                  currency_code: currencyCode,
+                }),
+              }),
+            )
+          }
+          throw new Error(t("checkout.paymentMethod.sepBoundsUnavailable"))
+        }
         const result = await initiateSepCheckout(
           preparedCart.id,
           submittedRevision,
@@ -458,6 +522,24 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             kind: "quote_changed",
             conflict: result.conflict,
             submittedTotal,
+          }
+        }
+        if (result.status === "amount_out_of_range") {
+          const bounds = sepEligibility.bounds
+          return {
+            kind: "amount_out_of_range",
+            message: bounds
+              ? t("checkout.paymentMethod.sepOutOfRangeInline", {
+                  min: convertToLocale({
+                    amount: bounds.minAmount,
+                    currency_code: currencyCode,
+                  }),
+                  max: convertToLocale({
+                    amount: bounds.maxAmount,
+                    currency_code: currencyCode,
+                  }),
+                })
+              : result.message,
           }
         }
         if (result.checkout_outcome) {
@@ -515,6 +597,22 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       setQuoteChangeNotice(null)
     },
     onSuccess: async (outcome) => {
+      if (outcome.kind === "amount_out_of_range") {
+        setSelectedPaymentMethod((current) =>
+          current === "sep" ? null : current,
+        )
+        setPaymentError(outcome.message)
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.carts.current }),
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.paymentProviders.list(
+              activeCart.region_id ?? "",
+            ),
+          }),
+        ])
+        return
+      }
+
       if (outcome.kind === "quote_changed") {
         await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
         queryClient.setQueryData(queryKeys.carts.current, outcome.conflict.cart)
@@ -574,6 +672,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   })
 
   const handlePaymentMethodChange = (method: CheckoutPaymentMethod) => {
+    if (method === "sep" && !sepEligibility.eligible) {
+      return
+    }
     if (method === preferredPaymentMethod) {
       return
     }
@@ -634,6 +735,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             refreshError={refreshError}
             isRefreshingQuote={isRefreshingQuote}
             hasPendingEdits={hasPendingEdits}
+            hasSelectableMethod={availableMethods.length > 0}
             quoteChangeNotice={quoteChangeNotice}
             isPlacingOrder={paymentMutation.isPending}
             placingOrderText={
@@ -656,7 +758,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
                 payableAmount={payableAmount}
                 currencyCode={currencyCode}
                 onlinePaymentEnabled={onlinePaymentEnabled}
-                sepAvailable={sepAvailable}
+                sepEligibility={sepEligibility}
               />
             }
             onBack={() => setStep("address")}
