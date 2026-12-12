@@ -52,8 +52,25 @@ export type CustomerWallet = {
   currency_code: string | null
 }
 
+export type WalletTopUpMethod = "sep" | "mock"
+
+export type WalletTopUpMethods = {
+  sep: {
+    enabled: boolean
+    eligible: boolean
+    min_amount: number
+    max_amount: number
+  }
+  mock: {
+    enabled: boolean
+  }
+}
+
 export type WalletResponse = {
   wallet: CustomerWallet
+  top_up?: {
+    methods: WalletTopUpMethods
+  }
 }
 
 export type WalletTransactionType =
@@ -103,10 +120,11 @@ export type WalletTopUp = {
   customer_id?: string | null
   amount: number
   currency_code: "irr" | string
-  gateway?: "jibimo" | string
+  gateway?: "sep" | "jibimo" | string
   status: WalletTopUpStatus
   payment_reference?: string | null
   gateway_transaction_id?: string | null
+  bank_tracking_code?: string | null
   store_credit_account_id?: string | null
   store_credit_transaction_id?: string | null
   failure_reason?: string | null
@@ -118,6 +136,8 @@ export type WalletTopUp = {
 
 export type WalletTopUpInitiateInput = {
   amount: number
+  method?: WalletTopUpMethod
+  idempotency_key?: string
 }
 
 export type WalletTopUpResponse = {
@@ -131,8 +151,8 @@ export type WalletTopUpsResponse = {
 
 export type WalletTopUpInitiateResponse = WalletTopUpResponse & {
   payment: {
-    redirect_url?: string
-    trx?: string
+    redirect_url?: string | null
+    trx?: string | null
     [key: string]: unknown
   }
 }

@@ -9,6 +9,8 @@ describe("production database driver configuration", () => {
   })
   const originalNodeEnv = process.env.NODE_ENV
   const originalPaymentProviderMode = process.env.PAYMENT_PROVIDER_MODE
+  const originalJibimoProviderMode = process.env.JIBIMO_PROVIDER_MODE
+  const originalJibimoMockEnabled = process.env.JIBIMO_MOCK_ENABLED
   const originalDatabaseUrl = process.env.DATABASE_URL
   const originalSepTestProvider = process.env.SEP_TEST_PROVIDER
   const liveSettings = ["SEP_PROVIDER_MODE", "STOREFRONT_PUBLIC_ORIGIN", "SEP_TERMINAL_CODE", "JIBIMO_API_KEY"]
@@ -20,6 +22,8 @@ describe("production database driver configuration", () => {
 
     restoreEnv("NODE_ENV", originalNodeEnv)
     restoreEnv("PAYMENT_PROVIDER_MODE", originalPaymentProviderMode)
+    restoreEnv("JIBIMO_PROVIDER_MODE", originalJibimoProviderMode)
+    restoreEnv("JIBIMO_MOCK_ENABLED", originalJibimoMockEnabled)
     restoreEnv("DATABASE_URL", originalDatabaseUrl)
     restoreEnv("SEP_TEST_PROVIDER", originalSepTestProvider)
     for (const [key, value] of liveSettings) restoreEnv(key, value)
@@ -57,6 +61,10 @@ describe("production database driver configuration", () => {
   })
 
   it("rejects mock checkout configuration in production while allowing disabled mode", () => {
+    jest.doMock("@medusajs/framework/utils", () => ({
+      ...jest.requireActual("@medusajs/framework/utils"),
+      loadEnv: jest.fn(),
+    }))
     process.env.NODE_ENV = "production"
     process.env.PAYMENT_PROVIDER_MODE = "mock"
     process.env.SEP_PROVIDER_MODE = "disabled"
@@ -65,8 +73,24 @@ describe("production database driver configuration", () => {
     )
 
     jest.resetModules()
+    jest.doMock("@medusajs/framework/utils", () => ({
+      ...jest.requireActual("@medusajs/framework/utils"),
+      loadEnv: jest.fn(),
+    }))
     process.env.PAYMENT_PROVIDER_MODE = "disabled"
+    process.env.JIBIMO_PROVIDER_MODE = "mock"
     expect(() => require("../../medusa-config")).not.toThrow()
+
+    jest.resetModules()
+    jest.doMock("@medusajs/framework/utils", () => ({
+      ...jest.requireActual("@medusajs/framework/utils"),
+      loadEnv: jest.fn(),
+    }))
+    delete process.env.PAYMENT_PROVIDER_MODE
+    process.env.JIBIMO_PROVIDER_MODE = "mock"
+    expect(() => require("../../medusa-config")).toThrow(
+      "PAYMENT_PROVIDER_MODE=mock is not allowed in production"
+    )
   })
 
   it("registers the SEP proof provider only in test mode", () => {
@@ -122,6 +146,8 @@ describe("production database driver configuration", () => {
     ])
     expect(require("../modules/payment-sep/jibimo-client").liveSepConfig().returnUrl)
       .toBe("http://localhost:8000/api/commerce/payment/gateways/sep/callback")
+    expect(require("../modules/payment-sep/jibimo-client").liveSepWalletTopUpConfig().returnUrl)
+      .toBe("http://localhost:8000/api/commerce/payment/wallet/sep/callback")
 
     jest.resetModules()
     process.env.NODE_ENV = "test"

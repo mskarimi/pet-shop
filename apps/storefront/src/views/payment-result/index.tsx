@@ -6,7 +6,7 @@ import { clearConfirmedPaymentCart } from "@lib/data/payment"
 import { useTranslate } from "@lib/i18n/client"
 import { clearActiveCartQueryState } from "@queries/cart-cache"
 import { queryKeys } from "@queries/keys"
-import { useWalletTopUpStatusQuery } from "@queries/wallet"
+import { useWalletTopUpStatusQuery, WALLET_TOP_UP_POLL_LIMIT } from "@queries/wallet"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { PaymentResultCard } from "./components/payment-result-card"
@@ -104,6 +104,9 @@ export function PaymentResultView({
         queryKey: queryKeys.wallet.storeCreditAccounts,
       }),
       queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.wallet.transactionsAll,
+      }),
     ])
   }, [queryClient, walletTopUpMode, walletTopUpQuery.data?.top_up])
 
@@ -150,6 +153,10 @@ export function PaymentResultView({
         ? t("wallet.result.unknown.errorDescription")
         : undefined
 
+    const pollingExhausted =
+      (status === "pending" || status === "processing") &&
+      walletTopUpQuery.dataUpdateCount >= WALLET_TOP_UP_POLL_LIMIT
+
     return (
       <main
         className="min-h-[70vh] bg-slate-50 px-4 py-10 small:py-16"
@@ -161,6 +168,11 @@ export function PaymentResultView({
             topUp={topUp}
             isLoading={Boolean(walletTopUpId) && walletTopUpQuery.isPending}
             description={description}
+            pollingExhausted={pollingExhausted}
+            isRefreshing={walletTopUpQuery.isFetching}
+            onRefresh={() => {
+              void walletTopUpQuery.refetch()
+            }}
           />
         </div>
       </main>

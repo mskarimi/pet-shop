@@ -75,6 +75,10 @@ test("development rewrites use only fixed trusted targets", () => {
       destination: "http://backend:9000/payment/gateways/sep/callback",
     },
     {
+      source: "/api/commerce/payment/wallet/sep/callback",
+      destination: "http://backend:9000/payment/wallet/sep/callback",
+    },
+    {
       source: "/api/content/articles/:path*",
       destination: "http://cms:1337/api/articles/:path*",
     },

@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 
+import type { WalletTopUpInitiateInput } from "@lib/api/services/wallet"
 import {
   completeCartWithStoreCredit,
   initiateWalletTopUp,
@@ -20,6 +21,8 @@ import { queryKeys } from "./keys"
 import { walletQueryOptions } from "./wallet-options"
 
 const WALLET_TRANSACTIONS_PAGE_SIZE = 10
+export const WALLET_TOP_UP_POLL_LIMIT = 20
+const WALLET_TOP_UP_POLL_INTERVAL_MS = 3_000
 
 export const useStoreCreditAccountsQuery = () => useQuery(walletQueryOptions())
 
@@ -51,13 +54,20 @@ export const useWalletTopUpStatusQuery = (id?: string | null) =>
     queryKey: queryKeys.wallet.topUp(id ?? undefined),
     queryFn: () => retrieveWalletTopUp(id ?? ""),
     enabled: Boolean(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.top_up.status
+      const isPending = status === "pending" || status === "processing"
+      return isPending && query.state.dataUpdateCount < WALLET_TOP_UP_POLL_LIMIT
+        ? WALLET_TOP_UP_POLL_INTERVAL_MS
+        : false
+    },
   })
 
 export const useInitiateWalletTopUpMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (amount: number) => initiateWalletTopUp(amount),
+    mutationFn: (input: WalletTopUpInitiateInput) => initiateWalletTopUp(input),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),

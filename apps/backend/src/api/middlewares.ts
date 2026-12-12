@@ -48,6 +48,21 @@ export default defineMiddlewares({
       middlewares: [authenticate("user", ["session", "bearer"])],
     },
     {
+      method: ["GET"],
+      matcher: "/admin/wallet-top-ups",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/wallet-top-ups/:id/discrepancy-reviews",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/wallet-top-ups/:id/discrepancy-reviews/:review_id/resolve",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
       method: ["POST"],
       matcher: "/store/carts/:cart_id/sep-payment",
       middlewares: [authenticate("customer", ["session", "bearer"])],

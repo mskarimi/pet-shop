@@ -44,12 +44,20 @@ export function fixtureGateway(service: CheckoutAdmissionService) {
   }
 }
 
-export function fixturePaymentLink(trx: string) {
+function buildFixtureUrl(path: string) {
   const base = process.env.BACKEND_PUBLIC_URL ?? "http://127.0.0.1:9000"
-  const url = new URL(`payment/gateways/sep/fixture/${trx}`, `${base.replace(/\/$/, "")}/`)
+  const url = new URL(path, `${base.replace(/\/$/, "")}/`)
   if (!["http:", "https:"].includes(url.protocol) ||
     !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.username || url.password) {
     throw new Error("Invalid SEP fixture backend URL")
   }
   return url.toString()
+}
+
+export function fixturePaymentLink(trx: string) {
+  return buildFixtureUrl(`payment/gateways/sep/fixture/${trx}`)
+}
+
+export function walletFixturePaymentLink(trx: string) {
+  return buildFixtureUrl(`payment/wallet/sep/fixture/${trx}`)
 }

@@ -25,8 +25,11 @@ export type SepReconciliationAdapter = {
 
 export async function signalSep(container: MedusaContainer, trx: string, fixture: boolean, now = new Date()) {
   const admissions = checkoutAdmissions(container)
+  const claim = await admissions.findSepTransactionClaim(fixture ? "fixture" : "live", trx)
+  if (claim && claim.purpose !== "checkout") return null
   const [match] = await admissions.listCheckoutAdmissions({ method: "sep", gateway_transaction_id: trx }, { take: 1 })
   if (!match || fixture !== !match.gateway_expected_terminal) return null
+  if (claim && claim.attempt_id !== match.id) return null
   return withSepAttempt(container, match.id, async () => {
     const attempt = await admissions.retrieveCheckoutAdmission(match.id)
     if (attempt.active && attempt.status === "reserved" && !attempt.gateway_disputed_at) {
@@ -116,12 +119,27 @@ export async function reconcileSepPayment(
         paid_at <= observedAt && observedAt.getTime() - paid_at.getTime() < 30 * 60_000 ? evidence.trx : null
       const hold = dispute || (evidence.state === 99 && !verify)
       const link = !attempt.gateway_transaction_id && adapter.link ? adapter.link(evidence.trx) : null
+      let claimedRecovery = false
+      if (link && matches) {
+        try {
+          await admissions.claimSepTransaction({
+            namespace: attempt.gateway_expected_terminal ? "live" : "fixture",
+            gateway_transaction_id: evidence.trx,
+            purpose: "checkout",
+            attempt_id: id,
+          })
+          claimedRecovery = true
+        } catch {
+          // Cross-purpose or duplicate claim conflict; hold without binding trx.
+        }
+      }
 
       await admissions.finishSepGatewayCall(call.id, {
         ...evidence, http_status: 200, outcome: "response", paid_at: paid_at?.toISOString() ?? null,
       }, observedAt, {
-        ...(link && matches ? { gateway_transaction_id: evidence.trx, gateway_link: link } : {}),
-        ...(release ? { status: "released", active: false, next_check_at: null } :
+        ...(claimedRecovery && link ? { gateway_transaction_id: evidence.trx, gateway_link: link } : {}),
+        ...(link && matches && !claimedRecovery ? { status: "review", next_check_at: null, gateway_disputed_at: now } :
+          release ? { status: "released", active: false, next_check_at: null } :
           confirmed ? {
             status: "verified", verified_at: observedAt, verified_amount: evidence.amount,
             gateway_terminal_code: evidence.terminal, bank_tracking_code: evidence.bank_tracking_code ?? null,

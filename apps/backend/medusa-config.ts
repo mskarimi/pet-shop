@@ -1,5 +1,6 @@
 import { loadEnv, defineConfig, Modules } from '@medusajs/framework/utils'
 
+import { resolveMedusaPaymentProviderMode } from "./src/modules/payment-jibimo/config"
 import { liveSepConfig, liveSepEnabled } from "./src/modules/payment-sep/jibimo-client"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
@@ -8,10 +9,7 @@ const sepTestProvider = process.env.NODE_ENV === "test" && process.env.SEP_TEST_
 const sepLiveProvider = liveSepEnabled()
 if (sepLiveProvider) liveSepConfig()
 const sepProvider = sepTestProvider || sepLiveProvider
-const paymentProviderMode = process.env.PAYMENT_PROVIDER_MODE || process.env.JIBIMO_PROVIDER_MODE || "mock"
-if ((process.env.NODE_ENV || "development") === "production" && paymentProviderMode === "mock") {
-  throw new Error("PAYMENT_PROVIDER_MODE=mock is not allowed in production")
-}
+const paymentProviderMode = resolveMedusaPaymentProviderMode()
 
 module.exports = defineConfig({
   plugins: [
@@ -115,7 +113,6 @@ module.exports = defineConfig({
               mode: paymentProviderMode,
               mockEnabled: process.env.JIBIMO_MOCK_ENABLED !== "false",
               backendPublicUrl: process.env.BACKEND_PUBLIC_URL || "http://localhost:9000",
-              redirectMethod: process.env.JIBIMO_REDIRECT_METHOD || "GET",
             },
           },
         ],

@@ -17,6 +17,9 @@ type WalletTopUpResultCardProps = {
   topUp?: WalletTopUp | null
   isLoading?: boolean
   description?: string
+  pollingExhausted?: boolean
+  isRefreshing?: boolean
+  onRefresh?: () => void
 }
 
 const statusStyles: Record<
@@ -87,6 +90,9 @@ export function WalletTopUpResultCard({
   topUp,
   isLoading,
   description,
+  pollingExhausted = false,
+  isRefreshing = false,
+  onRefresh,
 }: WalletTopUpResultCardProps) {
   const { t } = useTranslate()
 
@@ -103,6 +109,7 @@ export function WalletTopUpResultCard({
   const contentKey = getContentKey(status)
   const styles = statusStyles[status]
   const reference = getReference(topUp)
+  const bankTrackingCode = topUp?.bank_tracking_code?.trim() || null
   const amount = isValidAmount(topUp?.amount)
     ? convertToLocale({
         amount: topUp.amount,
@@ -113,6 +120,9 @@ export function WalletTopUpResultCard({
     amount ? { label: t("wallet.result.amount"), value: amount } : null,
     reference
       ? { label: t("wallet.result.reference"), value: reference }
+      : null,
+    bankTrackingCode
+      ? { label: t("wallet.result.bankTrackingCode"), value: bankTrackingCode }
       : null,
     topUp?.id ? { label: t("wallet.result.topUpId"), value: topUp.id } : null,
   ].filter((row): row is { label: string; value: string } => Boolean(row))
@@ -146,6 +156,24 @@ export function WalletTopUpResultCard({
       </div>
 
       <div className="space-y-6 p-5 small:p-7">
+        {pollingExhausted ? (
+          <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm leading-7 text-amber-800">
+            <p>{t("wallet.result.checking.pollingStopped")}</p>
+            {onRefresh ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-3 border-amber-200 bg-white text-amber-800"
+                isLoading={isRefreshing}
+                onClick={onRefresh}
+              >
+                {t("wallet.result.checking.refresh")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+
         {rows.length ? (
           <div className="rounded-3xl border border-slate-100 bg-slate-50/70 p-4">
             <h2 className="mb-2 text-base font-black text-slate-950">

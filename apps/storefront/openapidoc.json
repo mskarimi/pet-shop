@@ -35380,6 +35380,469 @@
         }
       }
     },
+    "/admin/wallet-top-ups": {
+      "get": {
+        "tags": [
+          "Wallet Top Up",
+          "Admin API (custom)"
+        ],
+        "summary": "List wallet top-ups and discrepancy reviews",
+        "description": "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds WALLET_ADJUSTMENT_OPERATOR_IDS authorization.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Exact top-up ID, customer ID, payment reference, gateway transaction ID, bank tracking code, or ledger credit transaction ID.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "succeeded",
+                "failed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated wallet top-ups list with discrepancy reviews and can_adjust flag.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "top_ups",
+                    "count",
+                    "limit",
+                    "offset",
+                    "can_adjust"
+                  ],
+                  "properties": {
+                    "top_ups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "customer_id",
+                          "amount",
+                          "currency_code",
+                          "gateway",
+                          "status",
+                          "issuance_state",
+                          "payment_reference",
+                          "gateway_transaction_id",
+                          "bank_tracking_code",
+                          "store_credit_account_id",
+                          "store_credit_transaction_id",
+                          "failure_reason",
+                          "verified_amount",
+                          "verified_at",
+                          "processed_at",
+                          "created_at",
+                          "reviews"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "customer_id": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "description": "Requested top-up amount in integer Rial (irr)."
+                          },
+                          "currency_code": {
+                            "type": "string"
+                          },
+                          "gateway": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "processing",
+                              "succeeded",
+                              "failed",
+                              "cancelled"
+                            ]
+                          },
+                          "issuance_state": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "payment_reference": {
+                            "type": "string"
+                          },
+                          "gateway_transaction_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "bank_tracking_code": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "store_credit_account_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "store_credit_transaction_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "failure_reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "verified_amount": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "verified_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "processed_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "nullable": true
+                          },
+                          "reviews": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "status",
+                                "discrepancy_key",
+                                "source",
+                                "summary",
+                                "decision_id",
+                                "decision_type",
+                                "approved_amount",
+                                "operator_id",
+                                "reason",
+                                "evidence_reference",
+                                "store_credit_account_id",
+                                "store_credit_transaction_id",
+                                "resolved_at",
+                                "created_at"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "open",
+                                    "insufficient_balance",
+                                    "resolved_no_adjustment",
+                                    "resolved_adjusted"
+                                  ]
+                                },
+                                "discrepancy_key": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "summary": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "decision_id": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "decision_type": {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [
+                                    "no_adjustment",
+                                    "credit",
+                                    "debit",
+                                    null
+                                  ]
+                                },
+                                "approved_amount": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "operator_id": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "evidence_reference": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "store_credit_account_id": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "store_credit_transaction_id": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "resolved_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "nullable": true
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "nullable": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "can_adjust": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid wallet top-up query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/wallet-top-ups/{id}/discrepancy-reviews": {
+      "post": {
+        "tags": [
+          "Wallet Top Up",
+          "Admin API (custom)"
+        ],
+        "summary": "Open a manual discrepancy review on a wallet top-up",
+        "description": "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Opens or deduplicates an active discrepancy review linked to the top-up.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opened or existing active discrepancy review."
+          },
+          "400": {
+            "description": "Invalid discrepancy review request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wallet financial adjustment permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/wallet-top-ups/{id}/discrepancy-reviews/{review_id}/resolve": {
+      "post": {
+        "tags": [
+          "Wallet Top Up",
+          "Admin API (custom)"
+        ],
+        "summary": "Resolve a wallet top-up discrepancy review",
+        "description": "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "review_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discrepancy review resolved or replayed identically."
+          },
+          "400": {
+            "description": "Invalid resolution input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wallet financial adjustment permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Insufficient balance for debit or conflicting decision replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/workflows-executions": {
       "get": {
         "tags": [
@@ -36089,7 +36552,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Redirects to STOREFRONT_PAYMENT_RESULT_URL with result_id only.",
+            "description": "Redirects to the Storefront /payment-result route derived from STOREFRONT_PUBLIC_ORIGIN (with STOREFRONT_PAYMENT_RESULT_URL compatibility fallback) with result_id only.",
             "headers": {
               "Location": {
                 "schema": {
@@ -36500,6 +36963,216 @@
           },
           "default": {
             "description": "Unexpected error response before redirect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment/wallet/sep/callback": {
+      "get": {
+        "tags": [
+          "Wallet Top Up",
+          "Public gateway"
+        ],
+        "summary": "Handle a SEP wallet top-up callback",
+        "description": "Public gateway callback for SEP wallet top-ups. Validates trx, enforces wallet_top_up ownership via sep_transaction_claim, signals wallet reconciliation, and redirects to /payment-result?type=wallet_top_up&top_up_id=... without trusting query parameters.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Bound SEP gateway transaction identifier."
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirects to the Storefront /payment-result page with type=wallet_top_up and top_up_id.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid SEP transaction parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SEP wallet top-up unavailable or transaction not bound to wallet top-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payment/wallet/sep/fixture/{trx}": {
+      "get": {
+        "tags": [
+          "Public gateway"
+        ],
+        "summary": "GET /payment/wallet/sep/fixture/{trx}",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Public gateway"
+        ],
+        "summary": "POST /payment/wallet/sep/fixture/{trx}",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "trx",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+          },
+          "400": {
+            "description": "Validation error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated principal is not allowed to access this resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41609,8 +42282,8 @@
           "Wallet Top Up",
           "Store API (custom)"
         ],
-        "summary": "Initiate a mock wallet top-up",
-        "description": "Customer-authenticated wallet top-up initiation available in development and isolated tests with mock payments enabled. The request amount must be a positive integer Rial value. The backend creates an independent pending wallet_top_up record with currency_code=irr and a mock gateway link.",
+        "summary": "Initiate a wallet top-up",
+        "description": "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url only on eligible issuance or replay.",
         "requestBody": {
           "required": true,
           "content": {
@@ -41631,7 +42304,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Pending top-up plus payment redirect URL.",
+            "description": "Top-up attempt plus optional payment redirect URL.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41641,7 +42314,7 @@
             }
           },
           "400": {
-            "description": "Invalid amount or mock wallet top-up unavailable.",
+            "description": "Invalid amount, missing idempotency key, or out-of-bounds SEP amount.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41652,6 +42325,46 @@
           },
           "401": {
             "description": "Customer authentication is missing or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Method unavailable or customer ineligible for SEP wallet top-up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key reused with a different method or amount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Wallet top-up initiation rate limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Gateway link issuance failed before a transaction or link was stored.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41755,6 +42468,20 @@
             "minimum": 1,
             "example": 1000000,
             "description": "Top-up amount in Rial. Frontends may accept Toman, but must convert and send Rial to the backend."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "sep",
+              "mock"
+            ],
+            "description": "Wallet top-up method. Omit only for legacy development/test mock compatibility."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "description": "Customer-scoped idempotency key required when method is 'sep'."
           }
         },
         "required": [
@@ -41773,7 +42500,7 @@
       },
       "WalletTopUp": {
         "type": "object",
-        "additionalProperties": true,
+        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string",
@@ -41797,6 +42524,7 @@
           "gateway": {
             "type": "string",
             "enum": [
+              "sep",
               "jibimo"
             ]
           },
@@ -41810,7 +42538,12 @@
           "gateway_transaction_id": {
             "type": "string",
             "nullable": true,
-            "example": "mock_jibimo_trx_123"
+            "example": "sepfx_123"
+          },
+          "bank_tracking_code": {
+            "type": "string",
+            "nullable": true,
+            "example": null
           },
           "store_credit_account_id": {
             "type": "string",
@@ -41827,11 +42560,6 @@
             "nullable": true,
             "example": "payment_failed"
           },
-          "verification_metadata": {
-            "type": "object",
-            "nullable": true,
-            "additionalProperties": true
-          },
           "processed_at": {
             "type": "string",
             "format": "date-time",
@@ -41839,11 +42567,13 @@
           },
           "created_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           },
           "updated_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "nullable": true
           }
         }
       },
@@ -41897,10 +42627,12 @@
           "redirect_url": {
             "type": "string",
             "format": "uri",
+            "nullable": true,
             "example": "http://localhost:9000/payment/gateways/jibimo/mock?trx=mock_jibimo_trx_123"
           },
           "trx": {
             "type": "string",
+            "nullable": true,
             "example": "mock_jibimo_trx_123"
           }
         },
@@ -42529,6 +43261,61 @@
         "properties": {
           "wallet": {
             "$ref": "#/components/schemas/Wallet"
+          },
+          "top_up": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "methods": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sep": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "eligible": {
+                        "type": "boolean"
+                      },
+                      "min_amount": {
+                        "type": "integer"
+                      },
+                      "max_amount": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "eligible",
+                      "min_amount",
+                      "max_amount"
+                    ]
+                  },
+                  "mock": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "enabled"
+                    ]
+                  }
+                },
+                "required": [
+                  "sep",
+                  "mock"
+                ]
+              }
+            },
+            "required": [
+              "methods"
+            ]
           }
         },
         "required": [

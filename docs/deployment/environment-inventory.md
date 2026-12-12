@@ -29,12 +29,16 @@
 | `MEDUSA_JWT_SECRET`, `MEDUSA_COOKIE_SECRET`, `OTP_HASH_SECRET` | backend auth/OTP | runtime required | secret | production | nonempty and mutually distinct |
 | `SMS_PROVIDER` | backend OTP | runtime required | capability | production | must be `kavenegar`; console/dev and disabled modes are non-production only |
 | `KAVENEGAR_API_KEY`, `KAVENEGAR_OTP_TEMPLATE`, `KAVENEGAR_REQUEST_TIMEOUT_MS` | backend OTP | required only when `SMS_PROVIDER=kavenegar` | API key secret; remaining values nonsecret | operator | API key is Backend runtime-only; template is `pawslandotp`; timeout defaults to `5000` ms; never print or expose the API key |
-| `PAYMENT_PROVIDER_MODE` | backend/storefront checkout | build + runtime required | public capability | production | `disabled` is safe for platform deployment; `mock` is rejected in production |
-| `BACKEND_PUBLIC_URL` | backend payment callbacks | runtime required | public | derived | storefront `/api/commerce` |
+| `PAYMENT_PROVIDER_MODE` | backend/storefront checkout | build + runtime required | public capability | production | canonical mode; `disabled` is safe for platform deployment; `mock` is rejected in production (`JIBIMO_PROVIDER_MODE` retained as deprecated backend fallback until external/local inputs migrate) |
+| `BACKEND_PUBLIC_URL` | backend mock/fixture payment URLs | runtime required | public | derived (`runtime-env.mjs`) | `https://$MEDUSA_PANEL_DOMAIN` (`panelUrl`); forwarded to `backend`/`backend-migration` only |
 | `SEP_PROVIDER_MODE`, `SEP_LIVE_ADMISSION`, `SEP_ADMISSION_PAUSED` | backend SEP | runtime | server-only | protected runtime generator and Compose | Defaults `disabled`, `false`, `false` |
+| `WALLET_TOP_UP_SEP_LIVE_ADMISSION`, `WALLET_TOP_UP_SEP_ADMISSION_PAUSED` | backend SEP wallet top-up | runtime | server-only | protected runtime generator and Compose | Both default to `false`. With live SEP configured, enabled admission and no pause allow all authenticated customers (no customer allowlist). |
+| `WALLET_TOP_UP_SEP_MIN_AMOUNT`, `WALLET_TOP_UP_SEP_MAX_AMOUNT` | backend SEP wallet top-up | runtime optional | server-only | protected runtime generator and backend Compose environment | Defaults `10000` and `1000000000` Rial. Explicit values must be integers within `10000`–`1000000000` with `min <= max`. |
+| `WALLET_TOP_UP_SEP_RATE_LIMIT_MAX`, `WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS` | backend SEP wallet top-up | runtime optional | server-only | protected runtime generator and backend Compose environment | Defaults `10` requests and `600000` ms. Explicit values must be positive safe integers `1`–`2147483647`. |
+| `WALLET_ADJUSTMENT_OPERATOR_IDS` | backend wallet discrepancy adjustment | runtime optional | protected | protected runtime generator and backend Compose environment | Comma-separated Medusa admin user IDs (`[A-Za-z0-9_.-]{1,128}` per entry). Empty by default; distinct from `SEP_EVIDENCE_OPERATOR_IDS`. |
 | `JIBIMO_API_KEY`, `SEP_TERMINAL_CODE`, `SEP_EVIDENCE_OPERATOR_IDS` | backend SEP | key and terminal required in real mode | protected | runtime generator and backend Compose environment | operator IDs are optional |
-| `STOREFRONT_PUBLIC_ORIGIN` | backend live SEP URLs | required for real SEP | public | derived from `APP_PUBLIC_URL` in Compose | [Online payment configuration](../flows/online-payment.md) |
-| `STOREFRONT_PAYMENT_RESULT_URL`, `STOREFRONT_PAYMENT_FAILURE_URL` | backend redirects | result required; failure optional | public | production | canonical public checkout URL |
+| `STOREFRONT_PUBLIC_ORIGIN` | backend SEP callbacks & result redirects | required for real SEP and canonical redirects | public | derived from `APP_PUBLIC_URL` in Compose | derives `/payment-result` redirects and live SEP callbacks; see [online payment configuration](../flows/online-payment.md) |
+| `STOREFRONT_PAYMENT_RESULT_URL` | backend redirects (`Deprecated`) | compatibility runtime | public | legacy backend environments | Read only when `STOREFRONT_PUBLIC_ORIGIN` is unset. The production generator and Compose use `APP_PUBLIC_URL` to supply the canonical origin. |
 | `MEDUSA_FILE_PUBLIC_URL` | backend S3 file URLs | runtime required | public | derived | storefront `/media/medusa` |
 | `STRAPI_MEDIA_PUBLIC_URL` | CMS upload/storefront media | runtime required | public | derived | storefront `/media/strapi` |
 | `PUBLIC_DOMAIN`, `WWW_DOMAIN`, `PANEL_DOMAIN`, `CMS_DOMAIN` | Nginx | runtime required | public | derived | panel/CMS URLs in Infrastructure handoff establish the host set |
@@ -50,3 +54,18 @@ Backend internals are `9000`, storefront internals are `8000`, and CMS internals
 Production runtime validation requires `SMS_PROVIDER=kavenegar`, its protected backend-only API key, and the `pawslandotp` template; local/test console and disabled modes are not deployable. With `PAYMENT_PROVIDER_MODE=disabled`, legacy Jibimo checkout and mock wallet recharge are unavailable. SEP admission uses its own settings. See [online payment modes](../flows/online-payment.md).
 
 For local OTP validation, use `SMS_PROVIDER=dev`; an ignored local backend environment may enable the existing fixed-code debugging controls. A deliberate Kavenegar check requires the protected backend runtime key plus `SMS_PROVIDER=kavenegar` and `KAVENEGAR_OTP_TEMPLATE=pawslandotp`; request one code, confirm only masked delivery metadata in backend logs, then remove the credential from the local/runtime input. Never place the key in source, Storefront variables, or deployment output.
+
+## CLI-only and unforwarded backend settings
+
+| Variable name | Consumed by | Production Compose status | Default / behavior |
+| --- | --- | --- | --- |
+| `DB_NAME` | Medusa database creation CLI (`apps/backend/.env.template`) | not forwarded | Local CLI database creation only; production runtime uses `MEDUSA_DATABASE_URL`. |
+| `ENABLE_API_DOCS` | `apps/backend/src/api/openapi.ts` | not forwarded | Enables `/swagger` and `/api-docs` only when `"true"` outside `development`/`local`/`test`; disabled in production by default. |
+| `OTP_TTL_SECONDS`, `OTP_MAX_ATTEMPTS`, `OTP_REQUEST_COOLDOWN_SECONDS`, `OTP_REQUEST_WINDOW_SECONDS`, `OTP_MAX_REQUESTS_PER_PHONE`, `OTP_MAX_REQUESTS_PER_IP`, `OTP_VERIFY_WINDOW_SECONDS`, `OTP_MAX_VERIFY_ATTEMPTS_PER_IP` | `apps/backend/src/modules/otp-auth/service.ts` | not forwarded | Independent request and verification limits; code defaults apply (`300`, `5`, `60`, `3600`, `5`, `20`, `3600`, `100`). |
+| `OTP_DEBUG_LOG`, `OTP_DEBUG_USE_FIXED_CODE`, `OTP_DEBUG_FIXED_CODE` | `apps/backend/src/modules/otp-auth/service.ts` | not forwarded | `OTP_DEBUG_LOG` defaults `false`; fixed-code flags are ignored when `NODE_ENV=production`. |
+| `JIBIMO_MOCK_ENABLED` | `apps/backend/medusa-config.ts`, `payment-jibimo/config.ts` | not forwarded | Independent non-production mock switch (`true` unless `"false"`); `NODE_ENV=production` rejects mock regardless. |
+
+## Preserved isolation and compatibility
+
+- **Security & isolation:** `MEDUSA_JWT_SECRET`, `MEDUSA_COOKIE_SECRET`, and `OTP_HASH_SECRET` remain distinct secrets; `STORE_CORS`, `ADMIN_CORS`, and `AUTH_CORS` keep separate origin scopes; OTP request vs verification limits, order vs wallet SEP admission switches, and `SEP_EVIDENCE_OPERATOR_IDS` vs `WALLET_ADJUSTMENT_OPERATOR_IDS` remain independent.
+- **Compatibility inputs retained:** `JIBIMO_PROVIDER_MODE` (fallback when `PAYMENT_PROVIDER_MODE` is unset/blank), plus `STOREFRONT_PAYMENT_RESULT_URL`, `PUBLIC_STOREFRONT_URL`, `STORE_FRONTEND_URL`, `FRONTEND_URL`, and `STORE_CORS` fallback when `STOREFRONT_PUBLIC_ORIGIN` is unset. Remove compatibility fallbacks only after verifying local operator envs (`apps/backend/.env`) and deployment inputs have migrated.

@@ -1,11 +1,17 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { getAuthenticatedCustomerId } from "../../wallet-helpers"
+import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+
 import { WALLET_TOP_UP_MODULE } from "../../../../modules/wallet-top-up"
-import WalletTopUpService from "../../../../modules/wallet-top-up/service"
+import { projectStoreWalletTopUp } from "../../../../modules/wallet-top-up/projection"
+import type WalletTopUpService from "../../../../modules/wallet-top-up/service"
+import { getAuthenticatedCustomerId } from "../../wallet-helpers"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const customerId = getAuthenticatedCustomerId(req as any)
+  const customerId = getAuthenticatedCustomerId(req as unknown as { auth_context?: { actor_id?: string } })
   const topUpService = req.scope.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
-  const topUps = await topUpService.listWalletTopUps({ customer_id: customerId }, { take: 50, order: { created_at: "DESC" } } as any)
-  res.status(200).json({ top_ups: topUps })
+  const topUps = await topUpService.listWalletTopUps(
+    { customer_id: customerId },
+    { take: 50, order: { created_at: "DESC" } } as Record<string, unknown>,
+  )
+  res.setHeader("Cache-Control", "no-store")
+  res.status(200).json({ top_ups: topUps.map(projectStoreWalletTopUp) })
 }

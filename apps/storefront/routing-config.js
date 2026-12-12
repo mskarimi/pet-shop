@@ -88,6 +88,10 @@ const createDevelopmentRewrites = (environment = process.env) => {
       destination: `${medusa}/payment/gateways/sep/callback`,
     },
     {
+      source: "/api/commerce/payment/wallet/sep/callback",
+      destination: `${medusa}/payment/wallet/sep/callback`,
+    },
+    {
       source: "/api/content/articles/:path*",
       destination: `${strapi}/api/articles/:path*`,
     },

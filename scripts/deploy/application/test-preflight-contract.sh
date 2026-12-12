@@ -547,6 +547,140 @@ if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'KAVENEGAR|SMS_PROVIDER
   echo '[FAIL] Storefront receives a backend OTP provider variable' >&2
   exit 1
 fi
+require '"WALLET_ADJUSTMENT_OPERATOR_IDS"' "$runtime_env" 'wallet adjustment operator IDs are part of protected Application runtime'
+require '"WALLET_TOP_UP_SEP_MIN_AMOUNT"' "$runtime_env" 'wallet SEP min amount is part of protected Application runtime'
+require '"WALLET_TOP_UP_SEP_MAX_AMOUNT"' "$runtime_env" 'wallet SEP max amount is part of protected Application runtime'
+require '"WALLET_TOP_UP_SEP_RATE_LIMIT_MAX"' "$runtime_env" 'wallet SEP rate limit max is part of protected Application runtime'
+require '"WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS"' "$runtime_env" 'wallet SEP rate limit window is part of protected Application runtime'
+require 'function validateWalletTopUpSepConfig' "$runtime_env" 'runtime renderer validates wallet top-up SEP configuration'
+require 'WALLET_TOP_UP_SEP_LIVE_ADMISSION: \$\{WALLET_TOP_UP_SEP_LIVE_ADMISSION:-false\}' "$compose" 'backend Compose passes wallet SEP live admission switch'
+require 'WALLET_TOP_UP_SEP_ADMISSION_PAUSED: \$\{WALLET_TOP_UP_SEP_ADMISSION_PAUSED:-false\}' "$compose" 'backend Compose passes wallet SEP pause switch'
+require 'WALLET_TOP_UP_SEP_MIN_AMOUNT: \$\{WALLET_TOP_UP_SEP_MIN_AMOUNT:-10000\}' "$compose" 'backend Compose passes wallet SEP min amount with default'
+require 'WALLET_TOP_UP_SEP_MAX_AMOUNT: \$\{WALLET_TOP_UP_SEP_MAX_AMOUNT:-1000000000\}' "$compose" 'backend Compose passes wallet SEP max amount with default'
+require 'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX: \$\{WALLET_TOP_UP_SEP_RATE_LIMIT_MAX:-10\}' "$compose" 'backend Compose passes wallet SEP rate limit max with default'
+require 'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS: \$\{WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS:-600000\}' "$compose" 'backend Compose passes wallet SEP rate limit window with default'
+require 'WALLET_ADJUSTMENT_OPERATOR_IDS: \$\{WALLET_ADJUSTMENT_OPERATOR_IDS:-\}' "$compose" 'backend Compose passes wallet adjustment operator IDs'
+if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'WALLET_TOP_UP_SEP|WALLET_ADJUSTMENT_OPERATOR_IDS'; then
+  echo '[FAIL] Storefront receives a backend wallet top-up SEP variable' >&2
+  exit 1
+fi
+if rg -q 'WALLET_TOP_UP_SEP_.*ALLOWLIST|WALLET_TOP_UP_CUSTOMER_ALLOWLIST' "$runtime_env" "$compose"; then
+  echo '[FAIL] unexpected customer allowlist found in runtime or Compose configuration' >&2
+  exit 1
+fi
+
+wtu_test_dir="$(mktemp -d)"
+trap 'rm -rf "$wrapper_test_dir" "$preflight_test_dir" "$package_check_dir" "$wtu_test_dir"' EXIT
+write_wtu_env() {
+  local extra=${1:-}
+  cat >"$wtu_test_dir/synth.env" <<EOF
+APPLICATION_VPS_PUBLIC_HOST=app.example.test
+APPLICATION_VPS_SSH_USER=deploy
+APPLICATION_VPS_SSH_PORT=22
+APPLICATION_VPS_PRIVATE_IP=10.10.0.10
+INFRASTRUCTURE_VPS_PRIVATE_IP=10.0.0.215
+REDIS_PASSWORD=0123456789abcdef0123456789abcdef
+MAIN_DOMAIN=shop.example.test
+MEDUSA_PANEL_DOMAIN=panel.example.test
+STRAPI_PANEL_DOMAIN=cms.example.test
+MEDUSA_DATABASE_URL=postgresql://pet-shop-backend:secret@10.0.0.215:5432/pet-shop-backend
+STRAPI_DATABASE_URL=postgresql://pet-shop-strapi:secret@10.0.0.215:5432/pet-shop-strapi
+MINIO_MEDUSA_ACCESS_KEY=medusa-key
+MINIO_MEDUSA_SECRET_KEY=medusa-secret
+MINIO_STRAPI_ACCESS_KEY=strapi-key
+MINIO_STRAPI_SECRET_KEY=strapi-secret
+MINIO_MEDUSA_BUCKET=pet-shop-medusa
+MINIO_STRAPI_BUCKET=pet-shop-strapi
+MEDUSA_JWT_SECRET=jwt-secret-synth
+MEDUSA_COOKIE_SECRET=cookie-secret-synth
+OTP_HASH_SECRET=otp-secret-synth
+SMS_PROVIDER=kavenegar
+KAVENEGAR_API_KEY=kavenegar-synth
+KAVENEGAR_OTP_TEMPLATE=pawslandotp
+STRAPI_REVALIDATE_SECRET=reval-synth
+STRAPI_VIEW_INCREMENT_SECRET=view-synth
+STRAPI_APP_KEYS=k1,k2
+STRAPI_API_TOKEN_SALT=salt1
+STRAPI_ADMIN_JWT_SECRET=jwt1
+STRAPI_TRANSFER_TOKEN_SALT=salt2
+STRAPI_JWT_SECRET=jwt2
+STRAPI_ENCRYPTION_KEY=enc1
+WALLET_TOP_UP_SEP_LIVE_ADMISSION=true
+WALLET_TOP_UP_SEP_ADMISSION_PAUSED=false
+WALLET_ADJUSTMENT_OPERATOR_IDS=usr_fin_1,usr_fin_2
+WALLET_TOP_UP_SEP_MIN_AMOUNT=50000
+WALLET_TOP_UP_SEP_MAX_AMOUNT=2500000
+WALLET_TOP_UP_SEP_RATE_LIMIT_MAX=4
+WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS=120000
+$extra
+EOF
+}
+write_wtu_env
+node "$runtime_env" --render "$wtu_test_dir/synth.env" >"$wtu_test_dir/rendered.env"
+rg -Fx "WALLET_TOP_UP_SEP_LIVE_ADMISSION='true'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_LIVE_ADMISSION' >&2; exit 1; }
+rg -Fx "WALLET_TOP_UP_SEP_ADMISSION_PAUSED='false'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_ADMISSION_PAUSED' >&2; exit 1; }
+rg -Fx "WALLET_ADJUSTMENT_OPERATOR_IDS='usr_fin_1,usr_fin_2'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_ADJUSTMENT_OPERATOR_IDS' >&2; exit 1; }
+rg -Fx "WALLET_TOP_UP_SEP_MIN_AMOUNT='50000'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_MIN_AMOUNT' >&2; exit 1; }
+rg -Fx "WALLET_TOP_UP_SEP_MAX_AMOUNT='2500000'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_MAX_AMOUNT' >&2; exit 1; }
+rg -Fx "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX='4'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_RATE_LIMIT_MAX' >&2; exit 1; }
+rg -Fx "WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS='120000'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS' >&2; exit 1; }
+rg -Fx "BACKEND_PUBLIC_URL='https://panel.example.test'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered BACKEND_PUBLIC_URL' >&2; exit 1; }
+rg -Fx "APP_PUBLIC_URL='https://shop.example.test'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered APP_PUBLIC_URL' >&2; exit 1; }
+if rg -q '^STOREFRONT_PAYMENT_RESULT_URL=' "$wtu_test_dir/rendered.env"; then
+  echo '[FAIL] runtime unexpectedly renders STOREFRONT_PAYMENT_RESULT_URL' >&2
+  exit 1
+fi
+rg -Fx "PAYMENT_PROVIDER_MODE='disabled'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered PAYMENT_PROVIDER_MODE' >&2; exit 1; }
+
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  compose_resolved="$(
+    set -a
+    # shellcheck disable=SC1090
+    . "$wtu_test_dir/rendered.env"
+    set +a
+    docker compose -f "$compose" config
+  )"
+  for expected_line in \
+    'BACKEND_PUBLIC_URL: https://panel.example.test' \
+    'STOREFRONT_PUBLIC_ORIGIN: https://shop.example.test' \
+    'PAYMENT_PROVIDER_MODE: disabled' \
+    'STORE_CORS: https://shop.example.test,https://www.shop.example.test' \
+    'ADMIN_CORS: https://panel.example.test' \
+    'AUTH_CORS: https://shop.example.test,https://www.shop.example.test,https://panel.example.test' \
+    'WALLET_ADJUSTMENT_OPERATOR_IDS: usr_fin_1,usr_fin_2' \
+    'WALLET_TOP_UP_SEP_MIN_AMOUNT: "50000"' \
+    'WALLET_TOP_UP_SEP_MAX_AMOUNT: "2500000"' \
+    'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX: "4"' \
+    'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS: "120000"' \
+    'WALLET_TOP_UP_SEP_LIVE_ADMISSION: "true"' \
+    'WALLET_TOP_UP_SEP_ADMISSION_PAUSED: "false"'; do
+    printf '%s\n' "$compose_resolved" | grep -Fq "$expected_line" || {
+      echo "[FAIL] compose backend config missing $expected_line" >&2
+      exit 1
+    }
+  done
+  for unforwarded_key in 'DB_NAME:' 'ENABLE_API_DOCS:' 'OTP_TTL_SECONDS:' 'STOREFRONT_PAYMENT_RESULT_URL:'; do
+    if printf '%s\n' "$compose_resolved" | grep -Fq "$unforwarded_key"; then
+      echo "[FAIL] compose unexpectedly forwards $unforwarded_key" >&2
+      exit 1
+    fi
+  done
+fi
+
+for bad_wtu in \
+  'WALLET_TOP_UP_SEP_MIN_AMOUNT=5000' \
+  'WALLET_TOP_UP_SEP_MAX_AMOUNT=2000000000' \
+  $'WALLET_TOP_UP_SEP_MIN_AMOUNT=500000\nWALLET_TOP_UP_SEP_MAX_AMOUNT=100000' \
+  'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX=0' \
+  'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS=abc' \
+  'WALLET_ADJUSTMENT_OPERATOR_IDS=usr_1,,usr_2'; do
+  write_wtu_env "$bad_wtu"
+  if bad_out="$(node "$runtime_env" "$wtu_test_dir/synth.env" 2>&1)"; then
+    echo "[FAIL] invalid wallet SEP runtime config accepted: $bad_wtu" >&2
+    exit 1
+  fi
+  [[ "$bad_out" == *'[BLOCKED]'* ]] || { echo "[FAIL] invalid wallet SEP config did not fail with [BLOCKED]: $bad_out" >&2; exit 1; }
+done
 
 classify_sanitized_mc_result() {
   local status=$1 diagnostic=$2 line access_denied=false

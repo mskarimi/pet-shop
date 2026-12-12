@@ -7,16 +7,16 @@ const runtimeRequired = [
   "MEDUSA_DATABASE_URL", "STRAPI_DATABASE_URL", "MINIO_S3_ENDPOINT", "MINIO_PROXY_HOST", "MINIO_PROXY_SCHEME", "MINIO_PROXY_PORT",
   "MEDUSA_MINIO_ACCESS_KEY", "MEDUSA_MINIO_SECRET_KEY", "STRAPI_MINIO_ACCESS_KEY", "STRAPI_MINIO_SECRET_KEY", "MINIO_MEDUSA_BUCKET", "MINIO_STRAPI_BUCKET",
   "APP_PUBLIC_URL", "CMS_PUBLIC_URL", "PUBLIC_DOMAIN", "WWW_DOMAIN", "PANEL_DOMAIN", "CMS_DOMAIN", "STORE_CORS", "ADMIN_CORS", "AUTH_CORS",
-  "MEDUSA_JWT_SECRET", "MEDUSA_COOKIE_SECRET", "OTP_HASH_SECRET", "SMS_PROVIDER", "PAYMENT_PROVIDER_MODE", "SEP_PROVIDER_MODE", "SEP_LIVE_ADMISSION", "SEP_ADMISSION_PAUSED",
+  "MEDUSA_JWT_SECRET", "MEDUSA_COOKIE_SECRET", "OTP_HASH_SECRET", "SMS_PROVIDER", "PAYMENT_PROVIDER_MODE", "SEP_PROVIDER_MODE", "SEP_LIVE_ADMISSION", "SEP_ADMISSION_PAUSED", "WALLET_TOP_UP_SEP_LIVE_ADMISSION", "WALLET_TOP_UP_SEP_ADMISSION_PAUSED",
   "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP",
   "REDIS_URL",
-  "BACKEND_PUBLIC_URL", "STOREFRONT_PAYMENT_RESULT_URL", "MEDUSA_FILE_PUBLIC_URL", "STRAPI_MEDIA_PUBLIC_URL", "STRAPI_REVALIDATE_SECRET", "STRAPI_VIEW_INCREMENT_SECRET",
+  "BACKEND_PUBLIC_URL", "MEDUSA_FILE_PUBLIC_URL", "STRAPI_MEDIA_PUBLIC_URL", "STRAPI_REVALIDATE_SECRET", "STRAPI_VIEW_INCREMENT_SECRET",
   "STRAPI_APP_KEYS", "STRAPI_API_TOKEN_SALT", "STRAPI_ADMIN_JWT_SECRET", "STRAPI_TRANSFER_TOKEN_SALT", "STRAPI_JWT_SECRET", "STRAPI_ENCRYPTION_KEY",
   "NGINX_PHASE", "ACME_WEBROOT", "SSL_CERTIFICATE_HOST_DIR", "SSL_CERTIFICATE_PATH", "SSL_CERTIFICATE_KEY_PATH",
 ];
 const deploymentRequired = ["APPLICATION_VPS_PUBLIC_HOST", "APPLICATION_VPS_SSH_USER", "APPLICATION_VPS_SSH_PORT", "APPLICATION_VPS_PRIVATE_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP"];
 const deploymentOnly = new Set(["DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT", ...deploymentRequired]);
-const runtimeOptional = ["JIBIMO_API_KEY", "SEP_TERMINAL_CODE", "SEP_EVIDENCE_OPERATOR_IDS", "KAVENEGAR_API_KEY", "KAVENEGAR_OTP_TEMPLATE", "KAVENEGAR_REQUEST_TIMEOUT_MS", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG", "BACKEND_IMAGE_TAG", "BACKEND_MIGRATION_IMAGE_TAG", "CMS_IMAGE_TAG", "STOREFRONT_IMAGE_TAG"];
+const runtimeOptional = ["JIBIMO_API_KEY", "SEP_TERMINAL_CODE", "SEP_EVIDENCE_OPERATOR_IDS", "WALLET_ADJUSTMENT_OPERATOR_IDS", "WALLET_TOP_UP_SEP_MIN_AMOUNT", "WALLET_TOP_UP_SEP_MAX_AMOUNT", "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX", "WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS", "KAVENEGAR_API_KEY", "KAVENEGAR_OTP_TEMPLATE", "KAVENEGAR_REQUEST_TIMEOUT_MS", "STRAPI_DATABASE_SSL", "STRAPI_DATABASE_SSL_REJECT_UNAUTHORIZED", "MINIO_REGION", "IMAGE_TAG", "BACKEND_IMAGE_TAG", "BACKEND_MIGRATION_IMAGE_TAG", "CMS_IMAGE_TAG", "STOREFRONT_IMAGE_TAG"];
 const deploymentControl = [
   "APPLICATION_VPS_PRIVATE_IP", "APPLICATION_VPS_PUBLIC_IP", "INFRASTRUCTURE_VPS_PRIVATE_IP",
   "DEPLOYMENT_GIT_REPOSITORY", "DEPLOYMENT_GIT_BRANCH", "DEPLOYMENT_GIT_REF", "DEPLOYMENT_GIT_COMMIT",
@@ -91,6 +91,55 @@ function assertPrivateServiceRouting(values) {
   }
 }
 function validDomain(value) { return typeof value === "string" && value.length <= 253 && value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label)); }
+function validateWalletTopUpSepConfig(values) {
+  const parsePositiveInt = (key, min, max, purpose) => {
+    const raw = values.get(key);
+    if (raw === undefined || raw === "") return null;
+    if (!/^[1-9]\d*$/.test(raw)) throw new Error(`[BLOCKED] ${key}\nRequired for: ${purpose}`);
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
+      throw new Error(`[BLOCKED] ${key}\nRequired for: ${purpose}`);
+    }
+    return parsed;
+  };
+
+  const operators = values.get("WALLET_ADJUSTMENT_OPERATOR_IDS");
+  if (operators !== undefined && operators !== "") {
+    const entries = operators.split(",").map((entry) => entry.trim());
+    if (!entries.length || entries.some((entry) => !/^[A-Za-z0-9_.-]{1,128}$/.test(entry))) {
+      throw new Error("[BLOCKED] WALLET_ADJUSTMENT_OPERATOR_IDS\nRequired for: comma-separated wallet financial adjustment operator IDs");
+    }
+  }
+
+  const minAmount = parsePositiveInt(
+    "WALLET_TOP_UP_SEP_MIN_AMOUNT",
+    10_000,
+    1_000_000_000,
+    "integer Rial minimum SEP wallet top-up amount between 10000 and 1000000000",
+  );
+  const maxAmount = parsePositiveInt(
+    "WALLET_TOP_UP_SEP_MAX_AMOUNT",
+    10_000,
+    1_000_000_000,
+    "integer Rial maximum SEP wallet top-up amount between 10000 and 1000000000",
+  );
+  if ((minAmount ?? 10_000) > (maxAmount ?? 1_000_000_000)) {
+    throw new Error("[BLOCKED] WALLET_TOP_UP_SEP_MIN_AMOUNT/WALLET_TOP_UP_SEP_MAX_AMOUNT\nRequired for: minimum top-up amount not exceeding maximum");
+  }
+
+  parsePositiveInt(
+    "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX",
+    1,
+    2_147_483_647,
+    "positive integer SEP wallet top-up rate limit max requests",
+  );
+  parsePositiveInt(
+    "WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS",
+    1,
+    2_147_483_647,
+    "positive integer SEP wallet top-up rate limit window in milliseconds",
+  );
+}
 function validateSmsProvider(values) {
   const provider = values.get("SMS_PROVIDER");
   if (provider !== "kavenegar") throw new Error("[BLOCKED] SMS_PROVIDER\nRequired for: production Kavenegar OTP delivery");
@@ -134,7 +183,6 @@ function derive(values) {
     values.set("ADMIN_CORS", panelUrl);
     values.set("AUTH_CORS", `${app},${www},${panelUrl}`);
     values.set("BACKEND_PUBLIC_URL", panelUrl);
-    values.set("STOREFRONT_PAYMENT_RESULT_URL", `${app}/payment-result`);
     values.set("MEDUSA_FILE_PUBLIC_URL", `${app}/media/medusa`);
     values.set("STRAPI_MEDIA_PUBLIC_URL", `${app}/media/strapi`);
     values.set("SSL_CERTIFICATE_PATH", `/etc/nginx/certs/live/${domain}/fullchain.pem`);
@@ -145,6 +193,8 @@ function derive(values) {
   setIfMissing(values, "SEP_PROVIDER_MODE", "disabled");
   setIfMissing(values, "SEP_LIVE_ADMISSION", "false");
   setIfMissing(values, "SEP_ADMISSION_PAUSED", "false");
+  setIfMissing(values, "WALLET_TOP_UP_SEP_LIVE_ADMISSION", "false");
+  setIfMissing(values, "WALLET_TOP_UP_SEP_ADMISSION_PAUSED", "false");
   setIfMissing(values, "NGINX_PHASE", "bootstrap");
   setIfMissing(values, "ACME_WEBROOT", "/opt/pet-shop-application/acme");
   setIfMissing(values, "SSL_CERTIFICATE_HOST_DIR", "/etc/letsencrypt");
@@ -180,12 +230,13 @@ if (!isIP(values.get("APPLICATION_VPS_PRIVATE_IP")) || !isIP(values.get("INFRAST
 derive(values);
 validateSmsProvider(values);
 if (!["disabled", "real"].includes(values.get("SEP_PROVIDER_MODE"))) throw new Error("[BLOCKED] SEP_PROVIDER_MODE");
-for (const key of ["SEP_LIVE_ADMISSION", "SEP_ADMISSION_PAUSED"]) {
+for (const key of ["SEP_LIVE_ADMISSION", "SEP_ADMISSION_PAUSED", "WALLET_TOP_UP_SEP_LIVE_ADMISSION", "WALLET_TOP_UP_SEP_ADMISSION_PAUSED"]) {
   if (!["true", "false"].includes(values.get(key))) throw new Error(`[BLOCKED] ${key}`);
 }
 if (values.get("SEP_PROVIDER_MODE") === "real") {
   required(values, ["JIBIMO_API_KEY", "SEP_TERMINAL_CODE"], "backend SEP registration");
 }
+validateWalletTopUpSepConfig(values);
 assertPrivateServiceRouting(values);
 if (!render) {
   required(values, runtimeRequired, "protected Application runtime environment");

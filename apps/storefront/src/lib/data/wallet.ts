@@ -5,6 +5,7 @@ import { clearActiveCartIfMatching } from "./cart"
 import { customerWalletService, walletService } from "@lib/api/services/wallet"
 import type {
   StoreCreditAccountListParams,
+  WalletTopUpInitiateInput,
   WalletTransactionsParams,
 } from "@lib/api/services/wallet"
 import medusaError from "@lib/util/medusa-error"
@@ -55,11 +56,15 @@ export const listWalletTransactions = async (
     .catch((err) => medusaError(err))
 }
 
-export const initiateWalletTopUp = async (amount: number) => {
+export const initiateWalletTopUp = async (
+  input: WalletTopUpInitiateInput | number,
+) => {
   const headers = await getStoreRequestHeaders()
+  const body: WalletTopUpInitiateInput =
+    typeof input === "number" ? { amount: input } : input
 
   return customerWalletService
-    .initiateTopUp({ amount }, { headers })
+    .initiateTopUp(body, { headers })
     .catch((err) => medusaError(err))
 }
 

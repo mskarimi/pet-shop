@@ -14,6 +14,9 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   requireFixtureSep()
   const trx = req.params.trx
   if (!SEP_FIXTURE_TRX.test(trx)) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Invalid SEP transaction")
-  await fixtureGateway(checkoutAdmissions(req.scope)).pay(trx)
+  const admissions = checkoutAdmissions(req.scope)
+  const claim = await admissions.findSepTransactionClaim("fixture", trx)
+  if (claim && claim.purpose !== "checkout") throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP transaction was not found")
+  await fixtureGateway(admissions).pay(trx)
   res.redirect(303, `/payment/gateways/sep/callback?trx=${encodeURIComponent(trx)}`)
 }

@@ -17,6 +17,51 @@ function checkTestService(url: URL, defaultPort: number) {
   })
 }
 
+const FIXTURE_ENV_KEYS = [
+  "DATABASE_URL",
+  "REDIS_URL",
+  "PAYMENT_PROVIDER_MODE",
+  "JIBIMO_PROVIDER_MODE",
+  "SEP_TEST_PROVIDER",
+  "SEP_PROVIDER_MODE",
+  "JIBIMO_API_KEY",
+  "SEP_TERMINAL_CODE",
+  "STOREFRONT_PUBLIC_ORIGIN",
+  "STOREFRONT_PAYMENT_RESULT_URL",
+  "JWT_SECRET",
+  "SMS_PROVIDER",
+  "KAVENEGAR_API_KEY",
+  "BACKEND_PUBLIC_URL",
+] as const
+
+export function applySepFixtureEnv(db: string, redis: string): () => void {
+  const previous = new Map<string, string | undefined>()
+  for (const key of FIXTURE_ENV_KEYS) {
+    previous.set(key, process.env[key])
+  }
+
+  process.env.DATABASE_URL = db
+  process.env.REDIS_URL = redis
+  process.env.PAYMENT_PROVIDER_MODE = "disabled"
+  delete process.env.JIBIMO_PROVIDER_MODE
+  process.env.SEP_TEST_PROVIDER = "true"
+  process.env.SEP_PROVIDER_MODE = "disabled"
+  process.env.JIBIMO_API_KEY = ""
+  process.env.SEP_TERMINAL_CODE = ""
+  process.env.STOREFRONT_PUBLIC_ORIGIN = "http://127.0.0.1:8000"
+  delete process.env.STOREFRONT_PAYMENT_RESULT_URL
+  process.env.JWT_SECRET = "sep-test-jwt"
+  process.env.SMS_PROVIDER = "disabled"
+  process.env.KAVENEGAR_API_KEY = ""
+
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
+
 export async function startSepTestApp() {
   const db = process.env.SEP_INTEGRATION_DATABASE_URL
   const redis = process.env.SEP_INTEGRATION_REDIS_URL
@@ -31,31 +76,31 @@ export async function startSepTestApp() {
   await checkTestService(dbUrl, 5432)
   await checkTestService(redisUrl, 6379)
 
-  process.env.DATABASE_URL = db
-  process.env.REDIS_URL = redis
-  process.env.PAYMENT_PROVIDER_MODE = "disabled"
-  process.env.SEP_TEST_PROVIDER = "true"
-  process.env.SEP_PROVIDER_MODE = "disabled"
-  process.env.JIBIMO_API_KEY = ""
-  process.env.SEP_TERMINAL_CODE = ""
-  process.env.STOREFRONT_PAYMENT_RESULT_URL = "http://127.0.0.1:8000/payment-result"
-  process.env.JWT_SECRET = "sep-test-jwt"
-  process.env.OTP_SMS_PROVIDER = "disabled"
+  const restoreEnv = applySepFixtureEnv(db, redis)
 
-  const express: () => ExpressApp = medusaRequire("express")
-  const loaded = await loadMedusa({ directory: process.cwd(), expressApp: express() })
-  const server = await new Promise<ReturnType<ExpressApp["listen"]>>((resolve, reject) => {
-    const handle = loaded.app.listen(0, "127.0.0.1", () => resolve(handle))
-    handle.once("error", reject)
-  })
-  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  process.env.BACKEND_PUBLIC_URL = baseUrl
-  return {
-    container: loaded.container,
-    baseUrl,
-    async shutdown() {
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
-      await loaded.shutdown()
-    },
+  try {
+    const express: () => ExpressApp = medusaRequire("express")
+    const loaded = await loadMedusa({ directory: process.cwd(), expressApp: express() })
+    const server = await new Promise<ReturnType<ExpressApp["listen"]>>((resolve, reject) => {
+      const handle = loaded.app.listen(0, "127.0.0.1", () => resolve(handle))
+      handle.once("error", reject)
+    })
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    process.env.BACKEND_PUBLIC_URL = baseUrl
+    return {
+      container: loaded.container,
+      baseUrl,
+      async shutdown() {
+        try {
+          await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+          await loaded.shutdown()
+        } finally {
+          restoreEnv()
+        }
+      },
+    }
+  } catch (error) {
+    restoreEnv()
+    throw error
   }
 }

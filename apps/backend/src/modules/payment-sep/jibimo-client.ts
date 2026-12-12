@@ -1,5 +1,6 @@
 const origin = "https://api.jibimo.com"
 const timeoutMs = 5_000
+export const STOREFRONT_PAYMENT_RESULT_PATH = "/payment-result"
 export const SEP_TRANSACTION_ID = /^[A-Za-z0-9_+=-]{1,128}$/
 export const validJibimoAmount = (amount: number) =>
   Number.isSafeInteger(amount) && amount >= 10_000 && amount <= 1_000_000_000
@@ -8,14 +9,20 @@ export function liveSepEnabled() {
   return process.env.NODE_ENV !== "test" && process.env.SEP_PROVIDER_MODE === "real"
 }
 
-export function requireSepStorefrontOrigin() {
+export function validateStorefrontPublicOrigin(
+  rawOrigin: string | undefined,
+  options?: { allowTestLoopbackHttp?: boolean },
+): string {
   let url: URL
   try {
-    url = new URL(process.env.STOREFRONT_PUBLIC_ORIGIN ?? "")
+    url = new URL((rawOrigin ?? "").trim())
   } catch {
     throw new Error("Invalid STOREFRONT_PUBLIC_ORIGIN")
   }
-  const localHttp = process.env.NODE_ENV === "development" &&
+  const nodeEnv = process.env.NODE_ENV
+  const allowLoopbackHttp =
+    nodeEnv === "development" || (options?.allowTestLoopbackHttp === true && nodeEnv === "test")
+  const localHttp = allowLoopbackHttp &&
     url.protocol === "http:" &&
     ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
   if ((url.protocol !== "https:" && !localHttp) || url.username || url.password ||
@@ -25,14 +32,30 @@ export function requireSepStorefrontOrigin() {
   return url.origin
 }
 
-export function liveSepConfig() {
+export function requireSepStorefrontOrigin() {
+  return validateStorefrontPublicOrigin(process.env.STOREFRONT_PUBLIC_ORIGIN)
+}
+
+export function liveSepCredentials() {
   const apiKey = process.env.JIBIMO_API_KEY?.trim()
   const terminal = process.env.SEP_TERMINAL_CODE?.trim()
-  const returnUrl = new URL("/api/commerce/payment/gateways/sep/callback", requireSepStorefrontOrigin())
+  const origin = requireSepStorefrontOrigin()
   if (!apiKey || !/^[\x21-\x7E]+$/.test(apiKey)) throw new Error("Invalid JIBIMO_API_KEY")
   if (!terminal || !/^[1-9]\d*$/.test(terminal) || !Number.isSafeInteger(Number(terminal))) {
     throw new Error("Invalid SEP_TERMINAL_CODE")
   }
+  return { apiKey, terminal, origin }
+}
+
+export function liveSepConfig() {
+  const { apiKey, terminal, origin } = liveSepCredentials()
+  const returnUrl = new URL("/api/commerce/payment/gateways/sep/callback", origin)
+  return { apiKey, terminal, returnUrl: returnUrl.href }
+}
+
+export function liveSepWalletTopUpConfig() {
+  const { apiKey, terminal, origin } = liveSepCredentials()
+  const returnUrl = new URL("/api/commerce/payment/wallet/sep/callback", origin)
   return { apiKey, terminal, returnUrl: returnUrl.href }
 }
 

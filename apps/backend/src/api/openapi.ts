@@ -533,7 +533,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       ],
       responses: {
         "302": {
-          description: "Redirects to STOREFRONT_PAYMENT_RESULT_URL with result_id only.",
+          description: "Redirects to the Storefront /payment-result route derived from STOREFRONT_PUBLIC_ORIGIN (with STOREFRONT_PAYMENT_RESULT_URL compatibility fallback) with result_id only.",
           headers: {
             Location: {
               schema: { type: "string", format: "uri" },
@@ -551,16 +551,51 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
   if (apiPath === "/store/wallet/top-up/initiate" && method === "post") {
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
-      summary: "Initiate a mock wallet top-up",
+      summary: "Initiate a wallet top-up",
       description:
-        "Customer-authenticated wallet top-up initiation available in development and isolated tests with mock payments enabled. The request amount must be a positive integer Rial value. The backend creates an independent pending wallet_top_up record with currency_code=irr and a mock gateway link.",
+        "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url only on eligible issuance or replay.",
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/WalletTopUpInitiateInput",
       }),
       responses: {
-        "200": createSchemaResponse("Pending top-up plus payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
-        "400": createSchemaResponse("Invalid amount or mock wallet top-up unavailable.", "#/components/schemas/ErrorResponse"),
+        "200": createSchemaResponse("Top-up attempt plus optional payment redirect URL.", "#/components/schemas/WalletTopUpInitiateResponse"),
+        "400": createSchemaResponse("Invalid amount, missing idempotency key, or out-of-bounds SEP amount.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Method unavailable or customer ineligible for SEP wallet top-up.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("Idempotency key reused with a different method or amount.", "#/components/schemas/ErrorResponse"),
+        "429": createSchemaResponse("Wallet top-up initiation rate limit exceeded.", "#/components/schemas/ErrorResponse"),
+        "502": createSchemaResponse("Gateway link issuance failed before a transaction or link was stored.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/payment/wallet/sep/callback" && method === "get") {
+    return {
+      tags: ["Wallet Top Up", "Public gateway"],
+      summary: "Handle a SEP wallet top-up callback",
+      description:
+        "Public gateway callback for SEP wallet top-ups. Validates trx, enforces wallet_top_up ownership via sep_transaction_claim, signals wallet reconciliation, and redirects to /payment-result?type=wallet_top_up&top_up_id=... without trusting query parameters.",
+      parameters: [
+        {
+          name: "trx",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+          description: "Bound SEP gateway transaction identifier.",
+        },
+      ],
+      responses: {
+        "302": {
+          description: "Redirects to the Storefront /payment-result page with type=wallet_top_up and top_up_id.",
+          headers: {
+            Location: {
+              schema: { type: "string", format: "uri" },
+            },
+          },
+        },
+        "400": createSchemaResponse("Invalid SEP transaction parameter.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("SEP wallet top-up unavailable or transaction not bound to wallet top-up.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
@@ -739,6 +774,157 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
       },
     }
+  }
+
+  if (apiPath === "/admin/wallet-top-ups" && method === "get") {
+    const nullableString = { type: "string", nullable: true }
+    const nullableInteger = { type: "integer", nullable: true }
+    const nullableDateTime = { type: "string", format: "date-time", nullable: true }
+    const reviewSchema = {
+      type: "object",
+      required: [
+        "id",
+        "status",
+        "discrepancy_key",
+        "source",
+        "summary",
+        "decision_id",
+        "decision_type",
+        "approved_amount",
+        "operator_id",
+        "reason",
+        "evidence_reference",
+        "store_credit_account_id",
+        "store_credit_transaction_id",
+        "resolved_at",
+        "created_at",
+      ],
+      properties: {
+        id: { type: "string" },
+        status: { type: "string", enum: ["open", "insufficient_balance", "resolved_no_adjustment", "resolved_adjusted"] },
+        discrepancy_key: { type: "string" },
+        source: { type: "string" },
+        summary: nullableString,
+        decision_id: nullableString,
+        decision_type: { type: "string", nullable: true, enum: ["no_adjustment", "credit", "debit", null] },
+        approved_amount: nullableInteger,
+        operator_id: nullableString,
+        reason: nullableString,
+        evidence_reference: nullableString,
+        store_credit_account_id: nullableString,
+        store_credit_transaction_id: nullableString,
+        resolved_at: nullableDateTime,
+        created_at: nullableDateTime,
+      },
+    }
+    const topUpItemSchema = {
+      type: "object",
+      required: [
+        "id",
+        "customer_id",
+        "amount",
+        "currency_code",
+        "gateway",
+        "status",
+        "issuance_state",
+        "payment_reference",
+        "gateway_transaction_id",
+        "bank_tracking_code",
+        "store_credit_account_id",
+        "store_credit_transaction_id",
+        "failure_reason",
+        "verified_amount",
+        "verified_at",
+        "processed_at",
+        "created_at",
+        "reviews",
+      ],
+      properties: {
+        id: { type: "string" },
+        customer_id: { type: "string" },
+        amount: { type: "integer", description: "Requested top-up amount in integer Rial (irr)." },
+        currency_code: { type: "string" },
+        gateway: { type: "string" },
+        status: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] },
+        issuance_state: nullableString,
+        payment_reference: { type: "string" },
+        gateway_transaction_id: nullableString,
+        bank_tracking_code: nullableString,
+        store_credit_account_id: nullableString,
+        store_credit_transaction_id: nullableString,
+        failure_reason: nullableString,
+        verified_amount: nullableInteger,
+        verified_at: nullableDateTime,
+        processed_at: nullableDateTime,
+        created_at: nullableDateTime,
+        reviews: { type: "array", items: reviewSchema },
+      },
+    }
+    return {
+      tags: ["Wallet Top Up", "Admin API (custom)"],
+      summary: "List wallet top-ups and discrepancy reviews",
+      description: "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds WALLET_ADJUSTMENT_OPERATOR_IDS authorization.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      parameters: [
+        { name: "q", in: "query", required: false, description: "Exact top-up ID, customer ID, payment reference, gateway transaction ID, bank tracking code, or ledger credit transaction ID.", schema: { type: "string", minLength: 1, maxLength: 128 } },
+        { name: "status", in: "query", required: false, schema: { type: "string", enum: ["pending", "processing", "succeeded", "failed", "cancelled"] } },
+        { name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 50, default: 25 } },
+        { name: "offset", in: "query", required: false, schema: { type: "integer", minimum: 0, default: 0 } },
+      ],
+      responses: {
+        "200": {
+          description: "Paginated wallet top-ups list with discrepancy reviews and can_adjust flag.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["top_ups", "count", "limit", "offset", "can_adjust"],
+                properties: {
+                  top_ups: { type: "array", items: topUpItemSchema },
+                  count: { type: "integer", minimum: 0 },
+                  limit: { type: "integer", minimum: 1, maximum: 50 },
+                  offset: { type: "integer", minimum: 0 },
+                  can_adjust: { type: "boolean" },
+                },
+              },
+            },
+          },
+        },
+        "400": createSchemaResponse("Invalid wallet top-up query parameters.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/admin/wallet-top-ups/{id}/discrepancy-reviews" && method === "post") {
+    return {
+      tags: ["Wallet Top Up", "Admin API (custom)"],
+      summary: "Open a manual discrepancy review on a wallet top-up",
+      description: "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Opens or deduplicates an active discrepancy review linked to the top-up.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      responses: {
+        "200": { description: "Opened or existing active discrepancy review." },
+        "400": createSchemaResponse("Invalid discrepancy review request.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Wallet financial adjustment permission required.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/admin/wallet-top-ups/{id}/discrepancy-reviews/{review_id}/resolve" && method === "post") {
+    return {
+      tags: ["Wallet Top Up", "Admin API (custom)"],
+      summary: "Resolve a wallet top-up discrepancy review",
+      description: "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      responses: {
+        "200": { description: "Discrepancy review resolved or replayed identically." },
+        "400": createSchemaResponse("Invalid resolution input.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Wallet financial adjustment permission required.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("Insufficient balance for debit or conflicting decision replay.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
   }
 
   if ((apiPath === "/admin/sep-attempts" || apiPath === "/admin/sep-attempts/{id}") && method === "get") {
@@ -1500,6 +1686,17 @@ const createComponents = (): OpenApiDocument["components"] => ({
           example: 1000000,
           description: "Top-up amount in Rial. Frontends may accept Toman, but must convert and send Rial to the backend.",
         },
+        method: {
+          type: "string",
+          enum: ["sep", "mock"],
+          description: "Wallet top-up method. Omit only for legacy development/test mock compatibility.",
+        },
+        idempotency_key: {
+          type: "string",
+          minLength: 8,
+          maxLength: 128,
+          description: "Customer-scoped idempotency key required when method is 'sep'.",
+        },
       },
       required: ["amount"],
     },
@@ -1509,7 +1706,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
     },
     WalletTopUp: {
       type: "object",
-      additionalProperties: true,
+      additionalProperties: false,
       properties: {
         id: { type: "string", example: "wtu_123" },
         customer_id: { type: "string", example: "cus_123" },
@@ -1519,7 +1716,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
           description: "Top-up amount in Rial.",
         },
         currency_code: { type: "string", enum: ["irr"] },
-        gateway: { type: "string", enum: ["jibimo"] },
+        gateway: { type: "string", enum: ["sep", "jibimo"] },
         status: { $ref: "#/components/schemas/WalletTopUpStatus" },
         payment_reference: {
           type: "string",
@@ -1528,7 +1725,12 @@ const createComponents = (): OpenApiDocument["components"] => ({
         gateway_transaction_id: {
           type: "string",
           nullable: true,
-          example: "mock_jibimo_trx_123",
+          example: "sepfx_123",
+        },
+        bank_tracking_code: {
+          type: "string",
+          nullable: true,
+          example: null,
         },
         store_credit_account_id: {
           type: "string",
@@ -1545,14 +1747,9 @@ const createComponents = (): OpenApiDocument["components"] => ({
           nullable: true,
           example: "payment_failed",
         },
-        verification_metadata: {
-          type: "object",
-          nullable: true,
-          additionalProperties: true,
-        },
         processed_at: { type: "string", format: "date-time", nullable: true },
-        created_at: { type: "string", format: "date-time" },
-        updated_at: { type: "string", format: "date-time" },
+        created_at: { type: "string", format: "date-time", nullable: true },
+        updated_at: { type: "string", format: "date-time", nullable: true },
       },
     },
     WalletTopUpResponse: {
@@ -1588,9 +1785,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
         redirect_url: {
           type: "string",
           format: "uri",
+          nullable: true,
           example: "http://localhost:9000/payment/gateways/jibimo/mock?trx=mock_jibimo_trx_123",
         },
-        trx: { type: "string", example: "mock_jibimo_trx_123" },
+        trx: { type: "string", nullable: true, example: "mock_jibimo_trx_123" },
       },
       required: ["redirect_url", "trx"],
     },
@@ -1832,7 +2030,42 @@ const createComponents = (): OpenApiDocument["components"] => ({
     WalletResponse: {
       type: "object",
       additionalProperties: false,
-      properties: { wallet: { $ref: "#/components/schemas/Wallet" } },
+      properties: {
+        wallet: { $ref: "#/components/schemas/Wallet" },
+        top_up: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            methods: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                sep: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    enabled: { type: "boolean" },
+                    eligible: { type: "boolean" },
+                    min_amount: { type: "integer" },
+                    max_amount: { type: "integer" },
+                  },
+                  required: ["enabled", "eligible", "min_amount", "max_amount"],
+                },
+                mock: {
+                  type: "object",
+                  additionalProperties: false,
+                  properties: {
+                    enabled: { type: "boolean" },
+                  },
+                  required: ["enabled"],
+                },
+              },
+              required: ["sep", "mock"],
+            },
+          },
+          required: ["methods"],
+        },
+      },
       required: ["wallet"],
     },
     WalletTransaction: {

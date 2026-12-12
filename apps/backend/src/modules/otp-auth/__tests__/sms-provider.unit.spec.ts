@@ -1,9 +1,10 @@
 declare const afterEach: (callback: () => void) => void
 declare const describe: (name: string, callback: () => void) => void
-declare const expect: (value: unknown) => { resolves: { toBeUndefined: () => Promise<void> }; not: { toHaveBeenCalled: () => void; toThrow: () => void }; toBe: (expected: unknown) => void; toThrow: (message: string) => void }
+declare const expect: (value: unknown) => { resolves: { toBeUndefined: () => Promise<void> }; not: { toHaveBeenCalled: () => void; toThrow: () => void; toBe: (expected: unknown) => void }; toBe: (expected: unknown) => void; toThrow: (message: string) => void }
 declare const it: (name: string, callback: () => void | Promise<void>) => void
 
 import { createSmsProvider, toKavenegarReceptor } from "../providers/sms-provider"
+import { applySepFixtureEnv } from "../../../../integration-tests/sep-app"
 
 const originalEnvironment = { ...process.env }
 
@@ -89,5 +90,36 @@ describe("SMS provider configuration", () => {
     process.env.KAVENEGAR_REQUEST_TIMEOUT_MS = "2147483648"
 
     expect(() => createSmsProvider({ debugLog: false, nodeEnv: "production" })).toThrow("KAVENEGAR_REQUEST_TIMEOUT_MS")
+  })
+
+  it("ignores legacy OTP_SMS_PROVIDER and uses SMS_PROVIDER=disabled in isolated SEP fixtures with env restore", async () => {
+    process.env.SMS_PROVIDER = "kavenegar"
+    process.env.KAVENEGAR_API_KEY = "test-api-key"
+    process.env.KAVENEGAR_OTP_TEMPLATE = "pawslandotp"
+    process.env.OTP_SMS_PROVIDER = "disabled"
+    delete process.env.STOREFRONT_PUBLIC_ORIGIN
+
+    const kavenegarSelected = createSmsProvider({ debugLog: false, nodeEnv: "test" })
+    expect(kavenegarSelected.constructor.name).toBe("KavenegarOtpDeliveryProvider")
+
+    const restore = applySepFixtureEnv(
+      "postgresql://postgres:postgres@127.0.0.1:5432/sep_integration_local",
+      "redis://127.0.0.1:6379/15",
+    )
+    try {
+      expect(process.env.SMS_PROVIDER).toBe("disabled")
+      expect(process.env.KAVENEGAR_API_KEY).toBe("")
+      expect(process.env.STOREFRONT_PUBLIC_ORIGIN).toBe("http://127.0.0.1:8000")
+      const fixtureProvider = createSmsProvider({ debugLog: false, nodeEnv: "test" })
+      expect(fixtureProvider.constructor.name).not.toBe("KavenegarOtpDeliveryProvider")
+      expect(fixtureProvider.constructor.name).not.toBe("DevSmsProvider")
+      await expect(fixtureProvider.sendOtp("09120000000", "123456")).resolves.toBeUndefined()
+    } finally {
+      restore()
+    }
+
+    expect(process.env.SMS_PROVIDER).toBe("kavenegar")
+    expect(process.env.KAVENEGAR_API_KEY).toBe("test-api-key")
+    expect(process.env.STOREFRONT_PUBLIC_ORIGIN).toBe(undefined)
   })
 })

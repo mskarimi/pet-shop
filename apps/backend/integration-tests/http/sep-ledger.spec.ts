@@ -4,6 +4,8 @@ import { Modules } from "@medusajs/framework/utils"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
 import { creditSettlementOnce, recoverSettlementCredit } from "../../src/modules/order-cancellation/settlement-credit"
+import { PAYMENT_RESULT_MODULE } from "../../src/modules/payment-result"
+import type PaymentResultService from "../../src/modules/payment-result/service"
 import { WALLET_TOP_UP_MODULE } from "../../src/modules/wallet-top-up"
 import type WalletTopUpService from "../../src/modules/wallet-top-up/service"
 import { checkoutAdmissions } from "../../src/workflows/cart/admission"
@@ -95,7 +97,11 @@ describe("SEP settlement ledger", () => {
     try {
       const response = await fixture.callback()
       expect(response.status).toBe(302)
-      expect(new URL(response.headers.get("location")!).searchParams.get("status")).toBe("pending")
+      const pendingRedirect = new URL(response.headers.get("location")!)
+      expect(pendingRedirect.origin).toBe("http://127.0.0.1:8000")
+      expect(pendingRedirect.pathname).toBe("/payment-result")
+      expect(pendingRedirect.searchParams.get("type")).toBe("wallet_top_up")
+      expect(pendingRedirect.searchParams.get("status")).toBe("pending")
       const processing = await fixture.topUps.retrieveWalletTopUp(fixture.topUp.id)
       expect(processing).toMatchObject({ status: "processing", store_credit_transaction_id: null })
       const [wallet] = await fixture.accounts()
@@ -181,6 +187,88 @@ describe("SEP settlement ledger", () => {
       expect(Number((await fixture.storeCredit.retrieveAccountStats({ account_id: wallet.id })).balance)).toBe(75_000)
     } finally {
       process.env.PAYMENT_PROVIDER_MODE = oldMode
+    }
+  })
+
+  it("gates legacy mock checkout by PAYMENT_PROVIDER_MODE and redirects to STOREFRONT_PUBLIC_ORIGIN", async () => {
+    const trx = `mock_jibimo_trx_${randomUUID().replace(/-/g, "").slice(0, 16)}`
+    expect((await fetch(`${app.baseUrl}/payment/gateways/jibimo/mock?trx=${trx}`)).status).toBe(404)
+    expect((await fetch(`${app.baseUrl}/payment/gateways/jibimo/callback?trx=${trx}&mock_status=failed`, { redirect: "manual" })).status).toBe(404)
+
+    const payment = app.container.resolve(Modules.PAYMENT) as {
+      listPaymentSessions: (filters?: unknown, config?: unknown) => Promise<unknown[]>
+      retrievePaymentSession: (id: string) => Promise<unknown>
+      updatePaymentSession: (input: unknown) => Promise<unknown>
+    }
+    const results = app.container.resolve<PaymentResultService>(PAYMENT_RESULT_MODULE)
+    const fakeSession = {
+      id: `payses_mock_${randomUUID().slice(0, 8)}`,
+      provider_id: "pp_jibimo_jibimo",
+      payment_collection_id: "pay_col_mock",
+      amount: 35_000,
+      currency_code: "irr",
+      data: {
+        trx,
+        cart_id: "cart_mock",
+        reference: "ref_mock",
+      },
+    }
+
+    const oldMode = process.env.PAYMENT_PROVIDER_MODE
+    const oldOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    const oldLegacyResult = process.env.STOREFRONT_PAYMENT_RESULT_URL
+    const listSpy = jest.spyOn(payment, "listPaymentSessions").mockResolvedValue([fakeSession] as never)
+    const retrieveSpy = jest.spyOn(payment, "retrievePaymentSession").mockResolvedValue(fakeSession as never)
+    const updateSpy = jest.spyOn(payment, "updatePaymentSession").mockResolvedValue(fakeSession as never)
+
+    try {
+      process.env.PAYMENT_PROVIDER_MODE = "mock"
+      const mockPage = await fetch(`${app.baseUrl}/payment/gateways/jibimo/mock?trx=${trx}`)
+      expect(mockPage.status).toBe(200)
+      expect(await mockPage.text()).toContain(trx)
+
+      const mockGatewayRedirect = await fetch(
+        `${app.baseUrl}/payment/gateways/jibimo/mock?trx=${trx}&mock_status=failed`,
+        { redirect: "manual" },
+      )
+      expect(mockGatewayRedirect.status).toBe(302)
+      expect(mockGatewayRedirect.headers.get("location")).toBe(
+        `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${trx}&mock_status=failed`,
+      )
+
+      const callback = await fetch(mockGatewayRedirect.headers.get("location")!, { redirect: "manual" })
+      expect(callback.status).toBe(302)
+      const redirectUrl = new URL(callback.headers.get("location")!)
+      expect(redirectUrl.origin).toBe("http://127.0.0.1:8000")
+      expect(redirectUrl.pathname).toBe("/payment-result")
+      const resultId = redirectUrl.searchParams.get("result_id")
+      expect(resultId).toBeTruthy()
+      const saved = await results.retrievePaymentResult(resultId!)
+      expect(saved).toMatchObject({ trx, status: "failed", currency_code: "irr" })
+      expect(Number(saved.amount)).toBe(35_000)
+
+      // Preserves configured STOREFRONT_PAYMENT_RESULT_URL fallback when STOREFRONT_PUBLIC_ORIGIN is unset.
+      delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      process.env.STOREFRONT_PAYMENT_RESULT_URL = "http://127.0.0.1:8000/checkout/payment-result"
+      const legacyCallback = await fetch(
+        `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${trx}&mock_status=failed`,
+        { redirect: "manual" },
+      )
+      expect(legacyCallback.status).toBe(302)
+      const legacyUrl = new URL(legacyCallback.headers.get("location")!)
+      expect(legacyUrl.origin).toBe("http://127.0.0.1:8000")
+      expect(legacyUrl.pathname).toBe("/checkout/payment-result")
+      expect(legacyUrl.searchParams.get("result_id")).toBe(resultId)
+    } finally {
+      listSpy.mockRestore()
+      retrieveSpy.mockRestore()
+      updateSpy.mockRestore()
+      if (oldMode === undefined) delete process.env.PAYMENT_PROVIDER_MODE
+      else process.env.PAYMENT_PROVIDER_MODE = oldMode
+      if (oldOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldOrigin
+      if (oldLegacyResult === undefined) delete process.env.STOREFRONT_PAYMENT_RESULT_URL
+      else process.env.STOREFRONT_PAYMENT_RESULT_URL = oldLegacyResult
     }
   })
 })

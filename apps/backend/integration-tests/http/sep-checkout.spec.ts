@@ -956,6 +956,8 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     if (!address || typeof address === "string") throw new Error("No Storefront fixture port")
     await new Promise<void>((resolve) => probe.close(() => resolve()))
     const origin = `http://127.0.0.1:${address.port}`
+    const oldStorefrontOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    process.env.STOREFRONT_PUBLIC_ORIGIN = origin
     const storefront = spawn("pnpm", ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"], {
       detached: true, stdio: "ignore", env: {
         ...process.env, NODE_ENV: "development", MEDUSA_INTERNAL_URL: app.baseUrl,
@@ -996,7 +998,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         expect(payment.status).toBe(303)
         const forwarded = await fetch(origin + "/api/commerce" + payment.headers.get("location"), { redirect: "manual" })
         expect(forwarded.status).toBe(302)
-        expect(new URL(forwarded.headers.get("location")!).searchParams.get("result_id")).toBe(id)
+        expect(forwarded.headers.get("location")).toBe(`${origin}/payment-result?result_id=${encodeURIComponent(id)}`)
         const attempts = checkoutAdmissions(app.container)
         const syntheticBankCode = `000${randomUUID().replace(/-/g, "")}`
         const tracked = await attempts.retrieveCheckoutAdmission(id)
@@ -1078,6 +1080,8 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         await browser.close()
       }
     } finally {
+      if (oldStorefrontOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldStorefrontOrigin
       if (storefront.pid && storefront.exitCode === null) process.kill(-storefront.pid, "SIGTERM")
     }
   }, 120_000)

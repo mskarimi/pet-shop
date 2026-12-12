@@ -185,6 +185,27 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: { car
         return pending(retryable ? null : id)
       }
       freshLiveLink = true
+      try {
+        await admissions.claimSepTransaction({
+          namespace: "live",
+          gateway_transaction_id: transaction.trx,
+          purpose: "checkout",
+          attempt_id: id,
+        })
+      } catch {
+        await admissions.updateCheckoutAdmissions({
+          id,
+          status: "review",
+          next_check_at: null,
+          gateway_evidence: recordSepGatewayEvidence(attempt.gateway_evidence, {
+            operation: "request",
+            outcome: "conflict",
+            trx: transaction.trx,
+            observed_at: new Date().toISOString(),
+          }),
+        })
+        return pending()
+      }
       await admissions.updateCheckoutAdmissions({
         id, gateway_transaction_id: transaction.trx, gateway_link: transaction.link,
         gateway_evidence: recordSepGatewayEvidence(attempt.gateway_evidence, {
@@ -205,6 +226,17 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: { car
         }
       }
       if (!transaction || !MathBN.eq(transaction.amount, attempt.amount ?? 0)) return pending()
+      try {
+        await admissions.claimSepTransaction({
+          namespace: "fixture",
+          gateway_transaction_id: transaction.id,
+          purpose: "checkout",
+          attempt_id: id,
+        })
+      } catch {
+        await admissions.updateCheckoutAdmissions({ id, status: "review", next_check_at: null })
+        return pending()
+      }
       await admissions.updateCheckoutAdmissions({
         id, gateway_transaction_id: transaction.id, gateway_link: fixturePaymentLink(transaction.id),
       })
