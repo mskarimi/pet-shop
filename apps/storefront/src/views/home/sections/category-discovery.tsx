@@ -2,7 +2,7 @@ import { Container } from "@components/ui"
 import type { StoreProductCategory } from "@lib/data/categories"
 import { t } from "@lib/i18n"
 import BrandLogo from "@modules/common/components/logo"
-import { getCategoryHref } from "@views/category/utils"
+import { getCategoryHref } from "@lib/util/category-navigation"
 import Link from "next/link"
 
 const sortByRank = (categories: StoreProductCategory[]) =>

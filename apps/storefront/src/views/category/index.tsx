@@ -6,15 +6,15 @@ import {
   getCategoryPath,
 } from "@lib/breadcrumbs"
 import { t } from "@lib/i18n"
-import { DEFAULT_CATEGORY_SORT } from "./constants"
-import { CategoryProductsSection } from "@views/category/sections"
-import type { CategoryTemplateProps } from "./types"
 import {
   flattenCategories,
   getCategoryHref,
   getCategoryTree,
-  getDescendants,
-} from "./utils"
+} from "@lib/util/category-navigation"
+import { DEFAULT_CATEGORY_SORT } from "./constants"
+import { CategoryProductsSection } from "@views/category/sections"
+import type { CategoryTemplateProps } from "./types"
+import { getDescendants } from "./utils"
 
 export default async function CategoryTemplate({
   category,

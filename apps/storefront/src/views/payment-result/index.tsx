@@ -153,9 +153,12 @@ export function PaymentResultView({
         ? t("wallet.result.unknown.errorDescription")
         : undefined
 
+    const dataUpdateCount = queryClient.getQueryState(
+      queryKeys.wallet.topUp(walletTopUpId),
+    )?.dataUpdateCount ?? 0
     const pollingExhausted =
       (status === "pending" || status === "processing") &&
-      walletTopUpQuery.dataUpdateCount >= WALLET_TOP_UP_POLL_LIMIT
+      dataUpdateCount >= WALLET_TOP_UP_POLL_LIMIT
 
     return (
       <main

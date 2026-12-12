@@ -6,8 +6,7 @@ import { cn } from "@lib/utils"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
-
-export type SortOptions = "price_asc" | "price_desc" | "created_at"
+import type { SortOptions } from "types/category-sort"
 
 type SidebarSortFilterProps = {
   sortBy: SortOptions

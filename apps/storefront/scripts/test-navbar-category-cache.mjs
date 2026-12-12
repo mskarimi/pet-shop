@@ -7,7 +7,7 @@ const jiti = createJiti(import.meta.url)
 const { createNavbarCategoryLoader, getNavbarCategoryAvailability } = jiti(
   "../src/lib/data/navbar-category-loader.ts",
 )
-const { getCategoryTree } = jiti("../src/views/category/utils/index.ts")
+const { getCategoryTree } = jiti("../src/lib/util/category-navigation.ts")
 
 const categories = [
   {

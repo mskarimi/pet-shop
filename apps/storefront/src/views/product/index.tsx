@@ -5,7 +5,7 @@ import {
   selectProductCategoryPath,
 } from "@lib/breadcrumbs"
 import { t } from "@lib/i18n"
-import { getCategoryHref } from "@views/category/utils"
+import { getCategoryHref } from "@lib/util/category-navigation"
 import { ProductDetailsSection } from "./sections/product-details-section"
 import { ProductMainSection } from "./sections/product-main-section"
 import { ProductReviewsSection } from "./sections/product-reviews-section"

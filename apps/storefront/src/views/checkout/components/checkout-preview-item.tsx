@@ -10,7 +10,7 @@ import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
 import LineItemUnitPrice from "@modules/common/components/line-item-unit-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import Thumbnail from "@views/product/components/thumbnail"
+import Thumbnail from "@components/ui/product-thumbnail"
 
 type CheckoutPreviewItemProps = {
   item: HttpTypes.StoreCartLineItem

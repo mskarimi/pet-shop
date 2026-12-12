@@ -1,8 +1,10 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
+import { flattenCategories, getCategoryTree } from "@lib/util/category-navigation"
+
 import { getPrefetchedCategoryProducts } from "../services"
 import type { CategoryTemplateProps } from "../types"
-import { flattenCategories, getCategoryTree, getDescendants } from "../utils"
+import { getDescendants } from "../utils"
 import CategoryProductGrid from "../components/category-product-grid"
 import CategorySidebar from "../components/category-sidebar"
 

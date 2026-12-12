@@ -5,7 +5,7 @@ import "@lib/i18n/react"
 import type { StoreProductCategory } from "@lib/data/categories"
 import { cn } from "@lib/utils"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { getCategoryHref } from "@views/category/utils"
+import { getCategoryHref } from "@lib/util/category-navigation"
 import { usePathname } from "next/navigation"
 import {
   type FocusEvent,

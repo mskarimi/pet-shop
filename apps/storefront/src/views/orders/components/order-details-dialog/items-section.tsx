@@ -1,5 +1,5 @@
 import { useTranslate } from "@lib/i18n/client"
-import Thumbnail from "@views/product/components/thumbnail"
+import Thumbnail from "@components/ui/product-thumbnail"
 
 import type { AccountOrder, AccountOrderLineItem } from "../../types"
 import { formatOrderAmount } from "../../utils"

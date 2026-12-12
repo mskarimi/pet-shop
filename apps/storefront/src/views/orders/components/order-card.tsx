@@ -3,7 +3,7 @@
 import { Badge, Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { cn } from "@lib/utils"
-import Thumbnail from "@views/product/components/thumbnail"
+import Thumbnail from "@components/ui/product-thumbnail"
 
 import { ORDER_PREVIEW_ITEM_LIMIT } from "../constants"
 import type { AccountOrder, AccountOrderLineItem } from "../types"

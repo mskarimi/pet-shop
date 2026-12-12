@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
+import type { SortOptions } from "types/category-sort"
 
 export const queryKeys = {
   blog: {

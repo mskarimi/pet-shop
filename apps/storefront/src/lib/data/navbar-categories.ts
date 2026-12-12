@@ -7,7 +7,7 @@ import {
   createNavbarCategoryLoader,
   getNavbarCategoryAvailability as resolveNavbarCategoryAvailability,
 } from "@lib/data/navbar-category-loader"
-import { getCategoryTree } from "@views/category/utils"
+import { getCategoryTree } from "@lib/util/category-navigation"
 
 export const NAVBAR_CATEGORY_CACHE_KEY = "navbar-categories-v1"
 export const NAVBAR_CATEGORY_REVALIDATE_SECONDS = 3600

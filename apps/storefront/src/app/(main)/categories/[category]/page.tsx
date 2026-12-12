@@ -12,7 +12,7 @@ import {
   categoryHierarchyQueryOptions,
 } from "@queries/categories"
 import CategoryTemplate from "@views/category"
-import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
+import type { SortOptions } from "types/category-sort"
 
 export const dynamic = "force-dynamic"
 export const dynamicParams = true

@@ -1,5 +1,5 @@
 import { HttpTypes } from "@medusajs/types"
-import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
+import type { SortOptions } from "types/category-sort"
 
 interface MinPricedProduct extends HttpTypes.StoreProduct {
   _minPrice?: number

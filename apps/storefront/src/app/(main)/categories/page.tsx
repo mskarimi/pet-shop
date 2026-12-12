@@ -6,7 +6,7 @@ import { t } from "@lib/i18n"
 import { createQueryClient } from "@lib/react-query"
 import { isCrawlerRequest } from "@lib/server/is-crawler"
 import { categoryHierarchyQueryOptions } from "@queries/categories"
-import type { SortOptions } from "@views/category/components/sidebar-sort-filter"
+import type { SortOptions } from "types/category-sort"
 import CategoryTemplate from "@views/category"
 
 export const metadata: Metadata = {

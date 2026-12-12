@@ -2,7 +2,7 @@ import { Text } from "@modules/common/components/ui"
 import { getProductPrice } from "@lib/util/get-product-price"
 import { HttpTypes } from "@medusajs/types"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import Thumbnail from "./thumbnail"
+import Thumbnail from "@components/ui/product-thumbnail"
 import PreviewPrice from "./product-preview-price"
 
 export default async function ProductPreview({

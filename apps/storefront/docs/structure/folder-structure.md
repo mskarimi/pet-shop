@@ -40,3 +40,8 @@ apps/storefront/
 | Test | `Needs verification` | No storefront test convention exists. |
 
 Name React components/types in PascalCase, hooks `useX`, functions/files in the neighboring convention (mostly kebab-case files), and feature folders in lowercase. Create a feature folder when a route/domain needs multiple collaborating files; keep a one-off helper co-located rather than manufacturing a layer.
+
+## View dependencies
+
+- Reserve `src/views/<feature>/` for feature composition and feature-owned code. Do not create `src/views/shared` or re-export shared UI through `src/views`. Import reusable UI directly from `@components/ui` or `@components/ui/<name>`.
+- Data and query code must resolve shared types and utilities outside `src/views`. Keep API contracts with their services, shared types in `src/types`, and shared pure utilities in `src/lib/util`.

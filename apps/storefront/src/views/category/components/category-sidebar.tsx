@@ -24,7 +24,11 @@ import {
 import { useTranslation } from "react-i18next"
 
 import type { CategoryNodeProps, CategorySidebarProps } from "../types"
-import { flattenCategories, getCategoryHref, getCategoryTree } from "../utils"
+import {
+  flattenCategories,
+  getCategoryHref,
+  getCategoryTree,
+} from "@lib/util/category-navigation"
 import SidebarSortFilter from "./sidebar-sort-filter"
 
 type CategoryLinkState = {

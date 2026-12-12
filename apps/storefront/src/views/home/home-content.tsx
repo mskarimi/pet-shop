@@ -5,7 +5,7 @@ import {
   useHomeCategoriesQuery,
   useHomeNewestProductsQuery,
 } from "@queries/home"
-import { getCategoryTree } from "@views/category/utils"
+import { getCategoryTree } from "@lib/util/category-navigation"
 import type { HomeHero } from "@lib/strapi/types"
 
 import { CategoryDiscovery } from "./sections/category-discovery"
