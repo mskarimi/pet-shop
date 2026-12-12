@@ -4,7 +4,7 @@ import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
 import { CHECKOUT_ADMISSION_MODULE } from "../../modules/checkout-admission"
 import type CheckoutAdmissionService from "../../modules/checkout-admission/service"
-import { creditSettlementOnce, recoverSettlementCredit } from "../../modules/order-cancellation/settlement-credit"
+import { creditSettlementOnce, recoverSettlementCredit } from "./settlement-credit"
 import {
   fixtureGateway,
   requireFixtureSep,
@@ -19,7 +19,7 @@ import {
 } from "../../modules/payment-sep/jibimo-client"
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
 import type WalletTopUpService from "../../modules/wallet-top-up/service"
-import { withCustomerWallet, withWalletTopUpAttempt } from "../../modules/wallet-top-up/wallet-lock"
+import { withCustomerWallet, withWalletTopUpAttempt } from "./wallet-lock"
 import { ensureWalletTopUpDiscrepancyReview } from "./discrepancy-review"
 
 export const WALLET_SEP_RETRY_LIMIT = 20

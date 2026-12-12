@@ -7,7 +7,7 @@ import { z } from "zod"
 import { toNumber } from "../../api/store/wallet-helpers"
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
 import type WalletTopUpService from "../../modules/wallet-top-up/service"
-import { withCustomerWallet, withWalletTopUpAttempt } from "../../modules/wallet-top-up/wallet-lock"
+import { withCustomerWallet, withWalletTopUpAttempt } from "./wallet-lock"
 
 export const WALLET_TOP_UP_ADJUSTMENT_REFERENCE = "wallet_top_up_adjustment"
 

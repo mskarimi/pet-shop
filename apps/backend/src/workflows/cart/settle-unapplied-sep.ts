@@ -2,8 +2,8 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MathBN, Modules } from "@medusajs/framework/utils"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 import { SEP_PROVIDER_ID } from "../../modules/payment-sep/capture-state"
-import { creditSettlementOnce, recoverSettlementCredit } from "../../modules/order-cancellation/settlement-credit"
-import { withCustomerWallet } from "../../modules/wallet-top-up/wallet-lock"
+import { creditSettlementOnce, recoverSettlementCredit } from "../wallet/settlement-credit"
+import { withCustomerWallet } from "../wallet/wallet-lock"
 import { checkoutAdmissions } from "./admission"
 
 type Attempt = Awaited<ReturnType<ReturnType<typeof checkoutAdmissions>["retrieveCheckoutAdmission"]>>

@@ -36,7 +36,7 @@ import type WalletTopUpService from "../../modules/wallet-top-up/service"
 import {
   withCustomerWalletTopUpIssuance,
   withWalletTopUpAttempt,
-} from "../../modules/wallet-top-up/wallet-lock"
+} from "./wallet-lock"
 
 export class WalletTopUpHttpError extends Error {
   constructor(

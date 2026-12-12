@@ -4,7 +4,7 @@ import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
 import { ORDER_CANCELLATION_MODULE } from "../../modules/order-cancellation"
 import type OrderCancellationService from "../../modules/order-cancellation/service"
-import { recoverSettlementCredit } from "../../modules/order-cancellation/settlement-credit"
+import { recoverSettlementCredit } from "../wallet/settlement-credit"
 import { classifySepCapture } from "../../modules/payment-sep/capture-state"
 import { checkoutAdmissions } from "../cart/admission"
 

@@ -4,7 +4,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { PAYMENT_RESULT_MODULE } from "../../../../../modules/payment-result"
 import PaymentResultService from "../../../../../modules/payment-result/service"
-import { PAYMENT_RESULT_MESSAGES_FA, type PaymentResultStatus } from "../../../../../modules/payment-jibimo/status"
+import { PAYMENT_RESULT_MESSAGES_FA, type PaymentResultStatus } from "../../../../../modules/payment-result/status"
 
 import { checkoutAdmissions } from "../../../../../workflows/cart/admission"
 
@@ -23,10 +23,9 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       return
     }
     const success = attempt.status === "applied" && Boolean(attempt.order_id)
-    const status = success ? "success" : attempt.wallet_credit_transaction_id ? "wallet_credited" :
+    const status: PaymentResultStatus = success ? "success" : attempt.wallet_credit_transaction_id ? "wallet_credited" :
       attempt.status === "review" || attempt.local_recovery_held ? "review" : attempt.status === "released" ? "failed" : "pending"
-    const message = status === "wallet_credited" ? "مبلغ پرداخت به کیف پول شما واریز شد." :
-      status === "review" ? "پرداخت نیازمند بررسی است." : PAYMENT_RESULT_MESSAGES_FA[status]
+    const message = PAYMENT_RESULT_MESSAGES_FA[status]
     res.json({
       success, status, message, tracking_id: attempt.store_tracking_code ?? attempt.id,
       bank_tracking_id: attempt.bank_tracking_code,

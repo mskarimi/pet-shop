@@ -4,6 +4,7 @@ import { createConnection, type AddressInfo } from "node:net"
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils"
 import loadMedusa from "@medusajs/medusa/loaders/index"
 import {
+  completeCartWorkflow,
   createApiKeysWorkflow,
   createProductsWorkflow,
   createRegionsWorkflow,
@@ -17,6 +18,9 @@ import {
 } from "@medusajs/medusa/core-flows"
 
 import { JIBIMO_PAYMENT_PROVIDER_ID } from "../../src/modules/payment-jibimo/utils"
+import { PAYMENT_RESULT_MODULE } from "../../src/modules/payment-result"
+import type PaymentResultService from "../../src/modules/payment-result/service"
+import { completeVerifiedJibimoPaymentWorkflow } from "../../src/workflows/cart/complete-verified-jibimo"
 
 const medusaRequire = createRequire(require.resolve("@medusajs/medusa/package.json"))
 type ExpressApp = Parameters<typeof loadMedusa>[0]["expressApp"]
@@ -318,5 +322,337 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
     )
     expect(Number(jibSession.amount)).toBe(120_000)
     expect(jibSession.data.payment_url).toBeTruthy()
+  })
+
+  it("completes Jibimo orders via callback idempotently and recovers uncaptured payment through completeVerifiedJibimoPaymentWorkflow", async () => {
+    const suffix = randomUUID()
+    const customer = await app.container.resolve(Modules.CUSTOMER).createCustomers({
+      email: `jibimo-cb-${suffix}@example.test`,
+      has_account: true,
+    })
+    const token = generateJwtToken(
+      { actor_id: customer.id, actor_type: "customer", auth_identity_id: `jcb-${suffix}` },
+      { secret: "sep-test-jwt", expiresIn: "10m" },
+    )
+
+    const { result: [prod] } = await createProductsWorkflow(app.container).run({
+      input: {
+        products: [{
+          title: `Jibimo CB ${suffix}`,
+          status: "published",
+          sales_channels: [{ id: salesChannelId }],
+          options: [{ title: "Size", values: ["Standard"] }],
+          variants: [{
+            title: "Standard",
+            sku: `jib-cb-${suffix}`,
+            manage_inventory: false,
+            options: { Size: "Standard" },
+            prices: [{ amount: 50_000, currency_code: "irr" }],
+          }],
+        }],
+      },
+    })
+
+    const storePost = (path: string, body: unknown) =>
+      fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-publishable-api-key": publishableKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      })
+
+    const setupCartWithSession = async () => {
+      const cart = (await (await storePost("/store/carts", {
+        region_id: regionId,
+        sales_channel_id: salesChannelId,
+        email: customer.email,
+        shipping_address: { address_1: "1 Street", city: "Tehran", country_code: "ir" },
+      })).json()).cart
+
+      await storePost(`/store/carts/${cart.id}/line-items`, { variant_id: prod.variants[0].id, quantity: 1 })
+      await storePost(`/store/carts/${cart.id}/shipping-methods`, { option_id: freeShippingOptionId })
+
+      const quote = await (await storePost(`/store/carts/${cart.id}/refresh-pricing`, {})).json()
+      expect(quote.cart.total).toBe(50_000)
+
+      const pc = (await (await storePost("/store/payment-collections", { cart_id: cart.id })).json()).payment_collection
+      const sessionResp = await storePost(`/store/payment-collections/${pc.id}/payment-sessions`, {
+        provider_id: JIBIMO_PAYMENT_PROVIDER_ID,
+        data: { cart_id: cart.id, quote_revision: quote.quote_revision },
+      })
+      expect(sessionResp.status).toBe(200)
+      const sessionBody = await sessionResp.json()
+      const session = sessionBody.payment_collection.payment_sessions.find(
+        (s: { provider_id: string }) => s.provider_id === JIBIMO_PAYMENT_PROVIDER_ID,
+      )
+      return { cartId: cart.id as string, paymentCollectionId: pc.id as string, session }
+    }
+
+    // Part A: Callback completion + duplicate success retry + trailing failure guard
+    const firstFlow = await setupCartWithSession()
+    const trx = firstFlow.session.data.trx as string
+
+    const cb1 = await fetch(
+      `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${encodeURIComponent(trx)}&mock_status=success`,
+      { redirect: "manual" },
+    )
+    const cb2 = await fetch(
+      `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${encodeURIComponent(trx)}&mock_status=success`,
+      { redirect: "manual" },
+    )
+    const cbFailAfterSuccess = await fetch(
+      `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${encodeURIComponent(trx)}&mock_status=failed`,
+      { redirect: "manual" },
+    )
+
+    expect(cb1.status).toBe(302)
+    expect(cb2.status).toBe(302)
+    expect(cbFailAfterSuccess.status).toBe(302)
+
+    const loc1 = new URL(cb1.headers.get("location")!)
+    const loc2 = new URL(cb2.headers.get("location")!)
+    const loc3 = new URL(cbFailAfterSuccess.headers.get("location")!)
+    const resultId = loc1.searchParams.get("result_id")
+    expect(resultId).toBeTruthy()
+    expect(loc1.origin).toBe("http://127.0.0.1:8000")
+    expect(loc1.pathname).toBe("/payment-result")
+    expect(loc2.searchParams.get("result_id")).toBe(resultId)
+    expect(loc3.searchParams.get("result_id")).toBe(resultId)
+
+    const resultResp = await fetch(`${app.baseUrl}/store/payment/results/${resultId}`, {
+      headers: {
+        "x-publishable-api-key": publishableKey,
+        Authorization: `Bearer ${token}`,
+      },
+    })
+    expect(resultResp.status).toBe(200)
+    const resultBody = await resultResp.json()
+    expect(resultBody).toMatchObject({
+      success: true,
+      status: "success",
+      payment: {
+        provider: "jibimo",
+        currency_code: "irr",
+        tracking_id: trx,
+        cart_id: firstFlow.cartId,
+      },
+    })
+    expect(Number(resultBody.payment.amount)).toBe(50_000)
+    const orderId = resultBody.payment.order_id as string
+    expect(orderId).toMatch(/^order_/)
+
+    const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: orderLinks } = await query.graph({
+      entity: "order_cart",
+      fields: ["order_id"],
+      filters: { cart_id: firstFlow.cartId },
+    })
+    expect(orderLinks).toHaveLength(1)
+    expect(orderLinks[0].order_id).toBe(orderId)
+
+    const paymentModule = app.container.resolve(Modules.PAYMENT)
+    const pcAfterCallbacks = await paymentModule.retrievePaymentCollection(firstFlow.paymentCollectionId, {
+      relations: ["payments", "payments.captures"],
+    })
+    expect(pcAfterCallbacks.payments).toHaveLength(1)
+    expect(pcAfterCallbacks.payments![0].captures).toHaveLength(1)
+    expect(Number(pcAfterCallbacks.payments![0].captures![0].amount)).toBe(50_000)
+
+    // Part B: Already-completed order with an uncaptured payment recovers capture exactly once via workflow
+    const recoveryFlow = await setupCartWithSession()
+    const { errors: preCompleteErrors } = await completeCartWorkflow(app.container).run({
+      input: { id: recoveryFlow.cartId },
+      throwOnError: false,
+    })
+    expect(preCompleteErrors).toHaveLength(0)
+
+    const pcBeforeRecovery = await paymentModule.retrievePaymentCollection(recoveryFlow.paymentCollectionId, {
+      relations: ["payments", "payments.captures"],
+    })
+    expect(pcBeforeRecovery.payments).toHaveLength(1)
+    expect(pcBeforeRecovery.payments![0].captured_at).toBeNull()
+    expect(pcBeforeRecovery.payments![0].captures).toHaveLength(0)
+
+    const verificationInput = {
+      success: true,
+      gateway: "jibimo" as const,
+      mode: "mock" as const,
+      transactionId: recoveryFlow.session.data.trx as string,
+      providerReference: `mock_ref_${suffix.slice(0, 8)}`,
+      reference: recoveryFlow.session.data.reference as string | undefined,
+      amount: 50_000,
+      currencyCode: "irr",
+      cartId: recoveryFlow.cartId,
+      customerId: customer.id,
+      paymentCollectionId: recoveryFlow.paymentCollectionId,
+      paymentSessionId: recoveryFlow.session.id as string,
+    }
+
+    const recoveryFirst = await completeVerifiedJibimoPaymentWorkflow(app.container).run({
+      input: verificationInput,
+    })
+    const recoverySecond = await completeVerifiedJibimoPaymentWorkflow(app.container).run({
+      input: verificationInput,
+    })
+
+    expect(recoveryFirst.result).toMatchObject({
+      alreadyCompleted: true,
+      order: null,
+      orderId: expect.stringMatching(/^order_/),
+    })
+    expect(recoverySecond.result).toEqual(recoveryFirst.result)
+
+    const { data: recoveryLinks } = await query.graph({
+      entity: "order_cart",
+      fields: ["order_id"],
+      filters: { cart_id: recoveryFlow.cartId },
+    })
+    expect(recoveryLinks).toHaveLength(1)
+    expect(recoveryLinks[0].order_id).toBe(recoveryFirst.result.orderId)
+
+    const pcAfterRecovery = await paymentModule.retrievePaymentCollection(recoveryFlow.paymentCollectionId, {
+      relations: ["payments", "payments.captures"],
+    })
+    expect(pcAfterRecovery.payments).toHaveLength(1)
+    expect(pcAfterRecovery.payments![0].captures).toHaveLength(1)
+    expect(Number(pcAfterRecovery.payments![0].captures![0].amount)).toBe(50_000)
+  })
+
+  it("handles overlapping concurrent successful Jibimo callbacks idempotently", async () => {
+    const suffix = randomUUID()
+    const customer = await app.container.resolve(Modules.CUSTOMER).createCustomers({
+      email: `jibimo-race-${suffix}@example.test`,
+      has_account: true,
+    })
+    const token = generateJwtToken(
+      { actor_id: customer.id, actor_type: "customer", auth_identity_id: `jrace-${suffix}` },
+      { secret: "sep-test-jwt", expiresIn: "10m" },
+    )
+
+    const { result: [prod] } = await createProductsWorkflow(app.container).run({
+      input: {
+        products: [{
+          title: `Jibimo Race ${suffix}`,
+          status: "published",
+          sales_channels: [{ id: salesChannelId }],
+          options: [{ title: "Size", values: ["Standard"] }],
+          variants: [{
+            title: "Standard",
+            sku: `jib-race-${suffix}`,
+            manage_inventory: false,
+            options: { Size: "Standard" },
+            prices: [{ amount: 50_000, currency_code: "irr" }],
+          }],
+        }],
+      },
+    })
+
+    const storePost = (path: string, body: unknown) =>
+      fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-publishable-api-key": publishableKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      })
+
+    const cart = (await (await storePost("/store/carts", {
+      region_id: regionId,
+      sales_channel_id: salesChannelId,
+      email: customer.email,
+      shipping_address: { address_1: "1 Street", city: "Tehran", country_code: "ir" },
+    })).json()).cart
+
+    await storePost(`/store/carts/${cart.id}/line-items`, { variant_id: prod.variants[0].id, quantity: 1 })
+    await storePost(`/store/carts/${cart.id}/shipping-methods`, { option_id: freeShippingOptionId })
+
+    const quote = await (await storePost(`/store/carts/${cart.id}/refresh-pricing`, {})).json()
+    expect(quote.cart.total).toBe(50_000)
+
+    const pc = (await (await storePost("/store/payment-collections", { cart_id: cart.id })).json()).payment_collection
+    const sessionResp = await storePost(`/store/payment-collections/${pc.id}/payment-sessions`, {
+      provider_id: JIBIMO_PAYMENT_PROVIDER_ID,
+      data: { cart_id: cart.id, quote_revision: quote.quote_revision },
+    })
+    expect(sessionResp.status).toBe(200)
+    const sessionBody = await sessionResp.json()
+    const session = sessionBody.payment_collection.payment_sessions.find(
+      (s: { provider_id: string }) => s.provider_id === JIBIMO_PAYMENT_PROVIDER_ID,
+    )
+    const trx = session.data.trx as string
+
+    const callbackUrl = `${app.baseUrl}/payment/gateways/jibimo/callback?trx=${encodeURIComponent(trx)}&mock_status=success`
+    const [cb1, cb2] = await Promise.all([
+      fetch(callbackUrl, { redirect: "manual" }),
+      fetch(callbackUrl, { redirect: "manual" }),
+    ])
+
+    expect(cb1.status).toBe(302)
+    expect(cb2.status).toBe(302)
+
+    const loc1 = new URL(cb1.headers.get("location")!)
+    const loc2 = new URL(cb2.headers.get("location")!)
+    const resultId = loc1.searchParams.get("result_id")
+    expect(resultId).toBeTruthy()
+    expect(loc1.origin).toBe("http://127.0.0.1:8000")
+    expect(loc1.pathname).toBe("/payment-result")
+    expect(loc2.origin).toBe("http://127.0.0.1:8000")
+    expect(loc2.pathname).toBe("/payment-result")
+    expect(loc2.searchParams.get("result_id")).toBe(resultId)
+
+    const resultResp = await fetch(`${app.baseUrl}/store/payment/results/${resultId}`, {
+      headers: {
+        "x-publishable-api-key": publishableKey,
+        Authorization: `Bearer ${token}`,
+      },
+    })
+    expect(resultResp.status).toBe(200)
+    const resultBody = await resultResp.json()
+    expect(resultBody).toMatchObject({
+      success: true,
+      status: "success",
+      payment: {
+        provider: "jibimo",
+        currency_code: "irr",
+        tracking_id: trx,
+        cart_id: cart.id,
+        order_id: expect.stringMatching(/^order_/),
+      },
+    })
+    expect(Number(resultBody.payment.amount)).toBe(50_000)
+    const orderId = resultBody.payment.order_id as string
+
+    const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: orderLinks } = await query.graph({
+      entity: "order_cart",
+      fields: ["order_id"],
+      filters: { cart_id: cart.id },
+    })
+    expect(orderLinks).toHaveLength(1)
+    expect(orderLinks[0].order_id).toBe(orderId)
+
+    const paymentModule = app.container.resolve(Modules.PAYMENT)
+    const pcAfter = await paymentModule.retrievePaymentCollection(pc.id, {
+      relations: ["payments", "payments.captures"],
+    })
+    expect(pcAfter.payments).toHaveLength(1)
+    expect(pcAfter.payments![0].captures).toHaveLength(1)
+    expect(Number(pcAfter.payments![0].captures![0].amount)).toBe(50_000)
+
+    const resultService = app.container.resolve<PaymentResultService>(PAYMENT_RESULT_MODULE)
+    const storedResults = await resultService.listPaymentResults({ trx }, { take: 10 })
+    expect(storedResults).toHaveLength(1)
+    expect(storedResults[0]).toMatchObject({
+      id: resultId,
+      trx,
+      status: "success",
+      order_id: orderId,
+    })
+    expect(Number(storedResults[0].amount)).toBe(50_000)
   })
 })

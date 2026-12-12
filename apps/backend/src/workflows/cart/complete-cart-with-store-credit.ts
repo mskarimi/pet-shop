@@ -21,7 +21,7 @@ import {
   toNumber,
 } from "../../api/store/wallet-helpers"
 import { ensureCheckoutEmail } from "./checkout-email"
-import { withCustomerWallet } from "../../modules/wallet-top-up/wallet-lock"
+import { withCustomerWallet } from "../wallet/wallet-lock"
 import { readCompletedCheckout } from "./completed-checkout"
 import { activeCheckoutForMutation, checkoutAdmissions, checkoutOwner, paymentInProgress, withCartAdmission } from "./admission"
 import {

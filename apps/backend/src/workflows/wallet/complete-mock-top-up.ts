@@ -2,10 +2,10 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 import { MathBN } from "@medusajs/framework/utils"
 
-import { creditSettlementOnce, recoverSettlementCredit } from "../../modules/order-cancellation/settlement-credit"
+import { creditSettlementOnce, recoverSettlementCredit } from "./settlement-credit"
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
 import type WalletTopUpService from "../../modules/wallet-top-up/service"
-import { withCustomerWallet } from "../../modules/wallet-top-up/wallet-lock"
+import { withCustomerWallet } from "./wallet-lock"
 import { MockJibimoClient } from "../../modules/payment-jibimo/mock-client"
 import type { JibimoPaymentStatus } from "../../modules/payment-jibimo/types"
 

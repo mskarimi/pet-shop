@@ -3,7 +3,7 @@ import { startSepTestApp } from "../sep-app"
 import { Modules } from "@medusajs/framework/utils"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
-import { creditSettlementOnce, recoverSettlementCredit } from "../../src/modules/order-cancellation/settlement-credit"
+import { creditSettlementOnce, recoverSettlementCredit } from "../../src/workflows/wallet/settlement-credit"
 import { PAYMENT_RESULT_MODULE } from "../../src/modules/payment-result"
 import type PaymentResultService from "../../src/modules/payment-result/service"
 import { WALLET_TOP_UP_MODULE } from "../../src/modules/wallet-top-up"

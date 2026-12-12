@@ -4,7 +4,7 @@ import type {
   ModuleAccountTransaction,
 } from "@medusajs/loyalty-plugin/types"
 
-type SettlementCredit = {
+export type SettlementCredit = {
   account_id: string
   customer_id: string
   currency_code: string

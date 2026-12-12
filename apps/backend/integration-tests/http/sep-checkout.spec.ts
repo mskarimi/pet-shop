@@ -1127,7 +1127,21 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         await page.getByRole("button", { name: "ادامه به بازبینی سفارش" }).click()
         expect((await addressSaved).status()).toBe(200)
         const sep = page.getByRole("button", { name: /پرداخت با درگاه/ })
+        const pay = page.getByRole("button", { name: "پرداخت و ثبت سفارش" })
         await sep.waitFor()
+        // Wait for refreshReviewQuote to establish quoteRevision before asserting default selection.
+        await page.waitForFunction(
+          () => {
+            const btn = Array.from(document.querySelectorAll("button")).find((el) =>
+              el.textContent?.includes("پرداخت و ثبت سفارش"),
+            ) as HTMLButtonElement | undefined
+            return Boolean(btn && !btn.disabled)
+          },
+          undefined,
+          { timeout: 15_000 },
+        )
+        expect(await pay.isDisabled()).toBe(false)
+        expect(await sep.isDisabled()).toBe(false)
         expect(await sep.getAttribute("aria-pressed")).toBe("true")
         await page.setViewportSize({ width: 1280, height: 900 })
         expect(await sep.getAttribute("aria-pressed")).toBe("true")

@@ -2,7 +2,7 @@
 
 Use a custom module only when Medusa core, the loyalty plugin, and existing project modules do not own the domain. Modules own their persistence and single-domain operations; workflows own multi-step or cross-module effects.
 
-## Required structure
+## Required structure for modules with persistence
 
 ```txt
 src/modules/<domain>/
@@ -15,6 +15,10 @@ src/modules/<domain>/
 Add `types.ts`, `errors.ts`, providers, data, or seeds only when used. Register the relative module path in `medusa-config.ts`; declare injected core dependencies there. Resolve services by the exported token, never a guessed folder/table name.
 
 Use domain-specific folder, token, service/model, table, ID-prefix, query, and link names. Generic aliases can collide with Medusa-generated CRUD/graph/link names even when tables are prefixed. Prefer explicit model and table names and check neighboring modules.
+
+Payment adapters use `ModuleProvider(Modules.PAYMENT, …)` with `index.ts` and `provider.ts`. Register them under the Payment module's provider configuration. Add transport, fixture and test files as needed. Keep business orchestration under `src/workflows` and storage in the owning module.
+
+See the [module inventory and alignment tasks](alignment.md) for the reference layouts, exceptions, and implementation sequence.
 
 ## Boundaries
 
