@@ -68,13 +68,21 @@ export const paymentService = {
       body,
       config,
     ),
-  initiateSepPayment: (cartId: string, config?: ApiRequestOptions) =>
+  initiateSepPayment: (
+    cartId: string,
+    body: { quote_revision?: string } = {},
+    config?: ApiRequestOptions,
+  ) =>
     apiPost<{
       status: "ready" | "pending" | "completed"
       result_id: string | null
       payment_url: string | null
       checkout_outcome?: CompletedCheckoutOutcome
-    }, Record<string, never>>(`/store/carts/${encodeURIComponent(cartId)}/sep-payment`, {}, config),
+    }, { quote_revision?: string }>(
+      `/store/carts/${encodeURIComponent(cartId)}/sep-payment`,
+      body,
+      config,
+    ),
   retrievePaymentResult: (resultId: string, config?: ApiRequestOptions) =>
     apiGet<PaymentResultResponse>(
       `/store/payment/results/${encodeURIComponent(resultId)}`,

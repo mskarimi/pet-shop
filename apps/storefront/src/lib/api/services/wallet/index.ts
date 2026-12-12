@@ -159,6 +159,7 @@ export type WalletTopUpInitiateResponse = WalletTopUpResponse & {
 
 export type CompleteCartWithStoreCreditInput = {
   reason?: string
+  quote_revision?: string
 }
 
 export type CompleteCartWithStoreCreditResponse = {

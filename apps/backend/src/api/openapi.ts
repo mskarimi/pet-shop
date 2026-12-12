@@ -94,6 +94,11 @@ const cancelOrderToWalletInputSchema = z.object({
 
 const completeCartWithStoreCreditInputSchema = z.object({
   reason: z.string().max(255).optional().describe("Optional audit/debug reason. Defaults to wallet_payment."),
+  quote_revision: z.string().trim().min(1).max(128).optional().describe("Reviewed cart quote revision required for new wallet checkout submissions."),
+})
+
+const startSepPaymentInputSchema = z.object({
+  quote_revision: z.string().trim().min(1).max(128).optional().describe("Reviewed cart quote revision required for new SEP payment submissions."),
 })
 
 const otpCustomerSchema = z.object({
@@ -1231,11 +1236,110 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/carts/{id}/refresh-pricing" && method === "post") {
+    return {
+      tags: ["Cart", "Store API (custom)"],
+      summary: "Reprice an open cart from authoritative catalog prices",
+      description:
+        "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts require a matching publishable key sales channel; customer-owned carts require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
+      security: [{ publishableApiKey: [] }, { customerBearerAuth: [], publishableApiKey: [] }, { customerSession: [], publishableApiKey: [] }],
+      parameters: [
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Optional Medusa cart field projection.",
+        },
+      ],
+      requestBody: createJsonRequestBody({
+        type: "object",
+        additionalProperties: false,
+        properties: {},
+      }),
+      responses: {
+        "200": createSchemaResponse("Refreshed cart and authoritative quote revision.", "#/components/schemas/RefreshCartPricingResponse"),
+        "400": createSchemaResponse("Unavailable variant price or invalid cart state.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is required for customer-owned carts.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Cart belongs to a different customer.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("Cart is already completed or has an active checkout attempt.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/payment-collections/{id}/payment-sessions" && method === "post") {
+    return {
+      tags: ["Payment"],
+      summary: "Create a payment session for a cart payment collection",
+      description:
+        "Creates a payment session on a cart payment collection under the cart admission guard. Rejects direct SEP creation (use /store/carts/{cart_id}/sep-payment). When legacy Jibimo (pp_jibimo_jibimo) is enabled, requires data.quote_revision, reprices the cart under the lock, and returns 409 CartQuoteConflictResponse if any line price or payable total changed.",
+      security: [{ publishableApiKey: [] }, { customerBearerAuth: [], publishableApiKey: [] }, { customerSession: [], publishableApiKey: [] }],
+      requestBody: createJsonRequestBody({
+        type: "object",
+        additionalProperties: false,
+        required: ["provider_id"],
+        properties: {
+          provider_id: { type: "string" },
+          data: {
+            type: "object",
+            additionalProperties: true,
+            properties: {
+              cart_id: { type: "string" },
+              quote_revision: {
+                type: "string",
+                description: "Reviewed cart quote revision required when provider_id is pp_jibimo_jibimo.",
+              },
+            },
+          },
+        },
+      }),
+      responses: {
+        "200": {
+          description: "Payment collection with created payment session.",
+        },
+        "400": createSchemaResponse("Validation error, missing quote_revision, or unavailable price.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is required for customer-owned carts.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Cart ownership mismatch or direct SEP payment session creation denied.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Payment collection or cart not found.", "#/components/schemas/ErrorResponse"),
+        "409": {
+          description: "Quote changed (returns refreshed cart and quote_revision), active checkout in progress, or cart already completed.",
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [
+                  { $ref: "#/components/schemas/CartQuoteConflictResponse" },
+                  { $ref: "#/components/schemas/ErrorResponse" },
+                ],
+              },
+            },
+          },
+        },
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/carts/{cart_id}/sep-payment" && method === "post") {
     return {
       tags: ["Payment", "Store API (custom)"],
       summary: "Start or resume a SEP payment",
+      description:
+        "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, and return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed. Active attempts and completed carts return their persisted state without repricing.",
       security: [{ customerBearerAuth: [] }, { customerSession: [] }],
+      parameters: [
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Optional Medusa cart field projection used in 409 CartQuoteConflictResponse.",
+        },
+      ],
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/StartSepPaymentInput",
+      }),
       responses: {
         "200": {
           description: "SEP initiation state or the persisted outcome of a completed checkout.",
@@ -1250,10 +1354,22 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
             },
           } } },
         },
-        "400": createSchemaResponse("The cart is not payable.", "#/components/schemas/ErrorResponse"),
+        "400": createSchemaResponse("The cart is not payable, quote_revision is missing, or a variant price is unavailable.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is required.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("The cart was not found or SEP is unavailable.", "#/components/schemas/ErrorResponse"),
-        "409": createSchemaResponse("The checkout is in progress or under review.", "#/components/schemas/ErrorResponse"),
+        "409": {
+          description: "Quote changed (returns refreshed cart and quote_revision), or the checkout is in progress or under review.",
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [
+                  { $ref: "#/components/schemas/CartQuoteConflictResponse" },
+                  { $ref: "#/components/schemas/ErrorResponse" },
+                ],
+              },
+            },
+          },
+        },
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -1375,7 +1491,16 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Store Credit", "Cart", "Store API (custom)"],
       summary: "Complete a cart fully with wallet/store credit",
       description:
-        "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
+        "Customer-authenticated full-wallet checkout endpoint. For new submissions, it requires quote_revision, reprices the cart under the admission lock, and returns 409 CartQuoteConflictResponse if line prices or payable totals changed before locking the wallet or creating debits. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. Completed carts with an existing order are returned idempotently without repricing.",
+      parameters: [
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Optional Medusa cart field projection used in 409 CartQuoteConflictResponse.",
+        },
+      ],
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/CompleteCartWithStoreCreditInput",
       }),
@@ -1383,12 +1508,25 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         "200": createSchemaResponse("Returns the persisted checkout outcome without attempting another payment.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
         "201": createSchemaResponse("Wallet credit covered the full cart total and a Medusa order was created.", "#/components/schemas/CompleteCartWithStoreCreditResponse"),
         "400": createSchemaResponse(
-          "Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
+          "Completed cart without order, empty cart, missing address/shipping info, missing quote_revision, unavailable price, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
           "#/components/schemas/ErrorResponse",
         ),
         "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Cart ownership mismatch.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
+        "409": {
+          description: "Quote changed (returns refreshed cart and quote_revision) or active checkout in progress.",
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [
+                  { $ref: "#/components/schemas/CartQuoteConflictResponse" },
+                  { $ref: "#/components/schemas/ErrorResponse" },
+                ],
+              },
+            },
+          },
+        },
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
@@ -2010,7 +2148,33 @@ const createComponents = (): OpenApiDocument["components"] => ({
       properties: { cart: { type: "object", additionalProperties: true } },
       required: ["cart"],
     },
+    StartSepPaymentInput: zodToJsonSchema(startSepPaymentInputSchema),
     CompleteCartWithStoreCreditInput: zodToJsonSchema(completeCartWithStoreCreditInputSchema),
+    RefreshCartPricingResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        cart: { type: "object", additionalProperties: true },
+        quote_revision: { type: "string", example: "cqv1_0123456789abcdef" },
+        price_changed: { type: "boolean" },
+      },
+      required: ["cart", "quote_revision", "price_changed"],
+    },
+    CartQuoteConflictResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        type: { type: "string", enum: ["conflict"] },
+        code: { type: "string", enum: ["cart_price_changed"] },
+        message: { type: "string" },
+        cart: { type: "object", additionalProperties: true },
+        quote_revision: { type: "string", example: "cqv1_0123456789abcdef" },
+        previous_total: { type: "integer", description: "Previous payable cart total in integer Rial (irr)." },
+        current_total: { type: "integer", description: "Refreshed payable cart total in integer Rial (irr)." },
+        currency_code: { type: "string", example: "irr" },
+      },
+      required: ["type", "code", "message", "cart", "quote_revision", "previous_total", "current_total", "currency_code"],
+    },
     Wallet: {
       type: "object",
       additionalProperties: false,

@@ -83,9 +83,20 @@ export const useCompleteCartWithStoreCreditMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (cartId: string) => completeCartWithStoreCredit(cartId),
+    mutationFn: (input: {
+      cartId: string
+      quoteRevision: string
+      fields?: string
+    }) => completeCartWithStoreCredit(input),
     onSuccess: async (response) => {
-      queryClient.setQueryData(queryKeys.wallet.me, { wallet: response.wallet })
+      if (response.status === "quote_changed") {
+        queryClient.setQueryData(queryKeys.carts.current, response.conflict.cart)
+        return
+      }
+
+      queryClient.setQueryData(queryKeys.wallet.me, {
+        wallet: response.data.wallet,
+      })
 
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),

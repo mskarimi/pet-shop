@@ -8,9 +8,17 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 
 type OrderSummarySectionProps = {
   cart: HttpTypes.StoreCart
+  isRefreshingPrices?: boolean
+  hasRefreshError?: boolean
 }
 
-export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
+export function OrderSummarySection({
+  cart,
+  isRefreshingPrices = false,
+  hasRefreshError = false,
+}: OrderSummarySectionProps) {
+  const checkoutDisabled = isRefreshingPrices || hasRefreshError
+
   return (
     <div className="overflow-hidden rounded-[2rem] bg-white shadow-sm ring-1 ring-slate-100">
       <div className="bg-slate-950 p-6 text-white">
@@ -28,16 +36,30 @@ export function OrderSummarySection({ cart }: OrderSummarySectionProps) {
         <CartTotals totals={cart} variant="card" />
 
         <div className="flex flex-col gap-3">
-          <Button
-            asChild
-            size="lg"
-            className="w-full"
-            data-testid="checkout-button"
-          >
-            <LocalizedClientLink href={`/account/checkout`}>
+          {checkoutDisabled ? (
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              disabled
+              isLoading={isRefreshingPrices}
+              loadingContent={t("cart.refreshingPrices")}
+              data-testid="checkout-button"
+            >
               {t("cart.checkout")}
-            </LocalizedClientLink>
-          </Button>
+            </Button>
+          ) : (
+            <Button
+              asChild
+              size="lg"
+              className="w-full"
+              data-testid="checkout-button"
+            >
+              <LocalizedClientLink href={`/account/checkout`}>
+                {t("cart.checkout")}
+              </LocalizedClientLink>
+            </Button>
+          )}
           <Button asChild variant="outline" size="lg" className="w-full">
             <LocalizedClientLink href="/categories">
               {t("cart.continueShopping")}

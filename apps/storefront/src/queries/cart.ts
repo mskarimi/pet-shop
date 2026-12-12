@@ -1,10 +1,16 @@
 "use client"
 
-import { addToCart, deleteLineItem, updateLineItem } from "@lib/data/cart"
+import {
+  addToCart,
+  deleteLineItem,
+  refreshCartPricing,
+  updateLineItem,
+} from "@lib/data/cart"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cartService } from "@lib/api/services/carts"
 import { fulfillmentService } from "@lib/api/services/fulfillment"
 
+import { clearActiveCartQueryState } from "./cart-cache"
 import { currentCartQueryOptions } from "./cart-options"
 import { queryKeys } from "./keys"
 
@@ -105,6 +111,30 @@ const deleteCartLineItem = async (
   }
 
   return deleteLineItem(lineId)
+}
+
+export const useRefreshCartPricingMutation = () => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({
+      cartId,
+      fields,
+    }: {
+      cartId?: string
+      fields?: string
+    }) => refreshCartPricing(cartId, fields),
+    onSuccess: async (result) => {
+      if (result.ok) {
+        await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
+        queryClient.setQueryData(queryKeys.carts.current, result.cart)
+        return
+      }
+      if (result.cleared) {
+        await clearActiveCartQueryState(queryClient)
+      }
+    },
+  })
 }
 
 export const useDeleteCartLineItemMutation = () => {

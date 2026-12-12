@@ -4,6 +4,7 @@ import { sdk } from "@lib/config"
 import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
 import { cartService } from "@lib/api/services/carts"
+import type { RefreshCartPricingResponse } from "@lib/api/services/carts"
 import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { redirect } from "next/navigation"
 import {
@@ -142,6 +143,61 @@ export async function retrieveCart(cartId?: string, fields?: string) {
 
       return null
     })
+}
+
+export type RefreshCartPricingActionResult =
+  | ({ ok: true } & RefreshCartPricingResponse)
+  | {
+      ok: false
+      status?: number
+      code?: string
+      message: string
+      cleared?: boolean
+    }
+
+export async function refreshCartPricing(
+  cartId?: string,
+  fields?: string,
+): Promise<RefreshCartPricingActionResult> {
+  const id = cartId || (await getCartId())
+  if (!id) {
+    return { ok: false, status: 404, code: "cart_not_found", message: "" }
+  }
+
+  const headers = await getStoreRequestHeaders()
+
+  try {
+    const response = await cartService.refreshPricing(
+      id,
+      { fields: fields ?? DEFAULT_CART_FIELDS },
+      { headers },
+    )
+    await revalidateCacheTag(CACHE_TAGS.carts)
+    await revalidateCacheTag(CACHE_TAGS.fulfillment)
+
+    return {
+      ok: true,
+      ...response,
+    }
+  } catch (error: unknown) {
+    const apiError = error instanceof ApiError ? error : null
+    const code = apiError?.code
+    const status = apiError?.status
+    const shouldClear =
+      code === "cart_completed" || isCartNoLongerUsableError(error)
+
+    if (shouldClear) {
+      await clearActiveCart()
+    }
+
+    return {
+      ok: false,
+      status,
+      code,
+      message: apiError?.message || (error instanceof Error ? error.message : ""),
+      cleared: shouldClear,
+    }
+  }
 }
 
 export async function getOrSetCart() {

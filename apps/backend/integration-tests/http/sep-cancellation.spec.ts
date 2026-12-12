@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto"
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils"
 import {
-  createApiKeysWorkflow, createRegionsWorkflow, linkSalesChannelsToApiKeyWorkflow,
+  createApiKeysWorkflow,
+  createRegionsWorkflow,
+  createServiceZonesWorkflow,
+  createShippingOptionsWorkflow,
+  createShippingProfilesWorkflow,
+  createStockLocationsWorkflow,
+  linkSalesChannelsToApiKeyWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
 } from "@medusajs/medusa/core-flows"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
@@ -21,6 +28,7 @@ describe("SEP cancellation through Store and Admin routes", () => {
   let publishableKey: string
   let regionId: string
   let salesChannelId: string
+  let freeShippingOptionId: string
   let adminToken: string
   let operatorId: string
 
@@ -45,6 +53,50 @@ describe("SEP cancellation through Store and Admin routes", () => {
     })
     await linkSalesChannelsToApiKeyWorkflow(container).run({ input: { id: key.id, add: [salesChannelId] } })
     publishableKey = key.token
+    const { result: [location] } = await createStockLocationsWorkflow(container).run({
+      input: { locations: [{ name: `SEP cancel loc ${randomUUID()}` }] },
+    })
+    await linkSalesChannelsToStockLocationWorkflow(container).run({
+      input: { id: location.id, add: [salesChannelId] },
+    })
+    const fulfillment = container.resolve(Modules.FULFILLMENT)
+    const { result: [profile] } = await createShippingProfilesWorkflow(container).run({
+      input: { data: [{ name: `SEP cancel profile ${randomUUID()}`, type: "default" }] },
+    })
+    const fulfillmentSet = await fulfillment.createFulfillmentSets({
+      name: `SEP cancel set ${randomUUID()}`, type: "shipping",
+    })
+    const link = container.resolve(ContainerRegistrationKeys.LINK)
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" },
+    })
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: fulfillmentSet.id },
+    })
+    const { result: [zone] } = await createServiceZonesWorkflow(container).run({
+      input: {
+        data: [{
+          name: `SEP cancel zone ${randomUUID()}`,
+          fulfillment_set_id: fulfillmentSet.id,
+          geo_zones: [{ type: "country", country_code: "ir" }],
+        }],
+      },
+    })
+    const { result: [shippingOption] } = await createShippingOptionsWorkflow(container).run({
+      input: [{
+        name: "Manual test shipping",
+        price_type: "flat",
+        service_zone_id: zone.id,
+        shipping_profile_id: profile.id,
+        provider_id: "manual_manual",
+        type: { label: "Manual", description: "Manual", code: `manual-${randomUUID()}` },
+        prices: [{ region_id: regionId, amount: 0 }],
+        rules: [],
+      }],
+    })
+    freeShippingOptionId = shippingOption.id
     const actor = await container.resolve(Modules.USER).createUsers({ email: `sep-admin-${randomUUID()}@example.test` })
     operatorId = actor.id
     adminToken = token(actor.id, "user")
@@ -76,8 +128,11 @@ describe("SEP cancellation through Store and Admin routes", () => {
       shipping_address: { address_1: "Test address", country_code: "ir" },
       items: [{ title: "SEP cancellation", quantity: 1, unit_price: amount, requires_shipping: false }],
     })
-    await cartService.addShippingMethods(cart.id, [{ name: "Manual test shipping", amount: 0 }])
-    const initiation = await request(`/store/carts/${cart.id}/sep-payment`, auth, {})
+    await cartService.addShippingMethods(cart.id, [{ name: "Manual test shipping", shipping_option_id: freeShippingOptionId, amount: 0 }])
+    const refresh = await request(`/store/carts/${cart.id}/refresh-pricing`, auth, {})
+    expect(refresh.status).toBe(200)
+    const { quote_revision } = await refresh.json()
+    const initiation = await request(`/store/carts/${cart.id}/sep-payment`, auth, { quote_revision })
     expect(initiation.status).toBe(200)
     const { result_id: id, payment_url: link } = await initiation.json()
     const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })

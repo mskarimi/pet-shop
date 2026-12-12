@@ -2,8 +2,14 @@
 
 import { clearActiveCartIfMatching } from "./cart"
 
+import { ApiError } from "@lib/api"
+import {
+  isCartQuoteConflictPayload,
+  type CartQuoteConflictPayload,
+} from "@lib/api/services/carts"
 import { customerWalletService, walletService } from "@lib/api/services/wallet"
 import type {
+  CompleteCartWithStoreCreditResponse,
   StoreCreditAccountListParams,
   WalletTopUpInitiateInput,
   WalletTransactionsParams,
@@ -84,24 +90,62 @@ export const listWalletTopUps = async () => {
     .catch((err) => medusaError(err))
 }
 
-export const completeCartWithStoreCredit = async (cartId: string) => {
+export type CompleteCartWithStoreCreditActionResult =
+  | {
+      status: "completed"
+      data: CompleteCartWithStoreCreditResponse
+    }
+  | {
+      status: "quote_changed"
+      conflict: CartQuoteConflictPayload
+    }
+
+export const completeCartWithStoreCredit = async ({
+  cartId,
+  quoteRevision,
+  fields,
+}: {
+  cartId: string
+  quoteRevision: string
+  fields?: string
+}): Promise<CompleteCartWithStoreCreditActionResult> => {
   const headers = await getStoreRequestHeaders()
 
-  return customerWalletService
-    .completeCartWithStoreCredit(
+  try {
+    const response = await customerWalletService.completeCartWithStoreCredit(
       cartId,
-      { reason: "wallet_payment" },
-      { headers },
+      { reason: "wallet_payment", quote_revision: quoteRevision },
+      {
+        headers,
+        params: fields ? { fields } : undefined,
+      },
     )
-    .then(async (response) => {
-      if (response.success && response.order_id && response.cart_id === cartId) {
-        await clearActiveCartIfMatching(cartId)
-      }
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      await revalidateCacheTag(CACHE_TAGS.wallet)
+    if (response.success && response.order_id && response.cart_id === cartId) {
+      await clearActiveCartIfMatching(cartId)
+    }
+    await revalidateCacheTag(CACHE_TAGS.carts)
+    await revalidateCacheTag(CACHE_TAGS.customers)
+    await revalidateCacheTag(CACHE_TAGS.wallet)
 
-      return response
-    })
-    .catch((err) => medusaError(err))
+    return {
+      status: "completed",
+      data: response,
+    }
+  } catch (err: unknown) {
+    if (
+      err instanceof ApiError &&
+      err.status === 409 &&
+      isCartQuoteConflictPayload(err.details)
+    ) {
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      return {
+        status: "quote_changed",
+        conflict: err.details,
+      }
+    }
+    if (err instanceof ApiError) {
+      throw new Error(err.message)
+    }
+    return medusaError(err)
+  }
 }

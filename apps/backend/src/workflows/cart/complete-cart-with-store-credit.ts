@@ -24,12 +24,21 @@ import { ensureCheckoutEmail } from "./checkout-email"
 import { withCustomerWallet } from "../../modules/wallet-top-up/wallet-lock"
 import { readCompletedCheckout } from "./completed-checkout"
 import { activeCheckoutForMutation, checkoutAdmissions, checkoutOwner, paymentInProgress, withCartAdmission } from "./admission"
+import {
+  buildQuoteConflictPayload,
+  type CartQuoteConflictPayload,
+  computeCartQuoteRevision,
+  loadCartForQuote,
+  QUOTE_REVISION_REQUIRED_MESSAGE,
+  repriceCartUnderAdmissionLock,
+} from "./cart-quote"
 
-type Input = { cart_id: string; customer_id: string; reason?: string }
+type Input = { cart_id: string; customer_id: string; reason?: string; quote_revision?: string; cart_fields?: string[] }
 
 type Output = {
   success: boolean
   checkout_outcome?: Awaited<ReturnType<typeof readCompletedCheckout>>
+  quote_conflict?: CartQuoteConflictPayload
   cart_id: string
   order_id: string | null
   order: unknown
@@ -321,11 +330,31 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "پرداخت ترکیبی با کیف پول پشتیبانی نمی‌شود.")
     }
 
+    const quoteRevision = input.quote_revision?.trim()
+    if (!quoteRevision) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, QUOTE_REVISION_REQUIRED_MESSAGE, "quote_revision_required")
+    }
+
+    await ensureCheckoutEmail(container, query, { id: cart.id, email: cart.email, metadata: cart.metadata }, input.customer_id)
+    const reprice = await repriceCartUnderAdmissionLock(container, cart.id)
+    const repricedCart = await loadCheckoutCart(query, input.cart_id)
+    if (!repricedCart) throw new MedusaError(MedusaError.Types.NOT_FOUND, "سبد خرید پیدا نشد.")
+    validateCartForWalletCompletion(repricedCart, input.customer_id)
+
+    if (reprice.quote_revision !== quoteRevision) {
+      const quote_conflict = await buildQuoteConflictPayload(container, {
+        cartId: cart.id,
+        reprice,
+        cartFields: input.cart_fields,
+      })
+      return { completed: false, conflict: true, quote_conflict } as const
+    }
+
     const admission = await admissions.createCheckoutAdmissions({
       cart_id: input.cart_id, customer_id: input.customer_id, currency_code: "irr",
       method: "wallet", status: "reserved",
     })
-    return { completed: false, cart, admission } as const
+    return { completed: false, conflict: false, cart: repricedCart, admission, quoteRevision } as const
   })
 
   if (checkout.completed) {
@@ -341,7 +370,20 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
     })
   }
 
-  const { admission, cart } = checkout
+  if (checkout.conflict) {
+    const accounts = await listWalletAccounts(container, input.customer_id)
+    return new StepResponse<Output>({
+      success: false,
+      quote_conflict: checkout.quote_conflict,
+      cart_id: input.cart_id,
+      order_id: null,
+      order: null,
+      already_completed: false,
+      wallet: normalizeWallet(accounts, checkout.quote_conflict.currency_code),
+    })
+  }
+
+  const { admission, cart, quoteRevision } = checkout
   let mayRelease = false
   try {
     return await withCustomerWallet(container, input.customer_id, admission.currency_code, async () => {
@@ -367,10 +409,36 @@ const completeWithStoreCreditStep = createStep("complete-cart-with-store-credit-
       let payableCart = cartWithEmail
       if (existingLineIds.length) {
         mayRelease = false
+        const previousTotal = toNumber(cartWithEmail.total)
         await deleteCartCreditLinesWorkflow(container).run({ input: { id: existingLineIds } })
-        await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartWithEmail.id } })
+        await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartWithEmail.id, force_refresh: true } })
         const refreshed = await loadCheckoutCart(query, cartWithEmail.id)
         if (!refreshed || refreshed.credit_lines?.length) throw paymentInProgress()
+        const refreshedQuoteCart = await loadCartForQuote(container, cartWithEmail.id)
+        if (refreshedQuoteCart && computeCartQuoteRevision(refreshedQuoteCart) !== quoteRevision) {
+          const quote_conflict = await buildQuoteConflictPayload(container, {
+            cartId: cartWithEmail.id,
+            reprice: {
+              cart: refreshedQuoteCart,
+              quote_revision: computeCartQuoteRevision(refreshedQuoteCart),
+              changed: true,
+              previous_total: previousTotal,
+              current_total: toNumber(refreshedQuoteCart.total),
+              currency_code: (refreshedQuoteCart.currency_code ?? "irr").toLowerCase(),
+            },
+            cartFields: input.cart_fields,
+          })
+          await admissions.updateCheckoutAdmissions({ id: admission.id, status: "released", active: false })
+          return new StepResponse<Output>({
+            success: false,
+            quote_conflict,
+            cart_id: cartWithEmail.id,
+            order_id: null,
+            order: null,
+            already_completed: false,
+            wallet: normalizeWallet(await listWalletAccounts(container, input.customer_id), cart.currency_code),
+          })
+        }
         payableCart = refreshed
         mayRelease = true
       }

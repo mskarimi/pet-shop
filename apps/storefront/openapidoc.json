@@ -37400,7 +37400,7 @@
           "Store API (custom)"
         ],
         "summary": "Complete a cart fully with wallet/store credit",
-        "description": "Customer-authenticated full-wallet checkout endpoint. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. It does not start Jibimo, create mock Jibimo transactions, manually mutate wallet balances, or manually create orders. Completed carts with an existing order are returned idempotently.",
+        "description": "Customer-authenticated full-wallet checkout endpoint. For new submissions, it requires quote_revision, reprices the cart under the admission lock, and returns 409 CartQuoteConflictResponse if line prices or payable totals changed before locking the wallet or creating debits. It validates cart ownership and checkout readiness, removes stale store-credit lines, applies exactly enough @medusajs/loyalty-plugin store credit, verifies the remaining payable total is zero, and completes the cart through Medusa completeCartWorkflow. Completed carts with an existing order are returned idempotently without repricing.",
         "parameters": [
           {
             "name": "cart_id",
@@ -37409,6 +37409,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional Medusa cart field projection used in 409 CartQuoteConflictResponse."
           }
         ],
         "requestBody": {
@@ -37443,7 +37452,7 @@
             }
           },
           "400": {
-            "description": "Completed cart without order, empty cart, missing address/shipping info, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
+            "description": "Completed cart without order, empty cart, missing address/shipping info, missing quote_revision, unavailable price, insufficient wallet balance, currency mismatch, wallet apply failure, or completion failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37482,6 +37491,23 @@
               }
             }
           },
+          "409": {
+            "description": "Quote changed (returns refreshed cart and quote_revision) or active checkout in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CartQuoteConflictResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "default": {
             "description": "Unexpected error response.",
             "content": {
@@ -37502,7 +37528,7 @@
           "Store API (custom)"
         ],
         "summary": "Start or resume a SEP payment",
-        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Starts a new SEP payment or resumes an active/completed attempt. New submissions require quote_revision, reprice the cart under the admission lock, and return 409 CartQuoteConflictResponse with the refreshed cart when line prices or payable totals changed. Active attempts and completed carts return their persisted state without repricing.",
         "parameters": [
           {
             "name": "cart_id",
@@ -37511,8 +37537,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional Medusa cart field projection used in 409 CartQuoteConflictResponse."
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSepPaymentInput"
+              }
+            }
+          }
+        },
         "security": [
           {
             "customerBearerAuth": []
@@ -37559,7 +37604,7 @@
             }
           },
           "400": {
-            "description": "The cart is not payable.",
+            "description": "The cart is not payable, quote_revision is missing, or a variant price is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -37589,11 +37634,18 @@
             }
           },
           "409": {
-            "description": "The checkout is in progress or under review.",
+            "description": "Quote changed (returns refreshed cart and quote_revision), or the checkout is in progress or under review.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CartQuoteConflictResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -38402,6 +38454,132 @@
           },
           "404": {
             "description": "Resource not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/store/carts/{id}/refresh-pricing": {
+      "post": {
+        "tags": [
+          "Cart",
+          "Store API (custom)"
+        ],
+        "summary": "Reprice an open cart from authoritative catalog prices",
+        "description": "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts require a matching publishable key sales channel; customer-owned carts require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional Medusa cart field projection."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "publishableApiKey": []
+          },
+          {
+            "customerBearerAuth": [],
+            "publishableApiKey": []
+          },
+          {
+            "customerSession": [],
+            "publishableApiKey": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refreshed cart and authoritative quote revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshCartPricingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unavailable variant price or invalid cart state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required for customer-owned carts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cart belongs to a different customer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Cart not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cart is already completed or has an active checkout attempt.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40583,8 +40761,8 @@
         "tags": [
           "Payment"
         ],
-        "summary": "POST /store/payment-collections/{id}/payment-sessions",
-        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "summary": "Create a payment session for a cart payment collection",
+        "description": "Creates a payment session on a cart payment collection under the cart admission guard. Rejects direct SEP creation (use /store/carts/{cart_id}/sep-payment). When legacy Jibimo (pp_jibimo_jibimo) is enabled, requires data.quote_revision, reprices the cart under the lock, and returns 409 CartQuoteConflictResponse if any line price or payable total changed.",
         "parameters": [
           {
             "name": "id",
@@ -40595,12 +40773,57 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "provider_id"
+                ],
+                "properties": {
+                  "provider_id": {
+                    "type": "string"
+                  },
+                  "data": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "properties": {
+                      "cart_id": {
+                        "type": "string"
+                      },
+                      "quote_revision": {
+                        "type": "string",
+                        "description": "Reviewed cart quote revision required when provider_id is pp_jibimo_jibimo."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "publishableApiKey": []
+          },
+          {
+            "customerBearerAuth": [],
+            "publishableApiKey": []
+          },
+          {
+            "customerSession": [],
+            "publishableApiKey": []
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
+            "description": "Payment collection with created payment session."
           },
           "400": {
-            "description": "Validation error.",
+            "description": "Validation error, missing quote_revision, or unavailable price.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40610,7 +40833,7 @@
             }
           },
           "401": {
-            "description": "Authentication is missing or invalid.",
+            "description": "Authentication is required for customer-owned carts.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40620,7 +40843,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal is not allowed to access this resource.",
+            "description": "Cart ownership mismatch or direct SEP payment session creation denied.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40630,11 +40853,28 @@
             }
           },
           "404": {
-            "description": "Resource not found.",
+            "description": "Payment collection or cart not found.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Quote changed (returns refreshed cart and quote_revision), active checkout in progress, or cart already completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CartQuoteConflictResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
                 }
               }
             }
@@ -43208,6 +43448,17 @@
           "cart"
         ]
       },
+      "StartSepPaymentInput": {
+        "type": "object",
+        "properties": {
+          "quote_revision": {
+            "description": "Reviewed cart quote revision required for new SEP payment submissions.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
       "CompleteCartWithStoreCreditInput": {
         "type": "object",
         "properties": {
@@ -43215,8 +43466,87 @@
             "description": "Optional audit/debug reason. Defaults to wallet_payment.",
             "type": "string",
             "maxLength": 255
+          },
+          "quote_revision": {
+            "description": "Reviewed cart quote revision required for new wallet checkout submissions.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
           }
         }
+      },
+      "RefreshCartPricingResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cart": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "quote_revision": {
+            "type": "string",
+            "example": "cqv1_0123456789abcdef"
+          },
+          "price_changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cart",
+          "quote_revision",
+          "price_changed"
+        ]
+      },
+      "CartQuoteConflictResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "conflict"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "cart_price_changed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "cart": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "quote_revision": {
+            "type": "string",
+            "example": "cqv1_0123456789abcdef"
+          },
+          "previous_total": {
+            "type": "integer",
+            "description": "Previous payable cart total in integer Rial (irr)."
+          },
+          "current_total": {
+            "type": "integer",
+            "description": "Refreshed payable cart total in integer Rial (irr)."
+          },
+          "currency_code": {
+            "type": "string",
+            "example": "irr"
+          }
+        },
+        "required": [
+          "type",
+          "code",
+          "message",
+          "cart",
+          "quote_revision",
+          "previous_total",
+          "current_total",
+          "currency_code"
+        ]
       },
       "Wallet": {
         "type": "object",

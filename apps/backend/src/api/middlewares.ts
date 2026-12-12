@@ -4,11 +4,15 @@ import {
   validateAndTransformBody,
   validateAndTransformQuery,
 } from "@medusajs/framework/http";
+import { retrieveTransformQueryConfig } from "@medusajs/medusa/api/store/carts/query-config";
+import { StoreGetCartsCart } from "@medusajs/medusa/api/store/carts/validators";
 import swaggerUi from "swagger-ui-express";
 
 import { createOpenApiDocument, isApiDocsEnabled } from "./openapi";
 import { StoreCancelOrderToWallet } from "./store/orders/[id]/cancel-to-wallet/validators";
 import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/complete-with-store-credit/validators";
+import { StoreRefreshCartPricing } from "./store/carts/[id]/refresh-pricing/validators";
+import { StoreStartSepPayment } from "./store/carts/[cart_id]/sep-payment/validators";
 import { StoreWalletTopUpInitiate } from "./store/wallet/top-up/initiate/validators";
 import { StoreGetWalletTransactions } from "./store/customers/me/wallet/transactions/validators";
 
@@ -64,8 +68,28 @@ export default defineMiddlewares({
     },
     {
       method: ["POST"],
+      matcher: "/store/carts/:id/refresh-pricing",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+        validateAndTransformBody(StoreRefreshCartPricing),
+        validateAndTransformQuery(StoreGetCartsCart, retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      method: ["POST"],
       matcher: "/store/carts/:cart_id/sep-payment",
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(StoreStartSepPayment),
+        validateAndTransformQuery(StoreGetCartsCart, retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      method: ["POST"],
+      matcher: "/store/payment-collections/:id/payment-sessions",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true }),
+      ],
     },
     {
       method: ["GET"],
@@ -122,6 +146,7 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("customer", ["session", "bearer"]),
         validateAndTransformBody(StoreCompleteCartWithStoreCredit),
+        validateAndTransformQuery(StoreGetCartsCart, retrieveTransformQueryConfig),
       ],
     },
     {

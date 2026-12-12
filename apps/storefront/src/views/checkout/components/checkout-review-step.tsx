@@ -7,18 +7,29 @@ import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { CheckoutPreviewItem } from "./checkout-preview-item"
 
+type QuoteNotice = {
+  title: string
+  message: string
+  tone: "warning" | "info"
+}
+
 type CheckoutReviewStepProps = {
   items: HttpTypes.StoreCartLineItem[]
   currencyCode: string
   itemQuantities: Record<string, number>
   canPay: boolean
   paymentError: string | null
+  refreshError: string | null
+  isRefreshingQuote: boolean
+  hasPendingEdits: boolean
+  quoteChangeNotice: QuoteNotice | null
   paymentMethodSelector: ReactNode
   isPlacingOrder: boolean
   placingOrderText: string
   isUpdatingLine: boolean
   isDeletingLine: boolean
   onBack: () => void
+  onRetryRefresh: () => void
   onQuantityChange: (lineId: string, quantity: number) => void
   onDeleteLine: (lineId: string) => void
   onPayment: () => void
@@ -30,12 +41,17 @@ export function CheckoutReviewStep({
   itemQuantities,
   canPay,
   paymentError,
+  refreshError,
+  isRefreshingQuote,
+  hasPendingEdits,
+  quoteChangeNotice,
   paymentMethodSelector,
   isPlacingOrder,
   placingOrderText,
   isUpdatingLine,
   isDeletingLine,
   onBack,
+  onRetryRefresh,
   onQuantityChange,
   onDeleteLine,
   onPayment,
@@ -75,13 +91,55 @@ export function CheckoutReviewStep({
 
       {paymentMethodSelector}
 
-      {!canPay ? (
+      {isRefreshingQuote ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-semibold leading-6 text-slate-700"
+        >
+          {t("checkout.reviewStep.refreshingQuote")}
+        </p>
+      ) : null}
+      {!isRefreshingQuote && refreshError ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold leading-6 text-rose-700 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p>{refreshError}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onRetryRefresh}
+          >
+            {t("checkout.reviewStep.retryRefresh")}
+          </Button>
+        </div>
+      ) : null}
+      {quoteChangeNotice ? (
+        <div
+          role="alert"
+          className={
+            quoteChangeNotice.tone === "warning"
+              ? "space-y-1 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-start text-sm leading-6 text-amber-900"
+              : "space-y-1 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-start text-sm leading-6 text-emerald-900"
+          }
+        >
+          <p className="font-black">{quoteChangeNotice.title}</p>
+          <p className="font-semibold">{quoteChangeNotice.message}</p>
+        </div>
+      ) : null}
+      {!canPay && !isRefreshingQuote && !refreshError ? (
         <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-700">
-          {t("checkout.reviewStep.paymentTodo")}
+          {hasPendingEdits
+            ? t("checkout.reviewStep.pendingUpdateDisabled")
+            : t("checkout.reviewStep.paymentTodo")}
         </p>
       ) : null}
       {paymentError ? (
-        <p className="rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-600">
+        <p
+          role="alert"
+          className="rounded-2xl bg-rose-50 p-3 text-sm font-semibold text-rose-600"
+        >
           {paymentError}
         </p>
       ) : null}
@@ -89,7 +147,7 @@ export function CheckoutReviewStep({
         <Button
           size="lg"
           className="w-full rounded-2xl bg-emerald-700 hover:bg-emerald-800"
-          disabled={!canPay || isPlacingOrder || isUpdatingLine}
+          disabled={!canPay || isPlacingOrder || isUpdatingLine || isRefreshingQuote}
           isLoading={isPlacingOrder}
           onClick={onPayment}
           loadingContent={placingOrderText}

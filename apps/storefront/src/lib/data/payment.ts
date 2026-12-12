@@ -1,8 +1,13 @@
 "use server"
 
+import { ApiError } from "@lib/api"
+import {
+  isCartQuoteConflictPayload,
+  type CartQuoteConflictPayload,
+} from "@lib/api/services/carts"
 import { paymentService } from "@lib/api/services/payment"
 import { clearActiveCartIfMatching } from "./cart"
-import { getStoreRequestHeaders } from "./cookies"
+import { CACHE_TAGS, getStoreRequestHeaders, revalidateCacheTag } from "./cookies"
 
 export const listCartPaymentMethods = async (regionId: string) => {
   const headers = await getStoreRequestHeaders()
@@ -32,12 +37,107 @@ export async function clearConfirmedPaymentCart(resultId: string) {
   return clearActiveCartIfMatching(result.payment.cart_id)
 }
 
-export async function initiateSepCheckout(cartId: string) {
+export type InitiateSepCheckoutResult =
+  | ({
+      status: "ready" | "pending" | "completed"
+      result_id: string | null
+      payment_url: string | null
+      checkout_outcome?: Awaited<ReturnType<typeof paymentService.initiateSepPayment>>["checkout_outcome"]
+    })
+  | {
+      status: "quote_changed"
+      conflict: CartQuoteConflictPayload
+    }
+
+export async function initiateSepCheckout(
+  cartId: string,
+  quoteRevision?: string,
+  fields?: string,
+): Promise<InitiateSepCheckoutResult> {
   const headers = await getStoreRequestHeaders()
-  const response = await paymentService.initiateSepPayment(cartId, { headers })
-  const outcome = response.checkout_outcome
-  if (outcome?.method === "wallet" && outcome.status === "confirmed" && outcome.order_id) {
-    await clearActiveCartIfMatching(cartId)
+  try {
+    const response = await paymentService.initiateSepPayment(
+      cartId,
+      quoteRevision ? { quote_revision: quoteRevision } : {},
+      {
+        headers,
+        params: fields ? { fields } : undefined,
+      },
+    )
+    const outcome = response.checkout_outcome
+    if (outcome?.method === "wallet" && outcome.status === "confirmed" && outcome.order_id) {
+      await clearActiveCartIfMatching(cartId)
+    }
+    return response
+  } catch (error: unknown) {
+    if (
+      error instanceof ApiError &&
+      error.status === 409 &&
+      isCartQuoteConflictPayload(error.details)
+    ) {
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      return {
+        status: "quote_changed",
+        conflict: error.details,
+      }
+    }
+    throw error
   }
-  return response
+}
+
+export type InitiateJibimoSessionResult =
+  | {
+      status: "ready"
+      payment_url: string
+    }
+  | {
+      status: "quote_changed"
+      conflict: CartQuoteConflictPayload
+    }
+
+export async function initiateJibimoCheckoutSession(
+  paymentCollectionId: string,
+  cartId: string,
+  quoteRevision: string,
+): Promise<InitiateJibimoSessionResult> {
+  const headers = await getStoreRequestHeaders()
+  try {
+    const paymentResponse = await paymentService.initiatePaymentSession(
+      paymentCollectionId,
+      {
+        provider_id: "pp_jibimo_jibimo",
+        data: { cart_id: cartId, quote_revision: quoteRevision },
+      },
+      {
+        headers,
+        params: { fields: "*payment_sessions" },
+      },
+    )
+    const paymentUrl =
+      paymentResponse.payment_collection?.payment_sessions?.find(
+        (session) => session.provider_id === "pp_jibimo_jibimo",
+      )?.data?.payment_url
+
+    if (typeof paymentUrl !== "string" || !paymentUrl) {
+      throw new Error("Missing Jibimo payment URL")
+    }
+
+    return {
+      status: "ready",
+      payment_url: paymentUrl,
+    }
+  } catch (error: unknown) {
+    if (
+      error instanceof ApiError &&
+      error.status === 409 &&
+      isCartQuoteConflictPayload(error.details)
+    ) {
+      await revalidateCacheTag(CACHE_TAGS.carts)
+      return {
+        status: "quote_changed",
+        conflict: error.details,
+      }
+    }
+    throw error
+  }
 }

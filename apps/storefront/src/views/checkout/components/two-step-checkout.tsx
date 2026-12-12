@@ -1,11 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
+import type { CartQuoteConflictPayload } from "@lib/api/services/carts"
 import type { CompletedCheckoutOutcome } from "@lib/api/services/payment"
-import { initiateSepCheckout } from "@lib/data/payment"
+import {
+  initiateJibimoCheckoutSession,
+  initiateSepCheckout,
+} from "@lib/data/payment"
+import { convertToLocale } from "@lib/util/money"
 import { usePaymentProvidersQuery } from "@queries/payment"
 import { useTranslate } from "@lib/i18n/client"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -14,6 +19,7 @@ import { useCustomerQuery } from "@queries/customers"
 import {
   useCurrentCartQuery,
   useDeleteCartLineItemMutation,
+  useRefreshCartPricingMutation,
   useUpdateCartLineItemMutation,
 } from "@queries/cart"
 import {
@@ -26,9 +32,9 @@ import { queryKeys } from "@queries/keys"
 
 import {
   applyCheckoutAddress,
+  CHECKOUT_CART_FIELDS,
   ensureFreeShippingMethod,
   ensurePaymentCollection,
-  initiateCheckoutPaymentSession,
   retrieveCheckoutCart,
 } from "../services"
 import { CheckoutAddressStep } from "./checkout-address-step"
@@ -64,6 +70,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const queryClient = useQueryClient()
   const updateLine = useUpdateCartLineItemMutation()
   const deleteLine = useDeleteCartLineItemMutation()
+  const refreshPricing = useRefreshCartPricingMutation()
+  const { mutateAsync: mutateUpdateLine, isPending: isUpdatingLine } = updateLine
+  const { mutateAsync: mutateDeleteLine, isPending: isDeletingLine } = deleteLine
+  const { mutateAsync: mutateRefreshPricing, isPending: isRefreshingQuote } = refreshPricing
   const walletQuery = useCustomerWalletQuery()
   const completeWithStoreCredit = useCompleteCartWithStoreCreditMutation()
   const [step, setStep] = useState<CheckoutStep>("address")
@@ -73,18 +83,31 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const [addressError, setAddressError] = useState<string | null>(null)
   const [addressLoading, setAddressLoading] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [refreshError, setRefreshError] = useState<string | null>(null)
+  const [quoteRevision, setQuoteRevision] = useState<string | null>(null)
+  const [quoteChangeNotice, setQuoteChangeNotice] = useState<{
+    title: string
+    message: string
+    tone: "warning" | "info"
+  } | null>(null)
   const [preferredPaymentMethod, setSelectedPaymentMethod] =
     useState<CheckoutPaymentMethod | null>(null)
   const [draftQuantities, setDraftQuantities] = useState<
     Record<string, number>
   >({})
+  const refreshRequestIdRef = useRef(0)
+  const draftQuantitiesRef = useRef(draftQuantities)
+  draftQuantitiesRef.current = draftQuantities
 
   const activeCart = hydratedCart ?? cart
   const activeCustomer = hydratedCustomer ?? customer
-  const addresses = activeCustomer.addresses ?? []
+  const addresses = useMemo(
+    () => activeCustomer.addresses ?? [],
+    [activeCustomer.addresses],
+  )
   const selectedAddress = addresses.find(({ id }) => id === selectedAddressId)
   const currencyCode = activeCart.currency_code ?? "irr"
-  const items = activeCart.items ?? []
+  const items = useMemo(() => activeCart.items ?? [], [activeCart.items])
 
   const payableAmount = activeCart.total ?? null
   const isAuthenticated = Boolean(activeCustomer.id)
@@ -115,8 +138,61 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     ? preferredPaymentMethod
     : availableMethods[0] ?? null
   const hasPendingEdits = items.some(({ id, quantity }) => draftQuantities[id] !== undefined && draftQuantities[id] !== quantity)
-    || updateLine.isPending || deleteLine.isPending
-  const canPay = items.length > 0 && !hasPendingEdits && !completeWithStoreCredit.isPending && selectedPaymentMethod !== null
+    || isUpdatingLine || isDeletingLine
+  const canPay =
+    items.length > 0 &&
+    !hasPendingEdits &&
+    !isRefreshingQuote &&
+    !refreshError &&
+    quoteRevision !== null &&
+    !completeWithStoreCredit.isPending &&
+    selectedPaymentMethod !== null
+
+  const refreshReviewQuote = useCallback(
+    async (cartId: string, options?: { showRefreshedNotice?: boolean }) => {
+      const requestId = ++refreshRequestIdRef.current
+      setRefreshError(null)
+      setQuoteRevision(null)
+
+      try {
+        const result = await mutateRefreshPricing({
+          cartId,
+          fields: CHECKOUT_CART_FIELDS,
+        })
+
+        if (requestId !== refreshRequestIdRef.current) {
+          return
+        }
+
+        if (!result.ok) {
+          setQuoteRevision(null)
+          setRefreshError(result.message || t("checkout.reviewStep.refreshFailed"))
+          return
+        }
+
+        setQuoteRevision(result.quote_revision)
+        setRefreshError(null)
+        if (options?.showRefreshedNotice && result.price_changed) {
+          setQuoteChangeNotice({
+            title: t("checkout.reviewStep.priceChangedTitle"),
+            message: t("checkout.reviewStep.pricesRefreshedNotice"),
+            tone: "info",
+          })
+        }
+      } catch (error) {
+        if (requestId !== refreshRequestIdRef.current) {
+          return
+        }
+        setQuoteRevision(null)
+        setRefreshError(
+          error instanceof Error && error.message
+            ? error.message
+            : t("checkout.reviewStep.refreshFailed"),
+        )
+      }
+    },
+    [mutateRefreshPricing, t],
+  )
 
   useEffect(() => {
     const hasSelectedAddress = addresses.some(
@@ -136,12 +212,40 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           return
         }
 
-        updateLine.mutate({ cartId: activeCart.id, lineId, quantity })
+        setQuoteRevision(null)
+        setQuoteChangeNotice(null)
+        setPaymentError(null)
+        setRefreshError(null)
+
+        void mutateUpdateLine({ cartId: activeCart.id, lineId, quantity })
+          .then(() => {
+            const latestDrafts = { ...draftQuantitiesRef.current }
+            if (latestDrafts[lineId] === quantity) {
+              delete latestDrafts[lineId]
+              setDraftQuantities(latestDrafts)
+            }
+            const stillHasDrafts = items.some(
+              (item) =>
+                item.id !== lineId &&
+                latestDrafts[item.id] !== undefined &&
+                latestDrafts[item.id] !== item.quantity,
+            )
+            if (!stillHasDrafts) {
+              void refreshReviewQuote(activeCart.id)
+            }
+          })
+          .catch((error: unknown) => {
+            setRefreshError(
+              error instanceof Error && error.message
+                ? error.message
+                : t("checkout.reviewStep.refreshFailed"),
+            )
+          })
       }, DEBOUNCE_MS),
     )
 
     return () => timers.forEach(window.clearTimeout)
-  }, [activeCart.id, draftQuantities, items, updateLine])
+  }, [activeCart.id, draftQuantities, items, mutateUpdateLine, refreshReviewQuote, t])
 
   const itemQuantities = useMemo(
     () =>
@@ -165,22 +269,99 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       selectedAddress,
       activeCustomer.email,
     )
-    setAddressLoading(false)
 
     if (result.error) {
+      setAddressLoading(false)
       setAddressError(result.error)
       return
     }
 
-    setStep("review")
+    try {
+      const addressCart = await retrieveCheckoutCart(activeCart.id)
+      if (!addressCart) {
+        throw new Error(t("checkout.missingCart"))
+      }
+
+      const preparedCart = addressCart.completed_at
+        ? addressCart
+        : await ensureFreeShippingMethod(
+            activeCart.id,
+            {
+              shippingAddressRequired: t("checkout.shippingAddressRequired"),
+              shippingOptionsUnavailable: t("checkout.shippingOptionsUnavailable"),
+              freeShippingMethodNotFound: t("checkout.freeShippingMethodNotFound"),
+              shippingPreparationFailed: t("checkout.shippingPreparationFailed"),
+            },
+            addressCart,
+          )
+
+      if (!preparedCart.completed_at && !preparedCart.shipping_methods?.length) {
+        throw new Error(t("checkout.cartNotReadyForPayment"))
+      }
+
+      queryClient.setQueryData(queryKeys.carts.current, preparedCart)
+      setAddressLoading(false)
+      setQuoteRevision(null)
+      setQuoteChangeNotice(null)
+      setPaymentError(null)
+      setRefreshError(null)
+      setStep("review")
+      void refreshReviewQuote(preparedCart.id, { showRefreshedNotice: true })
+    } catch (error) {
+      setAddressLoading(false)
+      setAddressError(
+        error instanceof Error && error.message
+          ? error.message
+          : t("checkout.shippingPreparationFailed"),
+      )
+    }
   }
 
   const handleQuantityChange = (lineId: string, quantity: number) => {
     if (quantity < 1) return
+    setQuoteRevision(null)
+    setQuoteChangeNotice(null)
+    setPaymentError(null)
+    setRefreshError(null)
     setDraftQuantities((current) => ({ ...current, [lineId]: quantity }))
   }
 
-  const paymentMutation = useMutation({
+  const handleDeleteLine = (lineId: string) => {
+    const remainingCount = items.filter((item) => item.id !== lineId).length
+    setQuoteRevision(null)
+    setQuoteChangeNotice(null)
+    setPaymentError(null)
+    setRefreshError(null)
+    setDraftQuantities((current) => {
+      if (!(lineId in current)) return current
+      const next = { ...current }
+      delete next[lineId]
+      return next
+    })
+    void mutateDeleteLine({ cartId: activeCart.id, lineId })
+      .then(() => {
+        if (remainingCount > 0) {
+          void refreshReviewQuote(activeCart.id)
+        }
+      })
+      .catch((error: unknown) => {
+        setRefreshError(
+          error instanceof Error && error.message
+            ? error.message
+            : t("checkout.reviewStep.refreshFailed"),
+        )
+      })
+  }
+
+  type PaymentMutationOutcome =
+    | { kind: "redirect"; url: string }
+    | {
+        kind: "quote_changed"
+        conflict: CartQuoteConflictPayload
+        submittedTotal: number | null
+      }
+
+  const paymentMutation = useMutation<PaymentMutationOutcome>({
     mutationFn: async () => {
       if (!activeCart?.id) {
         throw new Error(t("checkout.missingCart"))
@@ -193,6 +374,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       if (!selectedAddress) {
         throw new Error(t("checkout.missingAddress"))
       }
+
+      if (!quoteRevision) {
+        throw new Error(t("checkout.reviewStep.refreshFailed"))
+      }
+
+      const submittedRevision = quoteRevision
+      const submittedTotal = typeof activeCart.total === "number" ? activeCart.total : null
 
       const addressCart = await retrieveCheckoutCart(activeCart.id)
 
@@ -232,10 +420,23 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           }
         }
 
-        const walletResult = await completeWithStoreCredit.mutateAsync(preparedCart.id)
+        const walletActionResult = await completeWithStoreCredit.mutateAsync({
+          cartId: preparedCart.id,
+          quoteRevision: submittedRevision,
+          fields: CHECKOUT_CART_FIELDS,
+        })
+        if (walletActionResult.status === "quote_changed") {
+          return {
+            kind: "quote_changed",
+            conflict: walletActionResult.conflict,
+            submittedTotal,
+          }
+        }
+
+        const walletResult = walletActionResult.data
         if (walletResult.checkout_outcome) {
           const url = completedCheckoutUrl(walletResult.checkout_outcome)
-          if (url) return url
+          if (url) return { kind: "redirect", url }
           throw new Error(t(`paymentResult.${walletResult.checkout_outcome.status === "review" ? "review" : "pending"}Description`))
         }
 
@@ -243,18 +444,33 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         if (!walletResult.success || !orderId) {
           throw new Error(t("checkout.paymentMethod.walletFailed"))
         }
-        return walletResultUrl(orderId)
+        return { kind: "redirect", url: walletResultUrl(orderId) }
       }
 
       if (selectedPaymentMethod === "sep") {
-        const result = await initiateSepCheckout(preparedCart.id)
+        const result = await initiateSepCheckout(
+          preparedCart.id,
+          submittedRevision,
+          CHECKOUT_CART_FIELDS,
+        )
+        if (result.status === "quote_changed") {
+          return {
+            kind: "quote_changed",
+            conflict: result.conflict,
+            submittedTotal,
+          }
+        }
         if (result.checkout_outcome) {
           const url = completedCheckoutUrl(result.checkout_outcome)
-          if (url) return url
+          if (url) return { kind: "redirect", url }
           throw new Error(t(`paymentResult.${result.checkout_outcome.status === "review" ? "review" : "pending"}Description`))
         }
-        if (result.status === "ready" && result.payment_url) return result.payment_url
-        if (result.result_id) return paymentResultUrl(result.result_id)
+        if (result.status === "ready" && result.payment_url) {
+          return { kind: "redirect", url: result.payment_url }
+        }
+        if (result.result_id) {
+          return { kind: "redirect", url: paymentResultUrl(result.result_id) }
+        }
         throw new Error(t("checkout.paymentSessionCreateFailed"))
       }
 
@@ -275,29 +491,65 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       )
 
       try {
-        const paymentResponse = await initiateCheckoutPaymentSession(
+        const sessionResult = await initiateJibimoCheckoutSession(
           paymentCollection.id,
-          {
-            provider_id: "pp_jibimo_jibimo",
-            data: { cart_id: payableCart.id },
-          },
+          payableCart.id,
+          submittedRevision,
         )
-        const paymentUrl =
-          paymentResponse.payment_collection?.payment_sessions?.find(
-            (session) => session.provider_id === "pp_jibimo_jibimo",
-          )?.data?.payment_url
 
-        if (typeof paymentUrl !== "string" || !paymentUrl) {
-          throw new Error(t("checkout.paymentSessionCreateFailed"))
+        if (sessionResult.status === "quote_changed") {
+          return {
+            kind: "quote_changed",
+            conflict: sessionResult.conflict,
+            submittedTotal,
+          }
         }
 
-        return paymentUrl
+        return { kind: "redirect", url: sessionResult.payment_url }
       } catch {
         throw new Error(t("checkout.paymentSessionCreateFailed"))
       }
     },
-    onMutate: () => setPaymentError(null),
-    onSuccess: async (paymentUrl) => {
+    onMutate: () => {
+      setPaymentError(null)
+      setQuoteChangeNotice(null)
+    },
+    onSuccess: async (outcome) => {
+      if (outcome.kind === "quote_changed") {
+        await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
+        queryClient.setQueryData(queryKeys.carts.current, outcome.conflict.cart)
+        setQuoteRevision(outcome.conflict.quote_revision)
+        setRefreshError(null)
+
+        const previousAmount =
+          typeof outcome.submittedTotal === "number"
+            ? outcome.submittedTotal
+            : outcome.conflict.previous_total
+        const currentAmount = outcome.conflict.current_total
+        const formattedCurrent = convertToLocale({
+          amount: currentAmount,
+          currency_code: outcome.conflict.currency_code,
+        })
+
+        setQuoteChangeNotice({
+          title: t("checkout.reviewStep.priceChangedTitle"),
+          message:
+            previousAmount !== currentAmount
+              ? t("checkout.reviewStep.priceChangedAmount", {
+                  previousAmount: convertToLocale({
+                    amount: previousAmount,
+                    currency_code: outcome.conflict.currency_code,
+                  }),
+                  currentAmount: formattedCurrent,
+                })
+              : t("checkout.reviewStep.priceChangedSameTotal", {
+                  currentAmount: formattedCurrent,
+                }),
+          tone: "warning",
+        })
+        return
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.orders.all }),
@@ -305,8 +557,8 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.me }),
       ])
 
-      if (paymentUrl) {
-        window.location.href = paymentUrl
+      if (outcome.url) {
+        window.location.href = outcome.url
         return
       }
 
@@ -379,6 +631,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             itemQuantities={itemQuantities}
             canPay={canPay}
             paymentError={paymentError}
+            refreshError={refreshError}
+            isRefreshingQuote={isRefreshingQuote}
+            hasPendingEdits={hasPendingEdits}
+            quoteChangeNotice={quoteChangeNotice}
             isPlacingOrder={paymentMutation.isPending}
             placingOrderText={
               selectedPaymentMethod === "wallet"
@@ -386,9 +642,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
                 : t("checkout.preparingPayment")
             }
             isUpdatingLine={
-              updateLine.isPending || completeWithStoreCredit.isPending
+              isUpdatingLine || completeWithStoreCredit.isPending
             }
-            isDeletingLine={deleteLine.isPending}
+            isDeletingLine={isDeletingLine}
             paymentMethodSelector={
               <PaymentMethodSelector
                 selectedMethod={selectedPaymentMethod}
@@ -404,8 +660,11 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
               />
             }
             onBack={() => setStep("address")}
+            onRetryRefresh={() => {
+              void refreshReviewQuote(activeCart.id)
+            }}
             onQuantityChange={handleQuantityChange}
-            onDeleteLine={(lineId) => deleteLine.mutate(lineId)}
+            onDeleteLine={handleDeleteLine}
             onPayment={handlePayment}
           />
         )}

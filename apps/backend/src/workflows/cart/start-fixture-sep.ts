@@ -9,6 +9,7 @@ import { fixtureGateway, fixturePaymentLink, fixtureSepEnabled, newFixtureSepPay
 import { recordSepGatewayEvidence } from "../../modules/payment-sep/gateway-evidence"
 import { jibimoClient, liveSepConfig, liveSepEnabled, SepGatewayError, validJibimoAmount } from "../../modules/payment-sep/jibimo-client"
 import { activeCheckoutForMutation, canRetrySepLinkRequest, checkoutAdmissions, checkoutOwner, paymentInProgress, withCartAdmission } from "./admission"
+import { buildQuoteConflictPayload, type CartQuoteConflictPayload, QUOTE_REVISION_REQUIRED_MESSAGE, repriceCartUnderAdmissionLock } from "./cart-quote"
 import { ensureCheckoutEmail } from "./checkout-email"
 import { readCompletedCheckout } from "./completed-checkout"
 import { loadSepCart, matchesPurchaseSnapshot, sepPurchaseSnapshot } from "./sep-purchase"
@@ -71,13 +72,21 @@ export async function bindSepSession(container: MedusaContainer, attemptId: stri
 }
 
 type SepInitiation = {
-  status: "completed" | "pending" | "ready"
+  status: "completed" | "pending" | "ready" | "quote_changed"
   result_id: string | null
   payment_url: string | null
   checkout_outcome?: Awaited<ReturnType<typeof readCompletedCheckout>>
+  quote_conflict?: CartQuoteConflictPayload
 }
 
-const startFixtureSep = createStep("start-fixture-sep-step", async (input: { cart_id: string; customer_id: string }, { container }) => {
+type StartSepInput = {
+  cart_id: string
+  customer_id: string
+  quote_revision?: string
+  cart_fields?: string[]
+}
+
+const startFixtureSep = createStep("start-fixture-sep-step", async (input: StartSepInput, { container }) => {
   const fixture = fixtureSepEnabled()
   if (!fixture && !liveSepEnabled()) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP is unavailable")
   const live = fixture ? null : liveSepConfig()
@@ -103,12 +112,14 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: { car
     }
     if (existing) {
       if (existing.method !== "sep" || existing.customer_id !== input.customer_id) throw paymentInProgress()
-      return { completed: false as const, attempt: existing }
+      return { completed: false as const, conflict: false as const, attempt: existing }
     }
     if (!admit) throw paymentInProgress()
-    const amount = MathBN.convert(cart.total).toNumber()
-    if (cart.currency_code !== "irr" || !Number.isSafeInteger(amount) || amount <= 0 || !MathBN.eq(cart.total, amount) || (live && !validJibimoAmount(amount)) ||
-      !cart.shipping_address?.country_code || !cart.shipping_methods.length ||
+    const quoteRevision = input.quote_revision?.trim()
+    if (!quoteRevision) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, QUOTE_REVISION_REQUIRED_MESSAGE, "quote_revision_required")
+    }
+    if (cart.currency_code !== "irr" || !cart.shipping_address?.country_code || !cart.shipping_methods.length ||
       !cart.items.length || cart.credit_lines?.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید برای پرداخت سپ آماده نیست.")
     }
@@ -122,18 +133,44 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: { car
       cart = await loadSepCart(container, input.cart_id)
       if (!cart?.email) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "اطلاعات تماس سبد خرید ثبت نشد.")
     }
+    const reprice = await repriceCartUnderAdmissionLock(container, cart.id)
+    cart = await loadSepCart(container, input.cart_id)
+    if (!cart) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "سبد خرید یافت نشد.")
+    }
+    if (reprice.quote_revision !== quoteRevision) {
+      const quote_conflict = await buildQuoteConflictPayload(container, {
+        cartId: cart.id,
+        reprice,
+        cartFields: input.cart_fields,
+      })
+      return { completed: false as const, conflict: true as const, quote_conflict }
+    }
+    const amount = MathBN.convert(cart.total).toNumber()
+    if (cart.currency_code !== "irr" || !Number.isSafeInteger(amount) || amount <= 0 || !MathBN.eq(cart.total, amount) || (live && !validJibimoAmount(amount)) ||
+      !cart.shipping_address?.country_code || !cart.shipping_methods.length ||
+      !cart.items.length || cart.credit_lines?.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "سبد خرید برای پرداخت سپ آماده نیست.")
+    }
     const attempt = await admissions.createCheckoutAdmissions({
       cart_id: cart.id, customer_id: input.customer_id, method: "sep",
       status: "reserved", currency_code: "irr", store_tracking_code: randomUUID(), amount, purchase_snapshot: sepPurchaseSnapshot(cart),
       next_check_at: new Date(), gateway_expected_terminal: live?.terminal ?? null,
     })
-    return { completed: false as const, attempt }
+    return { completed: false as const, conflict: false as const, attempt }
   })
 
   if (reservation.completed) {
     return new StepResponse<SepInitiation>({
       status: "completed", result_id: reservation.outcome.result_id, payment_url: null,
       checkout_outcome: reservation.outcome,
+    })
+  }
+
+  if (reservation.conflict) {
+    return new StepResponse<SepInitiation>({
+      status: "quote_changed", result_id: null, payment_url: null,
+      quote_conflict: reservation.quote_conflict,
     })
   }
 
@@ -256,6 +293,6 @@ const startFixtureSep = createStep("start-fixture-sep-step", async (input: { car
   })
 })
 
-export const startSepWorkflow = createWorkflow("start-fixture-sep", (input: { cart_id: string; customer_id: string }) =>
+export const startSepWorkflow = createWorkflow("start-fixture-sep", (input: StartSepInput) =>
   new WorkflowResponse(startFixtureSep(input)),
 )
