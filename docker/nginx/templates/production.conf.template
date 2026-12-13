@@ -1,3 +1,12 @@
+js_import csp_reports from /etc/nginx/csp-reports.js;
+js_var $csp_report_summary;
+js_var $csp_report_format;
+limit_req_zone $binary_remote_addr zone=csp_reports_per_ip:1m rate=5r/s;
+limit_req_zone $server_name zone=csp_reports_per_host:1m rate=20r/s;
+# Only configured host names, Nginx request IDs, and sanitized report fields reach this log.
+log_format csp_reports escape=none '{"event":"csp_violation","host":"$server_name",'
+  '"request_id":"$request_id","format":"$csp_report_format","violations":$csp_report_summary}';
+
 ssl_protocols TLSv1.2 TLSv1.3;
 ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
 
@@ -69,13 +78,26 @@ server {
   location ^~ /media/content/ { limit_except GET HEAD { deny all; } proxy_pass ${MINIO_PROXY_SCHEME}://${MINIO_PROXY_HOST}:${MINIO_PROXY_PORT}/${MINIO_STRAPI_BUCKET}/; include /etc/nginx/proxy_params; proxy_buffering off; proxy_set_header Range $http_range; proxy_set_header If-Range $http_if_range; proxy_set_header If-None-Match $http_if_none_match; proxy_set_header If-Modified-Since $http_if_modified_since; proxy_hide_header Set-Cookie; }
   location = /media { return 404; }
   location ^~ /media/ { return 404; }
+  location = /_csp/report {
+    client_max_body_size 32k;
+    client_body_buffer_size 32k;
+    client_body_timeout 10s;
+    limit_req zone=csp_reports_per_ip burst=10 nodelay;
+    limit_req zone=csp_reports_per_host burst=20 nodelay;
+    limit_req_status 429;
+    add_header_inherit merge;
+    add_header X-Request-ID $request_id always;
+    access_log syslog:server=unix:/dev/log,tag=pet_shop_csp,nohostname csp_reports if=$csp_report_summary;
+    js_content csp_reports.collect;
+  }
   location / {
     proxy_pass http://storefront_upstream;
     include /etc/nginx/proxy_params;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
     add_header_inherit merge;
-    add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:" always;
+    add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:; report-uri /_csp/report; report-to csp" always;
+    add_header Reporting-Endpoints 'csp="https://${PUBLIC_DOMAIN}/_csp/report"' always;
   }
 }
 server {
@@ -100,11 +122,24 @@ server {
   add_header X-Content-Type-Options $edge_content_type_options always;
   add_header Referrer-Policy $edge_referrer_policy always;
   add_header X-Frame-Options $edge_frame_options always;
+  location = /_csp/report {
+    client_max_body_size 32k;
+    client_body_buffer_size 32k;
+    client_body_timeout 10s;
+    limit_req zone=csp_reports_per_ip burst=10 nodelay;
+    limit_req zone=csp_reports_per_host burst=20 nodelay;
+    limit_req_status 429;
+    add_header_inherit merge;
+    add_header X-Request-ID $request_id always;
+    access_log syslog:server=unix:/dev/log,tag=pet_shop_csp,nohostname csp_reports if=$csp_report_summary;
+    js_content csp_reports.collect;
+  }
   location / {
     proxy_pass http://backend_upstream;
     include /etc/nginx/proxy_params;
     add_header_inherit merge;
-    add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:" always;
+    add_header Content-Security-Policy-Report-Only "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; img-src 'self' data: blob:; report-uri /_csp/report; report-to csp" always;
+    add_header Reporting-Endpoints 'csp="https://${PANEL_DOMAIN}/_csp/report"' always;
   }
 }
 server { listen 443 ssl; http2 on; server_name ${CMS_DOMAIN}; ssl_certificate ${SSL_CERTIFICATE_PATH}; ssl_certificate_key ${SSL_CERTIFICATE_KEY_PATH}; location / { proxy_pass http://cms_upstream; include /etc/nginx/proxy_params; } }

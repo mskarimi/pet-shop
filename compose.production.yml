@@ -183,6 +183,8 @@ services:
       - "443:443"
     volumes:
       - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/csp-reports.js:/etc/nginx/csp-reports.js:ro
+      - /dev/log:/dev/log:ro
       - ./docker/nginx/proxy_params:/etc/nginx/proxy_params:ro
       - ./docker/nginx/templates/${NGINX_PHASE:?NGINX_PHASE must be bootstrap or production}.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${ACME_WEBROOT:?ACME_WEBROOT is required}:/var/www/certbot:ro
