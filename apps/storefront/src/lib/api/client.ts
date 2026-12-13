@@ -97,6 +97,18 @@ export async function apiPost<TResponse, TBody = unknown>(
   return response.data
 }
 
+export async function apiPostFromSameOrigin<TResponse, TBody = unknown>(
+  url: string,
+  body?: TBody,
+  config?: ApiRequestOptions,
+) {
+  const response = await apiClient.post<TResponse>(url, body, {
+    ...config,
+    baseURL: "",
+  })
+  return response.data
+}
+
 export async function apiPatch<TResponse, TBody = unknown>(
   url: string,
   body?: TBody,

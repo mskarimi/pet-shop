@@ -2,16 +2,12 @@
 
 import { ApiError } from "@lib/api"
 import { authService } from "@lib/api/services"
-import { setAuthToken } from "@lib/data/cookies"
-import { transferCart } from "@lib/data/customer"
 
 import type {
   AccountOtpActionResult,
   AccountOtpErrorResponse,
   AccountOtpRequestInput,
   AccountOtpRequestResponse,
-  AccountOtpVerifyInput,
-  AccountOtpVerifyResponse,
 } from "../types"
 
 const DEFAULT_ERROR_CODE = "UNKNOWN_OTP_ERROR"
@@ -51,31 +47,6 @@ export async function requestAccountOtp(
     const response = await authService.requestOtp(input)
 
     return { data: response }
-  } catch (error) {
-    return { error: toAccountOtpErrorResponse(error) }
-  }
-}
-
-export async function verifyAccountOtp(
-  input: AccountOtpVerifyInput,
-): Promise<AccountOtpActionResult<AccountOtpVerifyResponse>> {
-  try {
-    const response = await authService.verifyOtp(input)
-
-    await setAuthToken(response.token)
-
-    try {
-      await transferCart()
-    } catch {
-      // Preserve authentication even if guest cart transfer fails.
-    }
-
-    return {
-      data: {
-        customer: response.customer,
-        redirectTo: "/account",
-      },
-    }
   } catch (error) {
     return { error: toAccountOtpErrorResponse(error) }
   }

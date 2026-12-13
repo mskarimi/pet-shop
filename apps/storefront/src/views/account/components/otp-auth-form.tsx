@@ -20,20 +20,7 @@ import {
   useVerifyAccountOtpMutation,
 } from "../hooks/use-account-otp"
 import type { AccountOtpStep } from "../types"
-
-const getSafeCallbackUrl = (callbackUrl: string | null) => {
-  if (
-    !callbackUrl ||
-    !callbackUrl.startsWith("/") ||
-    callbackUrl.startsWith("//") ||
-    callbackUrl.includes("\\") ||
-    /[\t\n\r]/.test(callbackUrl)
-  ) {
-    return null
-  }
-
-  return callbackUrl
-}
+import { resolvePostLoginRedirect } from "../utils/redirect"
 
 const OTP_ERROR_TRANSLATION_KEYS: Record<string, string> = {
   OTP_PHONE_REQUIRED: "accountOtp.errors.invalidPhone",
@@ -86,6 +73,7 @@ export function OtpAuthForm() {
   const [formError, setFormError] = useState<string | null>(null)
   const [formStatus, setFormStatus] = useState<string | null>(null)
   const [resendSeconds, setResendSeconds] = useState(0)
+  const [isRedirecting, setIsRedirecting] = useState(false)
   const otpInputRef = useRef<HTMLInputElement>(null)
   const requestInFlightRef = useRef(false)
   const verifyInFlightRef = useRef(false)
@@ -97,6 +85,7 @@ export function OtpAuthForm() {
   const normalizedOtp = useMemo(() => onlyNumberValue(otp), [otp])
   const isRequestingOtp = requestOtpMutation.isPending
   const isVerifyingOtp = verifyOtpMutation.isPending
+  const isBusy = isRequestingOtp || isVerifyingOtp || isRedirecting
 
   useEffect(() => {
     if (step === "otp") {
@@ -135,7 +124,7 @@ export function OtpAuthForm() {
   }
 
   const requestOtp = async (isResend = false) => {
-    if (requestInFlightRef.current || verifyInFlightRef.current) {
+    if (requestInFlightRef.current || verifyInFlightRef.current || isRedirecting) {
       return
     }
 
@@ -173,7 +162,7 @@ export function OtpAuthForm() {
   }
 
   const verifyOtp = async () => {
-    if (verifyInFlightRef.current) {
+    if (verifyInFlightRef.current || isRedirecting) {
       return
     }
 
@@ -184,6 +173,7 @@ export function OtpAuthForm() {
     if (normalizedOtp.length !== ACCOUNT_OTP_LENGTH) {
       setFormError(t("accountOtp.errors.invalidOtp"))
       verifyInFlightRef.current = false
+      otpInputRef.current?.focus()
       return
     }
 
@@ -193,13 +183,18 @@ export function OtpAuthForm() {
         otp: normalizedOtp,
       })
 
-      const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"))
+      const destination = resolvePostLoginRedirect(
+        searchParams.get("callbackUrl"),
+        response.redirectTo,
+      )
 
-      window.location.replace(callbackUrl ?? response.redirectTo ?? "/account/profile")
+      setIsRedirecting(true)
+      window.location.replace(destination)
     } catch (error) {
-      showOtpError(error)
-    } finally {
       verifyInFlightRef.current = false
+      setIsRedirecting(false)
+      showOtpError(error)
+      otpInputRef.current?.focus()
     }
   }
 
@@ -215,7 +210,7 @@ export function OtpAuthForm() {
   }
 
   const handleBackToPhone = () => {
-    if (requestInFlightRef.current || verifyInFlightRef.current) {
+    if (requestInFlightRef.current || verifyInFlightRef.current || isRedirecting) {
       return
     }
 
@@ -229,7 +224,7 @@ export function OtpAuthForm() {
   }
 
   const handleResendOtp = () => {
-    if (resendSeconds || isRequestingOtp || isVerifyingOtp) {
+    if (resendSeconds || isBusy) {
       return
     }
 
@@ -299,8 +294,9 @@ export function OtpAuthForm() {
               <span>{t("accountOtp.sentTo", { phone: normalizedPhone })}</span>
               <button
                 type="button"
-                className="font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                className="font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:text-slate-400"
                 onClick={handleBackToPhone}
+                disabled={isBusy}
                 data-testid="account-change-phone-button"
               >
                 {t("accountOtp.changePhone")}
@@ -347,7 +343,7 @@ export function OtpAuthForm() {
                 type="button"
                 className="font-semibold text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 disabled:text-slate-400"
                 onClick={handleResendOtp}
-                disabled={Boolean(resendSeconds) || isRequestingOtp || isVerifyingOtp}
+                disabled={Boolean(resendSeconds) || isBusy}
                 data-testid="account-resend-otp-button"
               >
                 {resendSeconds
@@ -386,10 +382,10 @@ export function OtpAuthForm() {
         type="submit"
         size="lg"
         className="mt-6 w-full"
-        disabled={isRequestingOtp || isVerifyingOtp}
+        disabled={isBusy}
         data-testid="account-otp-submit-button"
       >
-        {isRequestingOtp || isVerifyingOtp
+        {isBusy
           ? t("accountOtp.loading")
           : step === "phone"
             ? t("accountOtp.requestOtp")

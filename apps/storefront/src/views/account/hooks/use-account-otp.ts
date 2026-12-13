@@ -2,10 +2,15 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { authService } from "@lib/api/services/auth"
 import { queryKeys } from "@queries/keys"
 
-import { requestAccountOtp, verifyAccountOtp } from "../services"
-import type { AccountOtpActionResult, AccountOtpErrorResponse } from "../types"
+import { requestAccountOtp } from "../services"
+import type {
+  AccountOtpActionResult,
+  AccountOtpErrorResponse,
+  AccountOtpVerifyInput,
+} from "../types"
 
 type AccountOtpMutationError = Error & AccountOtpErrorResponse
 
@@ -42,8 +47,20 @@ export const useVerifyAccountOtpMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (...args: Parameters<typeof verifyAccountOtp>) =>
-      unwrapAccountOtpActionResult(await verifyAccountOtp(...args)),
+    mutationFn: async (input: AccountOtpVerifyInput) => {
+      const response = await authService.verifyOtpSession(input)
+
+      if (!response?.customer?.id) {
+        throw createAccountOtpMutationError({
+          success: false,
+          code: "UNKNOWN_OTP_ERROR",
+          message: "",
+          status: 500,
+        })
+      }
+
+      return response
+    },
     retry: false,
     onSuccess: async () => {
       await Promise.all([

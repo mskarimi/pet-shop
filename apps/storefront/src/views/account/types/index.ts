@@ -3,6 +3,7 @@ import type {
   OtpRequestInput,
   OtpRequestResponse,
   OtpVerifyInput,
+  OtpVerifySessionResponse,
 } from "@lib/api/services/auth"
 
 export type AccountOtpStep = "phone" | "otp"
@@ -17,10 +18,7 @@ export type AccountOtpActionResult<TResponse> =
 export type AccountOtpVerifyInput = OtpVerifyInput
 export type AccountOtpCustomer = OtpCustomer
 
-export type AccountOtpVerifyResponse = {
-  customer: AccountOtpCustomer
-  redirectTo: string
-}
+export type AccountOtpVerifyResponse = OtpVerifySessionResponse
 
 export type StoreOtpAuthErrorResponse = {
   /** OtpAuthErrorResponse.success is always false for OTP API errors. */
