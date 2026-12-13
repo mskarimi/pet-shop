@@ -19,7 +19,7 @@
 | `DEPLOYMENT_GIT_REF` / `DEPLOYMENT_GIT_COMMIT` / `DEPLOYMENT_GIT_BRANCH` | read-only preflight source proof | deployment control | nonsecret | operator | resolved locally to a full immutable commit; remote existing checkout must contain and have `HEAD` exactly at that commit without Git mutation |
 | `IMAGE_TAG` | deployment source marker | runtime required | nonsecret | deployer | checked-out Git commit tag |
 | `BACKEND_IMAGE_TAG`, `BACKEND_MIGRATION_IMAGE_TAG`, `CMS_IMAGE_TAG`, `STOREFRONT_IMAGE_TAG` | source-built Compose images | protected runtime | nonsecret | deployer | per-service tags; a scoped target changes only its owned family |
-| `NGINX_IMAGE` | Nginx | runtime required | nonsecret | Compose default | pinned `nginx:1.27.5-alpine` unless overridden |
+| `NGINX_IMAGE` | Nginx | runtime required | nonsecret | Application runtime renderer / Compose default | pinned `nginx:1.30.9-alpine` unless overridden |
 | `APP_PUBLIC_URL`, `NEXT_PUBLIC_BASE_URL` | storefront build/runtime | build + runtime required | public | derived | `https://$MAIN_DOMAIN` |
 | `NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY` | storefront build/runtime | build + runtime required | public | Medusa bootstrap | one deployment-managed publishable key linked to the Store default Sales Channel |
 | `MEDUSA_INTERNAL_URL`, `STRAPI_INTERNAL_URL` | storefront server | runtime required | private | Compose literal | `http://backend:9000`, `http://cms:1337` only |

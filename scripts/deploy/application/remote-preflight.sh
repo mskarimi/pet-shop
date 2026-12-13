@@ -52,9 +52,9 @@ is_relevant_application_container() {
 }
 is_trusted_nginx_container() {
   local project=$1 service=$2 name=$3 image=$4
-  [[ "$project" == pet-shop && "$service" == nginx && "$image" == nginx:1.27.5-alpine ]] && return 0
-  [[ "$name" == /pet-shop-nginx || "$name" == /pet-shop-nginx-* || "$name" == /pet-shop_nginx_* ]] && [[ "$image" == nginx:1.27.5-alpine ]] && return 0
-  return 1
+  case "$image" in nginx:1.27.5-alpine|nginx:1.30.9-alpine) ;; *) return 1 ;; esac
+  [[ "$project" == pet-shop && "$service" == nginx ]] ||
+    [[ "$name" == /pet-shop-nginx || "$name" == /pet-shop-nginx-* || "$name" == /pet-shop_nginx_* ]]
 }
 trusted_nginx_bindings_are_expected() {
   local bindings=$1 binding
@@ -338,7 +338,7 @@ echo '[PASS] MinIO application identities have intended bucket-only access'
 
 case "$component" in
   backend)
-    for required in 'redisUrl: process.env.REDIS_URL' '@medusajs/medusa/event-bus-redis' '@medusajs/medusa/workflow-engine-redis' '@medusajs/medusa/locking' '@medusajs/locking-postgres'; do
+    for required in 'redisUrl: process.env.REDIS_URL' '@medusajs/medusa/event-bus-redis' '@medusajs/medusa/workflow-engine-redis' '@medusajs/medusa/locking' '@medusajs/medusa/locking-postgres'; do
       grep -Fq "$required" "$repo/apps/backend/medusa-config.ts" || block 'Medusa production Redis/Event/Workflow/Locking configuration is incomplete'
     done
     timeout --signal=TERM --kill-after=5s 15s docker exec -e REDIS_URL="$redis_url" "$backend_preflight_container" node -e 'const eventModule=require.resolve("@medusajs/medusa/event-bus-redis",{paths:["/workspace/apps/backend"]}); const Redis=require(require.resolve("ioredis",{paths:[eventModule]})); const client=new Redis(process.env.REDIS_URL,{connectTimeout:10000,maxRetriesPerRequest:1}); client.ping().then(reply=>{if(reply!=="PONG")throw new Error("unexpected reply"); return client.quit()}).catch(()=>process.exit(1))' >/dev/null 2>&1 || block 'authenticated Infrastructure Redis validation failed'

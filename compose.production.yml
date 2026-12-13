@@ -163,7 +163,7 @@ services:
     logging: *default-logging
 
   nginx:
-    image: ${NGINX_IMAGE:-nginx:1.27.5-alpine}
+    image: ${NGINX_IMAGE:-nginx:1.30.9-alpine}
     restart: unless-stopped
     environment:
       NGINX_ENVSUBST_FILTER: PUBLIC_DOMAIN|WWW_DOMAIN|PANEL_DOMAIN|CMS_DOMAIN|MINIO_PROXY_SCHEME|MINIO_PROXY_HOST|MINIO_PROXY_PORT|MINIO_MEDUSA_BUCKET|MINIO_STRAPI_BUCKET|SSL_CERTIFICATE_PATH|SSL_CERTIFICATE_KEY_PATH

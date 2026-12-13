@@ -47,7 +47,7 @@ if [[ "$mode" == --preflight-only ]]; then
     exit 1
   }
   [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || { echo '[BLOCKED] immutable deployment ref'; echo 'Required for: a full Application source commit' >&2; exit 1; }
-  ssh "${ssh_options[@]}" "$user@$host" "sudo bash /opt/pet-shop-application/repository/scripts/deploy/application/remote-preflight.sh '$component' '$expected_commit'"
+  ssh "${ssh_options[@]}" "$user@$host" "sudo bash -s -- '$component' '$expected_commit'" <"$root/scripts/deploy/application/remote-preflight.sh"
   exit $?
 fi
 

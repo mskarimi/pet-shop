@@ -34,7 +34,7 @@ require 'backend\|cms\|storefront' "$preflight" 'read-only remote preflight acce
 require 'Backend, CMS, or Storefront canonical preflight' "$wrapper" 'wrapper rejects Full preflight-only mode with allowed targets'
 require 'Backend, CMS, or Storefront canonical preflight' "$remote" 'remote deployer rejects Full preflight-only mode with allowed targets'
 require 'remote-deploy\.sh.*\$component.*\$mode' "$wrapper" 'wrapper forwards the canonical mode to remote deployer'
-require 'remote-preflight\.sh.*\$component' "$wrapper" 'wrapper invokes the read-only remote preflight directly'
+require 'bash -s -- .*\$component.*remote-preflight\.sh' "$wrapper" 'wrapper invokes the read-only remote preflight directly'
 require_before 'if \[\[ "\$mode" == --preflight-only \]\]; then' 'bundle="\$\(mktemp -d\)"' "$wrapper" 'wrapper avoids deployment bundle staging for preflight-only'
 require 'exec "\$repo/scripts/deploy/application/remote-preflight\.sh" "\$component" "\$expected_commit"' "$remote" 'staged remote deployer delegates the immutable expected commit to the read-only runner'
 require 'migrate-backend\.sh,migrate-cms\.sh' "$wrapper" 'wrapper packages both directly invoked migration helpers'
@@ -115,8 +115,9 @@ require 'run_logged cms-migration env PETSHOP_RUNTIME_ENV_FILE="\$runtime" \./sc
 
 wrapper_test_dir="$(mktemp -d)"
 trap 'rm -rf "$wrapper_test_dir"' EXIT
-install -d "$wrapper_test_dir/bin" "$wrapper_test_dir/scripts/deploy"
+install -d "$wrapper_test_dir/bin" "$wrapper_test_dir/scripts/deploy/application"
 cp "$wrapper" "$wrapper_test_dir/scripts/deploy/application.sh"
+cp "$preflight" "$wrapper_test_dir/scripts/deploy/application/remote-preflight.sh"
 touch "$wrapper_test_dir/.env.production" "$wrapper_test_dir/test.pem" "$wrapper_test_dir/known_hosts"
 cat >"$wrapper_test_dir/bin/node" <<'EOF'
 #!/usr/bin/env bash
@@ -139,6 +140,9 @@ EOF
 cat >"$wrapper_test_dir/bin/ssh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${WRAPPER_TEST_DIR}/ssh.log"
+if [[ "$*" == *"sudo bash -s -- "* ]]; then
+  cat >"${WRAPPER_TEST_DIR}/preflight.stdin"
+fi
 exit 0
 EOF
 cat >"$wrapper_test_dir/bin/find" <<'EOF'
@@ -156,9 +160,9 @@ echo 1111111111111111111111111111111111111111
 EOF
 chmod 0755 "$wrapper_test_dir/bin/"*
 PATH="$wrapper_test_dir/bin:$PATH" WRAPPER_TEST_DIR="$wrapper_test_dir" APPLICATION_ENV_FILE="$wrapper_test_dir/.env.production" bash "$wrapper_test_dir/scripts/deploy/application.sh" backend --preflight-only
-rg -q 'remote-preflight\.sh '\''backend'\''' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not invoke the dedicated remote runner' >&2; exit 1; }
+cmp -s "$preflight" "$wrapper_test_dir/preflight.stdin" || { echo '[FAIL] wrapper preflight did not invoke the dedicated remote runner' >&2; exit 1; }
 ! rg -q 'staging|tar -xzf|remote-deploy\.sh' "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight reached normal remote staging' >&2; exit 1; }
-rg -q "remote-preflight\\.sh 'backend' '1111111111111111111111111111111111111111'" "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not pass an immutable expected commit' >&2; exit 1; }
+rg -q "sudo bash -s -- 'backend' '1111111111111111111111111111111111111111'" "$wrapper_test_dir/ssh.log" || { echo '[FAIL] wrapper preflight did not pass an immutable expected commit' >&2; exit 1; }
 
 preflight_test_dir="$(mktemp -d)"
 trap 'rm -rf "$wrapper_test_dir" "$preflight_test_dir"' EXIT
@@ -179,7 +183,7 @@ redisUrl: process.env.REDIS_URL
 @medusajs/medusa/event-bus-redis
 @medusajs/medusa/workflow-engine-redis
 @medusajs/medusa/locking
-@medusajs/locking-postgres
+@medusajs/medusa/locking-postgres
 EOF
 touch "$preflight_root/repository/first"
 git -C "$preflight_root/repository" add first apps/backend/medusa-config.ts scripts/deploy/shared/dotenv.py
@@ -228,8 +232,8 @@ case "${1:-}" in
       *' unlabeled-storefront '*) printf '%s\n' '|manual||pet-shop-storefront:source-test|8000/tcp=0.0.0.0:8000' ;;
       *' labelled-backend '*) printf '%s\n' 'pet-shop|backend|/pet-shop-backend-1|pet-shop-backend:source-test|9000/tcp=0.0.0.0:9000' ;;
       *' foreign-http '*) printf '%s\n' '|manual|/foreign-http|foreign:test|80/tcp=0.0.0.0:80' ;;
-      *' trusted-nginx '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/tcp=:80 443/tcp=:443' ;;
-      *' trusted-nginx-wrong-port '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/tcp=:81' ;;
+      *' trusted-nginx '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.30.9-alpine|80/tcp=:80 443/tcp=:443' ;;
+      *' trusted-nginx-wrong-port '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.30.9-alpine|80/tcp=:81' ;;
       *' trusted-nginx-udp '*) printf '%s\n' 'pet-shop|nginx|/pet-shop-nginx|nginx:1.27.5-alpine|80/udp=:80' ;;
       *) printf '%s\n' 'backend ' ;;
     esac
