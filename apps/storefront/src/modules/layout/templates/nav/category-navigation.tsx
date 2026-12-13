@@ -2,10 +2,16 @@
 
 import "@lib/i18n/react"
 
-import type { StoreProductCategory } from "@lib/data/categories"
+import type {
+  NavbarCategory,
+  NavbarCategorySnapshot,
+} from "@lib/data/navbar-category-snapshot"
 import { cn } from "@lib/utils"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { getCategoryHref } from "@lib/util/category-navigation"
+import {
+  getCategoryHref,
+  sortCategoryTree,
+} from "@lib/util/category-navigation"
 import { usePathname } from "next/navigation"
 import {
   type FocusEvent,
@@ -17,24 +23,9 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useNavbarCategoryRefresh } from "./use-navbar-category-refresh"
+
 const CLOSE_DELAY = 120
-
-const sortCategoryTree = (
-  categories: StoreProductCategory[],
-): StoreProductCategory[] =>
-  categories
-    .map((category) => ({
-      ...category,
-      category_children: sortCategoryTree(category.category_children ?? []),
-    }))
-    .sort((first, second) => {
-      const firstRank = first.rank ?? Number.MAX_SAFE_INTEGER
-      const secondRank = second.rank ?? Number.MAX_SAFE_INTEGER
-
-      return (
-        firstRank - secondRank || first.name.localeCompare(second.name, "fa")
-      )
-    })
 
 const getCategoryHandleFromPathname = (pathname: string) => {
   const segments = pathname.split("/").filter(Boolean)
@@ -44,7 +35,7 @@ const getCategoryHandleFromPathname = (pathname: string) => {
 }
 
 const hasSelectedDescendant = (
-  category: StoreProductCategory,
+  category: NavbarCategory,
   selectedCategoryHandle?: string,
 ): boolean =>
   Boolean(selectedCategoryHandle) &&
@@ -56,7 +47,7 @@ const hasSelectedDescendant = (
     false)
 
 type CategoryBranchProps = {
-  category: StoreProductCategory
+  category: NavbarCategory
   depth: number
   rootHandle: string
   selectedCategoryHandle?: string
@@ -177,7 +168,7 @@ const CategoryBranch = ({
 }
 
 type MegaMenuPanelProps = {
-  category: StoreProductCategory
+  category: NavbarCategory
   currentCategoryHandle?: string
   isOpen: boolean
   onNavigate: (selectedCategoryHandle?: string) => void
@@ -250,9 +241,9 @@ const MegaMenuPanel = ({
 }
 
 export default function CategoryNavigation({
-  categories,
+  initialSnapshot,
 }: {
-  categories: StoreProductCategory[]
+  initialSnapshot: NavbarCategorySnapshot
 }) {
   const { t } = useTranslation()
   const pathname = usePathname()
@@ -262,8 +253,25 @@ export default function CategoryNavigation({
   const [selectedCategoryHandle, setSelectedCategoryHandle] = useState<
     string | undefined
   >()
-  const categoryTree = useMemo(() => sortCategoryTree(categories), [categories])
+  const { snapshot, refreshOutcome, lastRefreshRequestId } =
+    useNavbarCategoryRefresh(initialSnapshot)
+  const categoryTree = useMemo(
+    () => sortCategoryTree(snapshot.categories),
+    [snapshot.categories],
+  )
   const currentCategoryHandle = getCategoryHandleFromPathname(pathname || "")
+  const diagnosticAttributes = {
+    "data-navbar-cat-state": snapshot.state,
+    "data-navbar-cat-render-mode": snapshot.renderMode,
+    "data-navbar-cat-cache-state": snapshot.serverCacheState,
+    "data-navbar-cat-validated-at":
+      snapshot.validatedAtMs !== null ? String(snapshot.validatedAtMs) : "none",
+    "data-navbar-cat-expires-at":
+      snapshot.expiresAtMs !== null ? String(snapshot.expiresAtMs) : "none",
+    "data-navbar-cat-refresh-outcome": refreshOutcome,
+    "data-navbar-cat-request-id": snapshot.requestId ?? "none",
+    "data-navbar-cat-refresh-request-id": lastRefreshRequestId ?? "none",
+  }
 
   const clearCloseTimer = () => {
     if (closeTimer.current) {
@@ -363,6 +371,7 @@ export default function CategoryNavigation({
         href="/categories"
         className="inline-flex min-h-10 items-center rounded-2xl px-4 text-sm font-bold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         data-testid="nav-categories-link"
+        {...diagnosticAttributes}
       >
         {t("navigation.categories")}
       </LocalizedClientLink>
@@ -377,6 +386,7 @@ export default function CategoryNavigation({
       onPointerLeave={scheduleClose}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
+      {...diagnosticAttributes}
     >
       <ul className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap no-scrollbar">
         {categoryTree.map((category) => {

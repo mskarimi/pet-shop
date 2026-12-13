@@ -9,7 +9,7 @@ import CategoryNavigationLink from "./category-navigation-link"
 import CartDropdown from "@modules/layout/components/cart-dropdown"
 
 export default async function Nav() {
-  const { categories } = await getNavbarCategoryAvailability()
+  const { snapshot } = await getNavbarCategoryAvailability()
 
   return (
     <div className="sticky inset-x-0 top-0 z-50 group md:pt-3 md:px-4">
@@ -35,7 +35,7 @@ export default async function Nav() {
             </LocalizedClientLink>
 
             <div className="hidden min-w-0 items-center h-full md:flex">
-              <CategoryNavigation categories={categories} />
+              <CategoryNavigation initialSnapshot={snapshot} />
               <CategoryNavigationLink href="/blog" testId="nav-blog-link">
                 {t("navigation.blog")}
               </CategoryNavigationLink>
