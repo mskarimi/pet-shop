@@ -13,7 +13,7 @@ export function ProductDetailsSection({
   }
 
   return (
-    <section className="content-container mt-10">
+    <section className="content-container">
       <article className="rounded-[2rem] border border-slate-100 bg-white p-6 shadow-sm">
         <h2 className="text-xl-semi text-slate-950">
           {t("product.description")}
