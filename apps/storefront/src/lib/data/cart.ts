@@ -8,11 +8,9 @@ import type { RefreshCartPricingResponse } from "@lib/api/services/carts"
 import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { redirect } from "next/navigation"
 import {
-  CACHE_TAGS,
   getCartId,
   getStoreRequestHeaders,
   removeCartId,
-  revalidateCacheTag,
   setCartId,
 } from "./cookies"
 import { PERSIAN_LOCALE } from "@lib/constants"
@@ -99,9 +97,6 @@ export async function clearActiveCartIfMatching(expectedCartId: string) {
 
 export async function clearActiveCart() {
   await removeCartId()
-  await revalidateCacheTag(CACHE_TAGS.carts)
-  await revalidateCacheTag(CACHE_TAGS.fulfillment)
-  await revalidateCacheTag(CACHE_TAGS.orders)
 }
 
 /**
@@ -172,8 +167,6 @@ export async function refreshCartPricing(
       { fields: fields ?? DEFAULT_CART_FIELDS },
       { headers },
     )
-    await revalidateCacheTag(CACHE_TAGS.carts)
-    await revalidateCacheTag(CACHE_TAGS.fulfillment)
 
     return {
       ok: true,
@@ -184,18 +177,17 @@ export async function refreshCartPricing(
     const code = apiError?.code
     const status = apiError?.status
     const shouldClear =
-      code === "cart_completed" || isCartNoLongerUsableError(error)
-
-    if (shouldClear) {
-      await clearActiveCart()
-    }
+      code === "cart_completed" ||
+      code === "cart_owner_auth_required" ||
+      isCartNoLongerUsableError(error)
+    const cleared = shouldClear && (await clearActiveCartIfMatching(id))
 
     return {
       ok: false,
       status,
       code,
       message: apiError?.message || (error instanceof Error ? error.message : ""),
-      cleared: shouldClear,
+      cleared,
     }
   }
 }
@@ -220,12 +212,10 @@ export async function getOrSetCart() {
     cart = cartResp.cart
 
     await setCartId(cart.id)
-    await revalidateCacheTag(CACHE_TAGS.carts)
   }
 
   if (cart && cart?.region_id !== region.id) {
     await sdk.store.cart.update(cart.id, { region_id: region.id }, {}, headers)
-    await revalidateCacheTag(CACHE_TAGS.carts)
   }
 
   return cart
@@ -242,12 +232,7 @@ export async function updateCart(data: HttpTypes.StoreUpdateCart) {
 
   return sdk.store.cart
     .update(cartId, data, {}, headers)
-    .then(async ({ cart }: { cart: HttpTypes.StoreCart }) => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.fulfillment)
-
-      return cart
-    })
+    .then(({ cart }: { cart: HttpTypes.StoreCart }) => cart)
     .catch(medusaError)
 }
 
@@ -299,9 +284,6 @@ export async function addToCart({
 
     await createLineItem(cart.id).catch(medusaError)
   }
-
-  await revalidateCacheTag(CACHE_TAGS.carts)
-  await revalidateCacheTag(CACHE_TAGS.fulfillment)
 }
 
 export async function updateLineItem({
@@ -325,10 +307,6 @@ export async function updateLineItem({
 
   await sdk.store.cart
     .updateLineItem(cartId, lineId, { quantity }, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.fulfillment)
-    })
     .catch(medusaError)
 }
 
@@ -347,10 +325,6 @@ export async function deleteLineItem(lineId: string) {
 
   await sdk.store.cart
     .deleteLineItem(cartId, lineId, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.fulfillment)
-    })
     .catch(medusaError)
 }
 
@@ -365,9 +339,6 @@ export async function setShippingMethod({
 
   return sdk.store.cart
     .addShippingMethod(cartId, { option_id: shippingMethodId }, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-    })
     .catch(medusaError)
 }
 
@@ -379,10 +350,6 @@ export async function initiatePaymentSession(
 
   return sdk.store.payment
     .initiatePaymentSession(cart, data, {}, headers)
-    .then(async (resp) => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      return resp
-    })
     .catch(medusaError)
 }
 
@@ -397,10 +364,6 @@ export async function applyPromotions(codes: string[]) {
 
   return sdk.store.cart
     .update(cartId, { promo_codes: codes }, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      await revalidateCacheTag(CACHE_TAGS.fulfillment)
-    })
     .catch(medusaError)
 }
 
@@ -503,15 +466,9 @@ export async function placeOrder(cartId?: string) {
 
   const cartRes = await sdk.store.cart
     .complete(id, {}, headers)
-    .then(async (cartRes) => {
-      await revalidateCacheTag(CACHE_TAGS.carts)
-      return cartRes
-    })
     .catch(medusaError)
 
   if (cartRes?.type === "order") {
-    await revalidateCacheTag(CACHE_TAGS.orders)
-
     await clearActiveCart()
     redirect("/account/orders")
   }

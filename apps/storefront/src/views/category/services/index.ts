@@ -1,4 +1,3 @@
-import { getStoreRequestHeaders } from "@lib/data/cookies"
 import { getRegion } from "@lib/data/regions"
 import { createQueryClient } from "@lib/react-query"
 import {
@@ -24,16 +23,11 @@ export async function getPrefetchedCategoryProducts({
   const queryClient = createQueryClient()
 
   await queryClient.prefetchInfiniteQuery(
-    categoryProductsInfiniteQueryOptions(
-      {
-        categoryId,
-        regionId: region.id,
-        sortBy,
-      },
-      {
-        headers: await getStoreRequestHeaders(),
-      },
-    ),
+    categoryProductsInfiniteQueryOptions({
+      categoryId,
+      regionId: region.id,
+      sortBy,
+    }),
   )
 
   return { queryClient, region }

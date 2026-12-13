@@ -17,7 +17,14 @@ import {
   retrieveWalletTopUp,
 } from "@lib/data/wallet"
 
+import { useCustomerAuthState } from "./customers"
 import { queryKeys } from "./keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+  runWithSessionEpoch,
+} from "./session-cache"
+import { useIsSessionActiveForId } from "./use-session-epoch"
 import { walletQueryOptions } from "./wallet-options"
 
 const WALLET_TRANSACTIONS_PAGE_SIZE = 10
@@ -29,13 +36,15 @@ export const useStoreCreditAccountsQuery = () => useQuery(walletQueryOptions())
 export const useCustomerWalletQuery = () =>
   useQuery({
     queryKey: queryKeys.wallet.me,
-    queryFn: () => retrieveCustomerWallet(),
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () => retrieveCustomerWallet()),
   })
 
 export const useWalletTopUpsQuery = () =>
   useQuery({
     queryKey: queryKeys.wallet.topUps,
-    queryFn: () => listWalletTopUps(),
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () => listWalletTopUps()),
   })
 
 export const useWalletTransactionsQuery = (offset = 0) =>
@@ -44,17 +53,30 @@ export const useWalletTransactionsQuery = (offset = 0) =>
       limit: WALLET_TRANSACTIONS_PAGE_SIZE,
       offset,
     }),
-    queryFn: () =>
-      listWalletTransactions({ limit: WALLET_TRANSACTIONS_PAGE_SIZE, offset }),
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () =>
+        listWalletTransactions({
+          limit: WALLET_TRANSACTIONS_PAGE_SIZE,
+          offset,
+        }),
+      ),
     placeholderData: keepPreviousData,
   })
 
-export const useWalletTopUpStatusQuery = (id?: string | null) =>
-  useQuery({
+export const useWalletTopUpStatusQuery = (id?: string | null) => {
+  const customer = useCustomerAuthState()
+  const isSessionActive = useIsSessionActiveForId(id)
+
+  return useQuery({
     queryKey: queryKeys.wallet.topUp(id ?? undefined),
-    queryFn: () => retrieveWalletTopUp(id ?? ""),
-    enabled: Boolean(id),
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () => retrieveWalletTopUp(id ?? "")),
+    enabled: Boolean(id) && isSessionActive && customer !== null,
     refetchInterval: (query) => {
+      if (!isSessionActive || customer === null) {
+        return false
+      }
+
       const status = query.state.data?.top_up.status
       const isPending = status === "pending" || status === "processing"
       return isPending && query.state.dataUpdateCount < WALLET_TOP_UP_POLL_LIMIT
@@ -62,13 +84,19 @@ export const useWalletTopUpStatusQuery = (id?: string | null) =>
         : false
     },
   })
+}
 
 export const useInitiateWalletTopUpMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (input: WalletTopUpInitiateInput) => initiateWalletTopUp(input),
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
         queryClient.invalidateQueries({
@@ -88,7 +116,12 @@ export const useCompleteCartWithStoreCreditMutation = () => {
       quoteRevision: string
       fields?: string
     }) => completeCartWithStoreCredit(input),
-    onSuccess: async (response) => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (response, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       if (response.status === "quote_changed") {
         queryClient.setQueryData(queryKeys.carts.current, response.conflict.cart)
         return

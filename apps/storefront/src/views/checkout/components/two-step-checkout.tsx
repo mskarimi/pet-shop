@@ -29,6 +29,10 @@ import {
 import { useIranRegionQuery } from "@queries/regions"
 
 import { queryKeys } from "@queries/keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+} from "@queries/session-cache"
 
 import {
   applyCheckoutAddress,
@@ -299,6 +303,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const continueToReview = async () => {
     if (!selectedAddress) return
 
+    const sessionEpoch = getSessionCacheEpoch(queryClient)
     setAddressLoading(true)
     setAddressError(null)
 
@@ -308,6 +313,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       activeCustomer.email,
     )
 
+    if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+      return
+    }
+
     if (result.error) {
       setAddressLoading(false)
       setAddressError(result.error)
@@ -316,6 +325,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
     try {
       const addressCart = await retrieveCheckoutCart(activeCart.id)
+      if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+        return
+      }
       if (!addressCart) {
         throw new Error(t("checkout.missingCart"))
       }
@@ -332,6 +344,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             },
             addressCart,
           )
+
+      if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+        return
+      }
 
       if (!preparedCart.completed_at && !preparedCart.shipping_methods?.length) {
         throw new Error(t("checkout.cartNotReadyForPayment"))
@@ -403,7 +419,12 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         message: string
       }
 
-  const paymentMutation = useMutation<PaymentMutationOutcome>({
+  const paymentMutation = useMutation<
+    PaymentMutationOutcome,
+    Error,
+    void,
+    { sessionEpoch: number }
+  >({
     mutationFn: async () => {
       if (!activeCart?.id) {
         throw new Error(t("checkout.missingCart"))
@@ -595,8 +616,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     onMutate: () => {
       setPaymentError(null)
       setQuoteChangeNotice(null)
+      return { sessionEpoch: getSessionCacheEpoch(queryClient) }
     },
-    onSuccess: async (outcome) => {
+    onSuccess: async (outcome, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       if (outcome.kind === "amount_out_of_range") {
         setSelectedPaymentMethod((current) =>
           current === "sep" ? null : current,
@@ -615,6 +641,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
       if (outcome.kind === "quote_changed") {
         await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
+        if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+          return
+        }
         queryClient.setQueryData(queryKeys.carts.current, outcome.conflict.cart)
         setQuoteRevision(outcome.conflict.quote_revision)
         setRefreshError(null)

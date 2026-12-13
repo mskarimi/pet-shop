@@ -9,6 +9,11 @@ import { toast } from "sonner"
 
 import { queryKeys } from "./keys"
 import { ordersQueryOptions } from "./order-options"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+  runWithSessionEpoch,
+} from "./session-cache"
 
 export const useOrdersQuery = (params?: OrderListParams) =>
   useQuery(ordersQueryOptions(params))
@@ -16,20 +21,22 @@ export const useOrdersQuery = (params?: OrderListParams) =>
 export const useOrderQuery = (id?: string | null) =>
   useQuery({
     queryKey: queryKeys.orders.detail(id ?? ""),
-    queryFn: () => {
-      if (!id) {
-        throw new Error("Order id is required")
-      }
+    queryFn: ({ client, signal }) =>
+      runWithSessionEpoch(client, () => {
+        if (!id) {
+          throw new Error("Order id is required")
+        }
 
-      return orderService.retrieve(id)
-    },
+        return orderService.retrieve(id, undefined, { signal })
+      }),
     enabled: Boolean(id),
   })
 
 export const useCancellationEligibility = (orderId: string) =>
   useQuery({
     queryKey: queryKeys.orders.cancellationEligibility(orderId),
-    queryFn: () => retrieveCancellationEligibility(orderId),
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () => retrieveCancellationEligibility(orderId)),
   })
 
 const getCancelOrderErrorMessage = (
@@ -82,7 +89,12 @@ export const useCancelOrderToWallet = () => {
 
   return useMutation({
     mutationFn: (orderId: string) => cancelOrderToWallet(orderId),
-    onSuccess: async (data, orderId) => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (data, orderId, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       toast.success(getCancelOrderSuccessMessage(data, t))
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.orders.all }),
@@ -100,8 +112,14 @@ export const useCancelOrderToWallet = () => {
         }),
       ])
     },
-    onError: (error, orderId) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.cancellationEligibility(orderId) })
+    onError: (error, orderId, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.orders.cancellationEligibility(orderId),
+      })
       toast.error(getCancelOrderErrorMessage(error, t))
     },
   })

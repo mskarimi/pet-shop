@@ -8,6 +8,7 @@ Read [`../AGENTS.md`](../AGENTS.md) first. This index enables selective reading;
 | --- | --- |
 | Add/change API call | [API services](data/api-services.md), [React Query](data/data-fetching.md) |
 | Query or mutation | [React Query](data/data-fetching.md), [errors](data/error-handling.md) |
+| Login, logout or session-dependent caching | [Next.js session cache](data/nextjs-session-cache.md), [React Query session cache](data/data-fetching.md#session-dependent-cache) |
 | Route/page or hydration | [routing](platform/routing.md), [server/client boundaries](platform/server-client-boundaries.md) |
 | Component/form/dialog | [components](patterns/component-patterns.md), [forms](ui/forms-and-validation.md), [accessibility](ui/accessibility.md) |
 | RTL/responsive UI | [i18n/RTL](ui/i18n-and-rtl.md), [styling/responsive](ui/styling-and-responsive.md) |

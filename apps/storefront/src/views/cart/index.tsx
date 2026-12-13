@@ -63,7 +63,7 @@ export function CartView() {
   if (isCartError) {
     return (
       <main className="bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12">
-        <div className="content-container" data-testid="cart-container">
+        <div className="content-container px-3 sm:px-6" data-testid="cart-container">
           <EmptyCartMessage />
         </div>
       </main>
@@ -72,9 +72,9 @@ export function CartView() {
 
   return (
     <main className="bg-slate-50 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 md:py-12">
-      <div className="content-container" data-testid="cart-container">
+      <div className="content-container px-3 sm:px-6" data-testid="cart-container">
         {cart?.items?.length ? (
-          <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_380px] md:items-start lg:gap-8">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(20rem,28vw,23.75rem)] lg:items-start lg:gap-8">
             <section className="overflow-hidden rounded-[2rem] bg-white shadow-sm ring-1 ring-slate-100">
               <div className="border-b border-slate-100 bg-gradient-to-l from-emerald-50 via-white to-white p-5 md:p-7">
                 <p className="mb-2 text-xs font-black uppercase tracking-[0.22em] text-emerald-600">
@@ -92,15 +92,7 @@ export function CartView() {
                 </div>
               </div>
 
-              <div className="p-4 md:p-6">
-                {refreshPricing.isPending ? (
-                  <p
-                    role="status"
-                    className="mb-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700"
-                  >
-                    {t("cart.refreshingPrices")}
-                  </p>
-                ) : null}
+              <div className="p-3 sm:p-5 lg:p-6">
                 {!refreshPricing.isPending && refreshError ? (
                   <div
                     role="alert"
@@ -135,11 +127,12 @@ export function CartView() {
             </section>
 
             {cart.region && (
-              <aside className="md:sticky md:top-24">
+              <aside className="min-w-0 lg:sticky lg:top-24">
                 <OrderSummarySection
                   cart={cart}
-                  isRefreshingPrices={refreshPricing.isPending}
-                  hasRefreshError={Boolean(refreshError)}
+                  checkoutDisabled={
+                    !customer || refreshPricing.isPending || Boolean(refreshError)
+                  }
                 />
               </aside>
             )}

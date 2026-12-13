@@ -1,7 +1,7 @@
 "use client"
 
 import { type FormEventHandler, useEffect, useMemo, useRef, useState } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 
 import { Button } from "@components/ui/button"
 import { Input } from "@components/ui/input"
@@ -26,7 +26,8 @@ const getSafeCallbackUrl = (callbackUrl: string | null) => {
     !callbackUrl ||
     !callbackUrl.startsWith("/") ||
     callbackUrl.startsWith("//") ||
-    callbackUrl.includes("\\")
+    callbackUrl.includes("\\") ||
+    /[\t\n\r]/.test(callbackUrl)
   ) {
     return null
   }
@@ -77,7 +78,6 @@ const getOtpErrorStatus = (error: unknown): number | null => {
 }
 
 export function OtpAuthForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const { t } = useTranslate("common")
   const [step, setStep] = useState<AccountOtpStep>("phone")
@@ -195,8 +195,7 @@ export function OtpAuthForm() {
 
       const callbackUrl = getSafeCallbackUrl(searchParams.get("callbackUrl"))
 
-      router.refresh()
-      router.push(callbackUrl ?? response.redirectTo ?? "/account/profile")
+      window.location.replace(callbackUrl ?? response.redirectTo ?? "/account/profile")
     } catch (error) {
       showOtpError(error)
     } finally {

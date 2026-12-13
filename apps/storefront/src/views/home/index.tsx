@@ -1,7 +1,6 @@
 import { dehydrate, HydrationBoundary } from "@tanstack/react-query"
 
 import { HttpTypes } from "@medusajs/types"
-import { getStoreRequestHeaders } from "@lib/data/cookies"
 import { createQueryClient } from "@lib/react-query"
 import {
   homeCategoriesQueryOptions,
@@ -25,9 +24,8 @@ export async function HomeView({
   region: HttpTypes.StoreRegion
 }) {
   const queryClient = createQueryClient()
-  const headers = await getStoreRequestHeaders()
   const categoryOptions = homeCategoriesQueryOptions()
-  const productOptions = homeNewestProductsQueryOptions(region.id, { headers })
+  const productOptions = homeNewestProductsQueryOptions(region.id)
   const homepageArticlesPromise = getHomepageArticles()
   const homePagePromise = getHomePageOrNull()
 

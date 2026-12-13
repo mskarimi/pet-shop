@@ -55,9 +55,11 @@ export const queryKeys = {
       ["carts", cartId, "shipping-options"] as const,
   },
   customers: {
+    all: ["customers"] as const,
     me: ["customers", "me"] as const,
   },
   wallet: {
+    all: ["wallet"] as const,
     storeCreditAccounts: ["wallet", "store-credit-accounts"] as const,
     me: ["wallet", "me"] as const,
     transactionsAll: ["wallet", "transactions"] as const,
@@ -77,6 +79,7 @@ export const queryKeys = {
     list: (regionId: string) => ["payment-providers", regionId] as const,
   },
   paymentResults: {
+    all: ["payment-results"] as const,
     detail: (resultId?: string) => ["payment-results", resultId] as const,
   },
   productVariants: {
@@ -84,3 +87,11 @@ export const queryKeys = {
       ["product-variants", id, regionId] as const,
   },
 } as const
+
+export const sessionQueryKeyGroups = [
+  queryKeys.customers.all,
+  queryKeys.carts.all,
+  queryKeys.orders.all,
+  queryKeys.wallet.all,
+  queryKeys.paymentResults.all,
+] as const

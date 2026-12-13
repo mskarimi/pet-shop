@@ -1,16 +1,22 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+  isCancelledError,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 
-import { queryKeys } from "./keys"
+import { ApiError } from "@lib/api"
 import { customerService } from "@lib/api/services/customers"
 import { signout } from "@lib/data/customer"
 
-const retrieveCustomerForClient = ({ signal }: { signal: AbortSignal }) =>
-  customerService
-    .retrieveMeFromBridge({ signal })
-    .then(({ customer }) => customer)
-    .catch(() => null)
+import { queryKeys } from "./keys"
+import {
+  classifyCustomerBridgeAuthState,
+  executeCustomerLogout,
+  runWithSessionEpoch,
+} from "./session-cache"
 
 let logoutPromise: Promise<void> | null = null
 
@@ -24,10 +30,33 @@ const signoutOnce = () => {
   return logoutPromise
 }
 
+const checkLogoutAuthState = () =>
+  classifyCustomerBridgeAuthState(() => customerService.retrieveMeFromBridge())
+
 export const useCustomerQuery = () =>
   useQuery({
     queryKey: queryKeys.customers.me,
-    queryFn: retrieveCustomerForClient,
+    queryFn: ({ client, signal }) =>
+      runWithSessionEpoch(client, () =>
+        customerService
+          .retrieveMeFromBridge({ signal })
+          .then(({ customer }) => customer)
+          .catch((error) => {
+            if (isCancelledError(error) || signal.aborted) {
+              throw error
+            }
+
+            if (error instanceof ApiError && error.status === 401) {
+              return null
+            }
+
+            if (client.getQueryData(queryKeys.customers.me)) {
+              throw error
+            }
+
+            return null
+          }),
+      ),
   })
 
 export const useCustomerAuthState = () => {
@@ -38,11 +67,12 @@ export const useCustomerLogoutMutation = () => {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: signoutOnce,
+    mutationFn: () =>
+      executeCustomerLogout({
+        queryClient,
+        signoutFn: signoutOnce,
+        checkAuthState: checkLogoutAuthState,
+      }),
     retry: false,
-    onSuccess: async () => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.customers.me })
-      queryClient.setQueryData(queryKeys.customers.me, null)
-    },
   })
 }

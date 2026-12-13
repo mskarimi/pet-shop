@@ -9,7 +9,7 @@ import LineItemOptions from "@modules/common/components/line-item-options"
 import LineItemPrice from "@modules/common/components/line-item-price"
 import LineItemUnitPrice from "@modules/common/components/line-item-unit-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { Table, Text, clx } from "@modules/common/components/ui"
+import { Table, Text } from "@modules/common/components/ui"
 import Spinner from "@modules/common/icons/spinner"
 import Thumbnail from "@components/ui/product-thumbnail"
 import { useUpdateCartLineItemMutation } from "@queries/cart"
@@ -107,12 +107,12 @@ export function CartItem({
 
   return (
     <article
-      className="grid gap-4 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm md:grid-cols-[132px_minmax(0,1fr)] md:p-4"
+      className="grid grid-cols-[4rem_minmax(0,1fr)] items-start gap-3 rounded-3xl border border-slate-100 bg-white p-3 shadow-sm sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[7rem_minmax(0,1fr)]"
       data-testid="product-row"
     >
       <LocalizedClientLink
         href={`/products/${item.product_handle}`}
-        className="block overflow-hidden rounded-2xl bg-slate-50"
+        className="block aspect-square overflow-hidden rounded-2xl bg-slate-50"
       >
         <Thumbnail
           thumbnail={getCartLineItemImage(item)}
@@ -122,48 +122,48 @@ export function CartItem({
         />
       </LocalizedClientLink>
 
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0">
-            <LocalizedClientLink href={`/products/${item.product_handle}`}>
-              <h2
-                className="line-clamp-2 text-base font-black leading-7 text-slate-950 hover:text-emerald-700 md:text-lg"
-                data-testid="product-title"
-              >
-                {item.product_title}
-              </h2>
-            </LocalizedClientLink>
-            <LineItemOptions
-              variant={item.variant}
-              data-testid="product-variant"
-            />
-          </div>
-
-          <div className="text-right md:min-w-32">
-            <p className="mb-1 text-xs font-bold text-slate-400">
-              {t("cart.lineTotal")}
-            </p>
-            <LineItemPrice
-              item={item}
-              style="tight"
-              currencyCode={currencyCode}
-            />
-          </div>
+      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <LocalizedClientLink href={`/products/${item.product_handle}`}>
+            <h2
+              className="break-words text-base font-black leading-7 text-slate-950 hover:text-emerald-700 md:text-lg"
+              data-testid="product-title"
+            >
+              {item.product_title}
+            </h2>
+          </LocalizedClientLink>
+          <LineItemOptions
+            variant={item.variant}
+            data-testid="product-variant"
+          />
         </div>
 
-        <div className="grid gap-3 rounded-2xl bg-slate-50 p-3 md:grid-cols-[1fr_auto_auto] md:items-center">
-          <div>
-            <p className="text-xs font-bold text-slate-400">
-              {t("cart.unitPrice")}
-            </p>
-            <LineItemUnitPrice
-              item={item}
-              style="tight"
-              currencyCode={currencyCode}
-            />
-          </div>
+        <div className="min-w-0 text-start sm:shrink-0 sm:text-end">
+          <p className="mb-1 text-xs font-bold text-slate-400">
+            {t("cart.lineTotal")}
+          </p>
+          <LineItemPrice
+            item={item}
+            style="tight"
+            currencyCode={currencyCode}
+          />
+        </div>
+      </div>
 
-          <div className="flex items-center gap-2 md:justify-center">
+      <div className="col-span-full flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-slate-50 px-3 py-2">
+        <div>
+          <p className="text-xs font-bold text-slate-400">
+            {t("cart.unitPrice")}
+          </p>
+          <LineItemUnitPrice
+            item={item}
+            style="tight"
+            currencyCode={currencyCode}
+          />
+        </div>
+
+        <div className="ms-auto flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-slate-500">
               {t("cart.quantity")}
             </span>
@@ -171,7 +171,7 @@ export function CartItem({
               value={item.quantity}
               onChange={(value) => changeQuantity(parseInt(value.target.value))}
               disabled={updating}
-              className="h-10 w-16 rounded-full border-slate-200 bg-white p-3 text-center font-bold"
+              className="h-11 w-16 rounded-full border-slate-200 bg-white p-0 text-center font-bold"
               data-testid="product-select-button"
               aria-label={t("cart.quantity")}
             >
@@ -193,15 +193,19 @@ export function CartItem({
           <DeleteButton
             id={item.id}
             cartId={cartId}
-            className={clx("justify-start md:justify-end")}
+            variant="destructive"
             data-testid="product-delete-button"
           >
             {t("cart.remove")}
           </DeleteButton>
         </div>
-
-        <ErrorMessage error={error} data-testid="product-error-message" />
       </div>
+
+      {error && (
+        <div className="col-span-full min-w-0 break-words">
+          <ErrorMessage error={error} data-testid="product-error-message" />
+        </div>
+      )}
     </article>
   )
 }

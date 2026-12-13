@@ -16,11 +16,7 @@ import type {
 } from "@lib/api/services/wallet"
 import medusaError from "@lib/util/medusa-error"
 
-import {
-  CACHE_TAGS,
-  getStoreRequestHeaders,
-  revalidateCacheTag,
-} from "./cookies"
+import { getStoreRequestHeaders } from "./cookies"
 
 const DEFAULT_STORE_CREDIT_CURRENCY_CODE = "irr"
 
@@ -123,9 +119,6 @@ export const completeCartWithStoreCredit = async ({
     if (response.success && response.order_id && response.cart_id === cartId) {
       await clearActiveCartIfMatching(cartId)
     }
-    await revalidateCacheTag(CACHE_TAGS.carts)
-    await revalidateCacheTag(CACHE_TAGS.customers)
-    await revalidateCacheTag(CACHE_TAGS.wallet)
 
     return {
       status: "completed",
@@ -137,7 +130,6 @@ export const completeCartWithStoreCredit = async ({
       err.status === 409 &&
       isCartQuoteConflictPayload(err.details)
     ) {
-      await revalidateCacheTag(CACHE_TAGS.carts)
       return {
         status: "quote_changed",
         conflict: err.details,

@@ -2,7 +2,6 @@
 
 import { HttpTypes } from "@medusajs/types"
 import { productService } from "@lib/api/services/products"
-import { getStoreRequestHeaders } from "./cookies"
 import { getRegion, retrieveRegion } from "./regions"
 
 export const listProducts = async ({
@@ -43,20 +42,15 @@ export const listProducts = async ({
     }
   }
 
-  const headers = await getStoreRequestHeaders()
-
   return productService
-    .list(
-      {
-        limit,
-        offset,
-        region_id: region?.id,
-        fields:
-          "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,",
-        ...queryParams,
-      },
-      { headers },
-    )
+    .list({
+      limit,
+      offset,
+      region_id: region?.id,
+      fields:
+        "*variants.calculated_price,+variants.inventory_quantity,*variants.images,+metadata,+tags,",
+      ...queryParams,
+    })
     .then(({ products, count }) => {
       const nextPage = count > offset + limit ? pageParam + 1 : null
 

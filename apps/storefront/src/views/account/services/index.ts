@@ -2,11 +2,7 @@
 
 import { ApiError } from "@lib/api"
 import { authService } from "@lib/api/services"
-import {
-  CACHE_TAGS,
-  revalidateCacheTag,
-  setAuthToken,
-} from "@lib/data/cookies"
+import { setAuthToken } from "@lib/data/cookies"
 import { transferCart } from "@lib/data/customer"
 
 import type {
@@ -67,12 +63,11 @@ export async function verifyAccountOtp(
     const response = await authService.verifyOtp(input)
 
     await setAuthToken(response.token)
-    await revalidateCacheTag(CACHE_TAGS.customers)
 
     try {
       await transferCart()
     } catch {
-      await revalidateCacheTag(CACHE_TAGS.carts)
+      // Preserve authentication even if guest cart transfer fails.
     }
 
     return {

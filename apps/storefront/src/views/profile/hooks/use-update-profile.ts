@@ -3,6 +3,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { queryKeys } from "@queries/keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+} from "@queries/session-cache"
 import { updateProfile } from "../services"
 import type { ProfileFormValues, UpdateProfileActionResult } from "../types"
 
@@ -20,7 +24,12 @@ export const useUpdateProfileMutation = () => {
   return useMutation({
     mutationFn: async (values: ProfileFormValues) =>
       unwrapUpdateProfileResult(await updateProfile(values)),
-    onSuccess: async (customer) => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (customer, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       queryClient.setQueryData(queryKeys.customers.me, customer)
       await queryClient.invalidateQueries({ queryKey: queryKeys.customers.me })
     },

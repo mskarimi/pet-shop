@@ -38482,7 +38482,7 @@
           "Store API (custom)"
         ],
         "summary": "Reprice an open cart from authoritative catalog prices",
-        "description": "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts require a matching publishable key sales channel; customer-owned carts require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
+        "description": "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts, including carts linked to a guest customer record, require a matching publishable key sales channel. Carts owned by a registered customer require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
         "parameters": [
           {
             "name": "id",
@@ -38549,7 +38549,7 @@
             }
           },
           "401": {
-            "description": "Authentication is required for customer-owned carts.",
+            "description": "Authentication is required for carts owned by registered customers (code='cart_owner_auth_required').",
             "content": {
               "application/json": {
                 "schema": {

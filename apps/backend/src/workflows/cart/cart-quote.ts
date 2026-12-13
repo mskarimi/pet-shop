@@ -19,6 +19,7 @@ export const CART_COMPLETED_MESSAGE =
 export const CART_QUOTE_FIELDS = [
   "id",
   "customer_id",
+  "customer.has_account",
   "sales_channel_id",
   "completed_at",
   "currency_code",
@@ -124,6 +125,7 @@ type QuoteShippingMethod = {
 export type CartForQuote = {
   id: string
   customer_id?: string | null
+  customer?: { has_account?: boolean | null } | null
   sales_channel_id?: string | null
   completed_at?: Date | string | null
   currency_code?: string | null
@@ -267,11 +269,12 @@ export function assertCartAccess(
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "سبد خرید پیدا نشد.")
   }
 
-  if (cart.customer_id) {
+  if (cart.customer_id && cart.customer?.has_account !== false) {
     if (!options.actorId) {
       throw new MedusaError(
         MedusaError.Types.UNAUTHORIZED,
         "برای بروزرسانی قیمت این سبد خرید وارد حساب کاربری شوید.",
+        "cart_owner_auth_required",
       )
     }
     if (options.actorId !== cart.customer_id) {

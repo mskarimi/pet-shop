@@ -9,6 +9,10 @@ import Package from "@modules/common/icons/package"
 import User from "@modules/common/icons/user"
 import Wallet from "@modules/common/icons/wallet"
 import { useCustomerLogoutMutation } from "@queries/customers"
+import {
+  clearIntentionalLogoutRedirect,
+  markIntentionalLogoutRedirect,
+} from "@queries/use-session-epoch"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -32,12 +36,17 @@ const UserAccountPopover = ({
   const secondaryText = customerPhone || customerEmail
 
   const handleLogout = async () => {
+    markIntentionalLogoutRedirect()
     try {
-      await logoutMutation.mutateAsync()
+      const outcome = await logoutMutation.mutateAsync()
       close()
-      router.refresh()
+      if (outcome.status === "already_signed_out") {
+        window.location.replace("/account")
+        return
+      }
       router.replace("/account")
     } catch {
+      clearIntentionalLogoutRedirect()
       toast.error(t("account.header.logoutFailed"))
     }
   }

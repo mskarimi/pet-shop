@@ -6,6 +6,7 @@ const DeleteButton = ({
   id,
   children,
   className,
+  variant = "default",
   "data-testid": dataTestId,
   cartId,
 }: {
@@ -13,6 +14,7 @@ const DeleteButton = ({
   cartId?: string
   children?: React.ReactNode
   className?: string
+  variant?: "default" | "destructive"
   "data-testid"?: string
 }) => {
   const deleteLineItemMutation = useDeleteCartLineItemMutation()
@@ -29,7 +31,12 @@ const DeleteButton = ({
       )}
     >
       <button
-        className="flex cursor-pointer items-center gap-x-1 text-ui-fg-subtle hover:text-ui-fg-base"
+        className={clx(
+          "flex cursor-pointer items-center gap-x-1",
+          variant === "destructive"
+            ? "min-h-11 rounded-lg px-2 font-semibold text-red-700"
+            : "text-ui-fg-subtle hover:text-ui-fg-base",
+        )}
         onClick={() => handleDelete(id)}
         data-testid={dataTestId}
         aria-label={typeof children === "string" ? children : undefined}

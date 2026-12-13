@@ -13,13 +13,21 @@ import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { clearActiveCartQueryState } from "./cart-cache"
 import { currentCartQueryOptions } from "./cart-options"
 import { queryKeys } from "./keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+  runWithSessionEpoch,
+} from "./session-cache"
 
 export const useCurrentCartQuery = () => useQuery(currentCartQueryOptions())
 
 export const useCartShippingOptionsQuery = (cartId?: string) =>
   useQuery({
     queryKey: queryKeys.carts.shippingOptions(cartId),
-    queryFn: () => fulfillmentService.listShippingOptions({ cart_id: cartId }),
+    queryFn: ({ client, signal }) =>
+      runWithSessionEpoch(client, () =>
+        fulfillmentService.listShippingOptions({ cart_id: cartId }, { signal }),
+      ),
     enabled: Boolean(cartId),
   })
 
@@ -39,7 +47,12 @@ export const useAddCartShippingMethodMutation = () => {
       data,
     }: AddCartShippingMethodMutationVariables) =>
       cartService.addShippingMethod(cartId, { option_id: optionId, data }),
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },
   })
@@ -50,7 +63,12 @@ export const useAddToCartMutation = () => {
 
   return useMutation({
     mutationFn: addToCart,
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },
   })
@@ -82,7 +100,12 @@ export const useUpdateCartLineItemMutation = () => {
 
   return useMutation({
     mutationFn: updateCartLineItem,
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },
   })
@@ -124,9 +147,17 @@ export const useRefreshCartPricingMutation = () => {
       cartId?: string
       fields?: string
     }) => refreshCartPricing(cartId, fields),
-    onSuccess: async (result) => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (result, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       if (result.ok) {
         await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
+        if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+          return
+        }
         queryClient.setQueryData(queryKeys.carts.current, result.cart)
         return
       }
@@ -142,7 +173,12 @@ export const useDeleteCartLineItemMutation = () => {
 
   return useMutation({
     mutationFn: deleteCartLineItem,
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },
   })

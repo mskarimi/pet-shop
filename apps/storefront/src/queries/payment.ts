@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { paymentService } from "@lib/api/services/payment"
 
 import { queryKeys } from "./keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+} from "./session-cache"
 
 export const usePaymentProvidersQuery = (regionId: string) =>
   useQuery({
@@ -22,7 +26,12 @@ export const useCreatePaymentCollectionMutation = () => {
   return useMutation({
     mutationFn: ({ cartId }: CreatePaymentCollectionMutationVariables) =>
       paymentService.createPaymentCollection({ cart_id: cartId }),
-    onSuccess: async () => {
+    onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
+    onSuccess: async (_data, _variables, context) => {
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
       await queryClient.invalidateQueries({ queryKey: queryKeys.carts.all })
     },
   })

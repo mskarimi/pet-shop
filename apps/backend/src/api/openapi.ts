@@ -1241,7 +1241,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Cart", "Store API (custom)"],
       summary: "Reprice an open cart from authoritative catalog prices",
       description:
-        "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts require a matching publishable key sales channel; customer-owned carts require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
+        "Refreshes an open cart under the cart admission lock using Medusa refreshCartItemsWorkflow with force_refresh: true, preserving custom-priced lines while re-evaluating contextual prices, promotions, taxes, and shipping. Guest carts, including carts linked to a guest customer record, require a matching publishable key sales channel. Carts owned by a registered customer require the owning customer session or bearer token. Completed carts and carts with an active payment attempt return 409.",
       security: [{ publishableApiKey: [] }, { customerBearerAuth: [], publishableApiKey: [] }, { customerSession: [], publishableApiKey: [] }],
       parameters: [
         {
@@ -1260,7 +1260,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       responses: {
         "200": createSchemaResponse("Refreshed cart and authoritative quote revision.", "#/components/schemas/RefreshCartPricingResponse"),
         "400": createSchemaResponse("Unavailable variant price or invalid cart state.", "#/components/schemas/ErrorResponse"),
-        "401": createSchemaResponse("Authentication is required for customer-owned carts.", "#/components/schemas/ErrorResponse"),
+        "401": createSchemaResponse("Authentication is required for carts owned by registered customers (code='cart_owner_auth_required').", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Cart belongs to a different customer.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Cart not found.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("Cart is already completed or has an active checkout attempt.", "#/components/schemas/ErrorResponse"),

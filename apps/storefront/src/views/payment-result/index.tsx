@@ -6,6 +6,10 @@ import { clearConfirmedPaymentCart } from "@lib/data/payment"
 import { useTranslate } from "@lib/i18n/client"
 import { clearActiveCartQueryState } from "@queries/cart-cache"
 import { queryKeys } from "@queries/keys"
+import {
+  getSessionCacheEpoch,
+  isCurrentSessionCacheEpoch,
+} from "@queries/session-cache"
 import { useWalletTopUpStatusQuery, WALLET_TOP_UP_POLL_LIMIT } from "@queries/wallet"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -126,9 +130,20 @@ export function PaymentResultView({
     clearedResultIdRef.current = resultId ?? null
 
     if (!resultId) return
+    const sessionEpoch = getSessionCacheEpoch(queryClient)
     void clearConfirmedPaymentCart(resultId)
-      .then((cleared) => cleared ? clearActiveCartQueryState(queryClient) : undefined)
+      .then((cleared) => {
+        if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+          return undefined
+        }
+
+        return cleared ? clearActiveCartQueryState(queryClient) : undefined
+      })
       .catch(async () => {
+        if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+          return
+        }
+
         await queryClient.invalidateQueries({ queryKey: queryKeys.orders.all })
         clearedResultIdRef.current = null
       })

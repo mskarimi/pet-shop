@@ -8,6 +8,10 @@ import {
   useCustomerAuthState,
   useCustomerLogoutMutation,
 } from "@queries/customers"
+import {
+  clearIntentionalLogoutRedirect,
+  markIntentionalLogoutRedirect,
+} from "@queries/use-session-epoch"
 import { t } from "@lib/i18n"
 import { cn, normalizePhoneNumber } from "@lib/utils"
 import { ArrowRightOnRectangle } from "@medusajs/icons"
@@ -88,11 +92,16 @@ const AccountNav = () => {
   )
   const secondaryText = normalizePhoneNumber(customer?.phone) || customer?.email
   const handleLogout = async () => {
+    markIntentionalLogoutRedirect()
     try {
-      await logoutMutation.mutateAsync()
-      router.refresh()
+      const outcome = await logoutMutation.mutateAsync()
+      if (outcome.status === "already_signed_out") {
+        window.location.replace("/account")
+        return
+      }
       router.replace("/account")
     } catch {
+      clearIntentionalLogoutRedirect()
       toast.error(t("account.header.logoutFailed"))
     }
   }

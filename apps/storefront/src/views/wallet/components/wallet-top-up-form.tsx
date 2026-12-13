@@ -22,11 +22,16 @@ import { useTranslate } from "@lib/i18n/client"
 import { convertToLocale } from "@lib/util/money"
 import { cn, getMutationErrorMessage, onlyNumberValue } from "@lib/utils"
 import { queryKeys } from "@queries/keys"
+import { useCustomerQuery } from "@queries/customers"
 import {
   useCustomerWalletQuery,
   useInitiateWalletTopUpMutation,
   useWalletTopUpStatusQuery,
 } from "@queries/wallet"
+import {
+  clearSepIdempotencyKey,
+  getOrCreateSepIdempotencyKey,
+} from "../utils/sep-idempotency"
 import {
   evaluateWalletTopUpAmount,
   extractSepTopUpBounds,
@@ -36,7 +41,6 @@ import {
 
 const TOP_UP_ID_KEYS = ["top_up_id", "topUpId", "top_up", "id"]
 const GATEWAY_RETURN_KEYS = ["trx", "mock_status", "status"]
-const SEP_IDEMPOTENCY_STORAGE_KEY = "petshop:wallet-top-up:sep-key"
 
 type WalletTopUpFormValues = {
   amount: string
@@ -54,47 +58,6 @@ const getTopUpIdFromParams = (params: URLSearchParams) => {
   }
 
   return null
-}
-
-const generateIdempotencyKey = () => {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `wtu_${crypto.randomUUID()}`
-  }
-  return `wtu_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`
-}
-
-const getOrCreateSepIdempotencyKey = (rialAmount: number): string => {
-  if (typeof window === "undefined") return generateIdempotencyKey()
-  try {
-    const raw = window.sessionStorage.getItem(SEP_IDEMPOTENCY_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as { key?: string; rialAmount?: number }
-      if (parsed.key && parsed.rialAmount === rialAmount) {
-        return parsed.key
-      }
-    }
-  } catch {
-    // Ignore storage parse failures and issue a fresh key.
-  }
-  const key = generateIdempotencyKey()
-  try {
-    window.sessionStorage.setItem(
-      SEP_IDEMPOTENCY_STORAGE_KEY,
-      JSON.stringify({ key, rialAmount }),
-    )
-  } catch {
-    // Ignore storage write failures.
-  }
-  return key
-}
-
-const clearSepIdempotencyKey = () => {
-  if (typeof window === "undefined") return
-  try {
-    window.sessionStorage.removeItem(SEP_IDEMPOTENCY_STORAGE_KEY)
-  } catch {
-    // Ignore storage removal failures.
-  }
 }
 
 const createWalletTopUpSchema = (t: TranslateFn) =>
@@ -136,9 +99,15 @@ export function WalletTopUpForm() {
     [searchParams],
   )
 
+  const customerQuery = useCustomerQuery()
   const walletQuery = useCustomerWalletQuery()
   const topUpStatusQuery = useWalletTopUpStatusQuery(topUpId)
   const initiateTopUp = useInitiateWalletTopUpMutation()
+  const customerId =
+    customerQuery.data?.id ??
+    walletQuery.data?.wallet.account?.customer_id ??
+    walletQuery.data?.wallet.accounts?.find((acc) => acc.customer_id)?.customer_id ??
+    null
 
   const methods = walletQuery.data?.top_up?.methods
   const sepAvailable = Boolean(methods?.sep.enabled && methods?.sep.eligible)
@@ -282,7 +251,9 @@ export function WalletTopUpForm() {
     }
 
     const idempotencyKey =
-      activeMethod === "sep" ? getOrCreateSepIdempotencyKey(rialAmount) : undefined
+      activeMethod === "sep"
+        ? getOrCreateSepIdempotencyKey(customerId, rialAmount)
+        : undefined
 
     try {
       const response = await initiateTopUp.mutateAsync({
@@ -293,19 +264,19 @@ export function WalletTopUpForm() {
       const redirectUrl = response.payment?.redirect_url
 
       if (redirectUrl) {
-        clearSepIdempotencyKey()
+        clearSepIdempotencyKey(customerId)
         window.location.assign(redirectUrl)
         return
       }
 
       if (response.top_up?.status === "failed") {
-        clearSepIdempotencyKey()
+        clearSepIdempotencyKey(customerId)
         setRedirectError(t("wallet.topUp.errorDescription"))
         return
       }
 
       if (response.top_up?.id) {
-        clearSepIdempotencyKey()
+        clearSepIdempotencyKey(customerId)
         router.push(
           `/payment-result?type=wallet_top_up&top_up_id=${encodeURIComponent(response.top_up.id)}`,
         )
@@ -322,7 +293,7 @@ export function WalletTopUpForm() {
           (error as { status?: number; response?: { status?: number } })?.status ??
           (error as { response?: { status?: number } })?.response?.status
         if (errStatus && errStatus >= 400) {
-          clearSepIdempotencyKey()
+          clearSepIdempotencyKey(customerId)
         }
       }
       setRedirectError(

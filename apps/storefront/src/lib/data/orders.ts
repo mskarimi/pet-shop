@@ -2,11 +2,7 @@
 
 import medusaError from "@lib/util/medusa-error"
 import { ORDER_DETAIL_FIELDS, orderService } from "@lib/api/services/orders"
-import {
-  CACHE_TAGS,
-  getStoreRequestHeaders,
-  revalidateCacheTag,
-} from "./cookies"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const retrieveOrder = async (id: string) => {
   const headers = await getStoreRequestHeaders()
@@ -50,13 +46,6 @@ export const cancelOrderToWallet = async (orderId: string, reason?: string) => {
 
   return orderService
     .cancelToWallet(orderId, reason, { headers })
-    .then(async (response) => {
-      await revalidateCacheTag(CACHE_TAGS.orders)
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      await revalidateCacheTag(CACHE_TAGS.wallet)
-
-      return response
-    })
     .catch((err) => medusaError(err))
 }
 

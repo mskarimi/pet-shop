@@ -334,6 +334,12 @@ describe("Cart repricing and reviewed quote enforcement", () => {
       method: "POST",
       body: JSON.stringify({ variant_id: variantId, quantity: 1 }),
     })
+    const guestUpdate = await storeFetch(`/store/carts/${guestCart.id}`, {
+      method: "POST",
+      body: JSON.stringify({ email: `guest-${guestCart.id}@example.com` }),
+    })
+    expect(guestUpdate.status).toBe(200)
+    expect((await guestUpdate.json()).cart.customer_id).toBeTruthy()
     expect((await storeFetch(`/store/carts/${guestCart.id}/refresh-pricing`, {
       method: "POST",
       body: JSON.stringify({}),
@@ -345,10 +351,12 @@ describe("Cart repricing and reviewed quote enforcement", () => {
 
     // Owned cart rejects anonymous (401) and foreign customer (403)
     const ownedCart = await createReadyCustomerCart(owner, [{ variantId, quantity: 1 }])
-    expect((await storeFetch(`/store/carts/${ownedCart.id}/refresh-pricing`, {
+    const anonymousRefresh = await storeFetch(`/store/carts/${ownedCart.id}/refresh-pricing`, {
       method: "POST",
       body: JSON.stringify({}),
-    })).status).toBe(401)
+    })
+    expect(anonymousRefresh.status).toBe(401)
+    expect((await anonymousRefresh.json()).code).toBe("cart_owner_auth_required")
     expect((await storeFetch(`/store/carts/${ownedCart.id}/refresh-pricing`, {
       method: "POST",
       body: JSON.stringify({}),

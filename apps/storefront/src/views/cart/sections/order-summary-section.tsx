@@ -8,20 +8,16 @@ import LocalizedClientLink from "@modules/common/components/localized-client-lin
 
 type OrderSummarySectionProps = {
   cart: HttpTypes.StoreCart
-  isRefreshingPrices?: boolean
-  hasRefreshError?: boolean
+  checkoutDisabled: boolean
 }
 
 export function OrderSummarySection({
   cart,
-  isRefreshingPrices = false,
-  hasRefreshError = false,
+  checkoutDisabled,
 }: OrderSummarySectionProps) {
-  const checkoutDisabled = isRefreshingPrices || hasRefreshError
-
   return (
     <div className="overflow-hidden rounded-[2rem] bg-white shadow-sm ring-1 ring-slate-100">
-      <div className="bg-slate-950 p-6 text-white">
+      <div className="bg-slate-950 p-4 sm:p-6 text-white">
         <p className="text-xs font-black uppercase tracking-[0.22em] text-emerald-300">
           {t("cart.secureCheckout")}
         </p>
@@ -31,7 +27,7 @@ export function OrderSummarySection({
         </p>
       </div>
 
-      <div className="flex flex-col gap-5 p-5 md:p-6">
+      <div className="flex flex-col gap-4 p-4 sm:gap-5 sm:p-6">
         {/*<DiscountCode cart={cart} />*/}
         <CartTotals totals={cart} variant="card" />
 
@@ -42,8 +38,6 @@ export function OrderSummarySection({
               size="lg"
               className="w-full"
               disabled
-              isLoading={isRefreshingPrices}
-              loadingContent={t("cart.refreshingPrices")}
               data-testid="checkout-button"
             >
               {t("cart.checkout")}

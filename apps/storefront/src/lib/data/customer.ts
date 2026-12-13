@@ -5,9 +5,7 @@ import medusaError from "@lib/util/medusa-error"
 import { HttpTypes } from "@medusajs/types"
 import { customerService } from "@lib/api/services/customers"
 import {
-  CACHE_TAGS,
   getStoreRequestHeaders,
-  revalidateCacheTag,
   getCartId,
   removeAuthToken,
   removeCartId,
@@ -36,7 +34,6 @@ export const updateCustomer = async (body: HttpTypes.StoreUpdateCustomer) => {
     .update(body, {}, headers)
     .then(({ customer }) => customer)
     .catch(medusaError)
-  await revalidateCacheTag(CACHE_TAGS.customers)
 
   return updateRes
 }
@@ -72,7 +69,6 @@ export async function signup(_currentState: unknown, formData: FormData) {
     })
 
     await setAuthToken(loginToken as string)
-    await revalidateCacheTag(CACHE_TAGS.customers)
 
     await transferCart()
 
@@ -91,7 +87,6 @@ export async function login(_currentState: unknown, formData: FormData) {
       .login("customer", "emailpass", { email, password })
       .then(async (token) => {
         await setAuthToken(token as string)
-        await revalidateCacheTag(CACHE_TAGS.customers)
       })
   } catch (error) {
     return String(error)
@@ -108,10 +103,7 @@ export async function signout(_countryCode?: string) {
   await sdk.auth.logout()
 
   await removeAuthToken()
-  await revalidateCacheTag(CACHE_TAGS.customers)
-
   await removeCartId()
-  await revalidateCacheTag(CACHE_TAGS.carts)
 }
 
 export async function transferCart() {
@@ -124,7 +116,6 @@ export async function transferCart() {
   const headers = await getStoreRequestHeaders()
 
   await sdk.store.cart.transferCart(cartId, {}, headers)
-  await revalidateCacheTag(CACHE_TAGS.carts)
 }
 
 export const addCustomerAddress = async (
@@ -153,10 +144,7 @@ export const addCustomerAddress = async (
 
   return sdk.store.customer
     .createAddress(address, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      return { success: true, error: null }
-    })
+    .then(() => ({ success: true, error: null }))
     .catch((err) => {
       return { success: false, error: err.toString() }
     })
@@ -169,10 +157,7 @@ export const deleteCustomerAddress = async (
 
   return sdk.store.customer
     .deleteAddress(addressId, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      return { success: true, error: null }
-    })
+    .then(() => ({ success: true, error: null }))
     .catch((err) => {
       return { success: false, error: err.toString() }
     })
@@ -211,10 +196,7 @@ export const updateCustomerAddress = async (
 
   return sdk.store.customer
     .updateAddress(addressId, address, {}, headers)
-    .then(async () => {
-      await revalidateCacheTag(CACHE_TAGS.customers)
-      return { success: true, error: null }
-    })
+    .then(() => ({ success: true, error: null }))
     .catch((err) => {
       return { success: false, error: err.toString() }
     })

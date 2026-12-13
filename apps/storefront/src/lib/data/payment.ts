@@ -10,7 +10,7 @@ import {
   SEP_AMOUNT_OUT_OF_RANGE_CODE,
 } from "@lib/api/services/payment"
 import { clearActiveCartIfMatching } from "./cart"
-import { CACHE_TAGS, getStoreRequestHeaders, revalidateCacheTag } from "./cookies"
+import { getStoreRequestHeaders } from "./cookies"
 
 export const listCartPaymentMethods = async (regionId: string) => {
   const headers = await getStoreRequestHeaders()
@@ -83,7 +83,6 @@ export async function initiateSepCheckout(
       error.status === 409 &&
       isCartQuoteConflictPayload(error.details)
     ) {
-      await revalidateCacheTag(CACHE_TAGS.carts)
       return {
         status: "quote_changed",
         conflict: error.details,
@@ -140,7 +139,6 @@ export async function initiateJibimoCheckoutSession(
       error.status === 409 &&
       isCartQuoteConflictPayload(error.details)
     ) {
-      await revalidateCacheTag(CACHE_TAGS.carts)
       return {
         status: "quote_changed",
         conflict: error.details,
