@@ -11,6 +11,12 @@ import { CartItemsSection } from "./sections/cart-items-section"
 import { OrderSummarySection } from "./sections/order-summary-section"
 import { CartLoadingSection } from "./sections/cart-loading-section"
 
+type CartPricingState = { cartId: string } & (
+  | { status: "pending" }
+  | { status: "ready"; pricesUpdated: boolean }
+  | { status: "failed"; message: string }
+)
+
 export function CartView() {
   const {
     data: cart,
@@ -18,40 +24,60 @@ export function CartView() {
     isError: isCartError,
   } = useCurrentCartQuery()
   const { data: customer } = useCustomerQuery()
-  const refreshPricing = useRefreshCartPricingMutation()
-  const [refreshError, setRefreshError] = useState<string | null>(null)
-  const [pricesUpdated, setPricesUpdated] = useState(false)
-  const refreshedCartIdRef = useRef<string | null>(null)
+  const { mutateAsync: refreshPricing } = useRefreshCartPricingMutation()
+  // The mutation observer can detach during the route's initial Strict Mode
+  // effect replay. Use the request result to decide when checkout is ready.
+  const [pricing, setPricing] = useState<CartPricingState | null>(null)
+  const refreshRequestRef = useRef<{ cartId: string } | null>(null)
+  const cartId = cart?.items?.length ? cart.id : undefined
+  const currentPricing = pricing?.cartId === cartId ? pricing : null
 
   const triggerCartRefresh = useCallback(
     async (cartId: string) => {
-      setRefreshError(null)
-      const result = await refreshPricing.mutateAsync({ cartId })
-      if (!result.ok) {
-        if (result.cleared) {
-          setPricesUpdated(false)
-          return
+      const request = { cartId }
+      refreshRequestRef.current = request
+      setPricing({ cartId, status: "pending" })
+
+      let nextPricing: CartPricingState
+      try {
+        const result = await refreshPricing({
+          cartId,
+          isCurrentRequest: () => refreshRequestRef.current === request,
+        })
+        if (!result.ok && result.cleared) return
+
+        nextPricing = result.ok
+          ? { cartId, status: "ready", pricesUpdated: result.price_changed }
+          : {
+              cartId,
+              status: "failed",
+              message: result.message || t("cart.refreshPricesFailed"),
+            }
+      } catch {
+        nextPricing = {
+          cartId,
+          status: "failed",
+          message: t("cart.refreshPricesFailed"),
         }
-        setRefreshError(result.message || t("cart.refreshPricesFailed"))
-        return
       }
-      if (result.price_changed) {
-        setPricesUpdated(true)
+
+      if (refreshRequestRef.current === request) {
+        setPricing(nextPricing)
       }
     },
     [refreshPricing],
   )
 
   useEffect(() => {
-    if (!cart?.id || !cart.items?.length) {
+    if (!cartId) {
+      refreshRequestRef.current = null
       return
     }
-    if (refreshedCartIdRef.current === cart.id) {
-      return
+
+    if (refreshRequestRef.current?.cartId !== cartId) {
+      void triggerCartRefresh(cartId)
     }
-    refreshedCartIdRef.current = cart.id
-    void triggerCartRefresh(cart.id)
-  }, [cart?.id, cart?.items?.length, triggerCartRefresh])
+  }, [cartId, triggerCartRefresh])
 
   const itemCount =
     cart?.items?.reduce((total, item) => total + item.quantity, 0) ?? 0
@@ -93,12 +119,12 @@ export function CartView() {
               </div>
 
               <div className="p-3 sm:p-5 lg:p-6">
-                {!refreshPricing.isPending && refreshError ? (
+                {currentPricing?.status === "failed" ? (
                   <div
                     role="alert"
                     className="mb-4 flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <p>{refreshError}</p>
+                    <p>{currentPricing.message}</p>
                     <Button
                       type="button"
                       variant="outline"
@@ -113,7 +139,7 @@ export function CartView() {
                     </Button>
                   </div>
                 ) : null}
-                {!refreshPricing.isPending && !refreshError && pricesUpdated ? (
+                {currentPricing?.status === "ready" && currentPricing.pricesUpdated ? (
                   <p
                     role="status"
                     className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800"
@@ -131,7 +157,7 @@ export function CartView() {
                 <OrderSummarySection
                   cart={cart}
                   checkoutDisabled={
-                    !customer || refreshPricing.isPending || Boolean(refreshError)
+                    !customer || currentPricing?.status !== "ready"
                   }
                 />
               </aside>

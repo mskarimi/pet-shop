@@ -37,7 +37,7 @@ git diff --check
 
 ## Real-browser Playwright scripts
 
-Storefront-local browser scripts spawn a loopback `127.0.0.1` HTTP fixture server and an isolated `next dev` process, and abort non-local requests. They require:
+Storefront-local browser scripts spawn a loopback `127.0.0.1` HTTP fixture server and run `next dev` from a temporary copy with its own `.next` directory. The fixture's Next.js data cache and navbar snapshot stay separate from the local storefront. The scripts abort non-local requests and require:
 - Local Google Chrome binary (`channel: "chrome"`).
 - `PLAYWRIGHT_MODULE` set to the absolute path of an installed `playwright` package (unless already resolvable by Node).
 

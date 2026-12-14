@@ -13,13 +13,15 @@ import { OrderPagination } from "./order-pagination"
 import { OrdersEmptyState } from "./orders-empty-state"
 import { OrdersSkeleton } from "./orders-skeleton"
 
+const EMPTY_ORDERS: AccountOrder[] = []
+
 export function OrdersList() {
   const { t } = useTranslate("common")
   const [page, setPage] = useState(1)
   const [selectedOrder, setSelectedOrder] = useState<AccountOrder | null>(null)
   const offset = (page - 1) * ORDERS_PAGE_SIZE
   const ordersQuery = useOrdersQuery({ limit: ORDERS_PAGE_SIZE, offset })
-  const orders = ordersQuery.data?.orders ?? []
+  const orders = ordersQuery.data?.orders ?? EMPTY_ORDERS
   const totalCount = ordersQuery.data?.count
 
   useEffect(() => {

@@ -1,11 +1,10 @@
 // Run from the storefront with PLAYWRIGHT_MODULE pointing to a local Playwright installation.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { setTimeout as delay } from "node:timers/promises"
-import { fileURLToPath } from "node:url"
+import { startFixtureStorefront } from "./browser-fixture-storefront.mjs"
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright")
@@ -69,10 +68,18 @@ let submittedQuote
 let paymentConflict
 let removedLineQuote
 let paymentAttempts
+const homeProduct = {
+  id: "prod_home_fixture", title: "Home fixture", handle: "home-fixture",
+  variants: [{
+    id: "variant_home_fixture", manage_inventory: false,
+    calculated_price: { calculated_amount: 150_000, original_amount: 150_000, currency_code: "irr" },
+  }],
+}
 
 function cart() {
   const items = Object.entries(quantities).map(([id, quantity]) => ({
     id, quantity, product_title: `Product ${id}`, product_handle: `product-${id}`,
+    variant_id: id === "home" ? homeProduct.variants[0].id : undefined,
     title: `Product ${id}`, unit_price: unitPrice,
     subtotal: quantity * unitPrice, original_subtotal: quantity * unitPrice,
     total: quantity * unitPrice, original_total: quantity * unitPrice,
@@ -123,7 +130,18 @@ async function fixture(req, res) {
       id: "pp_sep_sep", is_enabled: true, min_amount: 100, max_amount: 100_000_000,
     }] })
   }
+  if (pathname === "/store/products") return reply({ products: [homeProduct], count: 1 })
+  if (pathname === "/api/home-page") return reply({ data: null })
+  if (pathname === "/api/articles") {
+    return reply({ data: [], meta: { pagination: { page: 1, pageSize: 1, pageCount: 0, total: 0 } } })
+  }
   if (pathname === cartPath) return reply({ cart: cart() })
+  if (pathname === `${cartPath}/line-items` && req.method === "POST") {
+    const { variant_id, quantity } = await body(req)
+    assert.equal(variant_id, homeProduct.variants[0].id)
+    quantities.home = quantity
+    return reply({ cart: cart() })
+  }
   if (pathname === `${cartPath}/refresh-pricing`) {
     if (staleQuoteResponse) {
       const held = staleQuoteResponse
@@ -144,7 +162,9 @@ async function fixture(req, res) {
     }
     const held = quoteResponse
     held?.started.release()
-    await held?.promise
+    if (await held?.promise === "fail") {
+      return reply({ message: "Fixture pricing unavailable" }, 503)
+    }
     const snapshot = cart()
     if (removedLineQuote) {
       const stale = removedLineQuote
@@ -155,7 +175,7 @@ async function fixture(req, res) {
       invalidQuote = false
       return reply({ cart: snapshot, price_changed: false })
     }
-    return reply({ cart: snapshot, price_changed: false, quote_revision: `quote-${++revision}` })
+    return reply({ cart: snapshot, price_changed: held?.priceChanged ?? false, quote_revision: `quote-${++revision}` })
   }
   if (pathname === `${cartPath}/sep-payment`) {
     submittedQuote = (await body(req)).quote_revision
@@ -233,19 +253,14 @@ const probe = createServer()
 const port = await listen(probe)
 await new Promise((resolve) => probe.close(resolve))
 const origin = `http://127.0.0.1:${port}`
-const storefront = spawn("pnpm", ["exec", "next", "dev", "-p", String(port), "-H", "127.0.0.1"], {
-  cwd: fileURLToPath(new URL("../", import.meta.url)),
-  detached: true,
-  stdio: ["ignore", "pipe", "pipe"],
-  env: {
-    ...process.env,
-    MEDUSA_INTERNAL_URL: upstreamOrigin,
-    STRAPI_INTERNAL_URL: upstreamOrigin,
-    STRAPI_API_TOKEN: "",
-    NEXT_PUBLIC_BASE_URL: origin,
-    NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: "pk_fixture",
-    NEXT_PUBLIC_PAYMENT_PROVIDER_MODE: "mock",
-  },
+const { processHandle: storefront, stop: stopStorefront } = startFixtureStorefront(port, {
+  ...process.env,
+  MEDUSA_INTERNAL_URL: upstreamOrigin,
+  STRAPI_INTERNAL_URL: upstreamOrigin,
+  STRAPI_API_TOKEN: "",
+  NEXT_PUBLIC_BASE_URL: origin,
+  NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: "pk_fixture",
+  NEXT_PUBLIC_PAYMENT_PROVIDER_MODE: "mock",
 })
 let serverLog = ""
 for (const stream of [storefront.stdout, storefront.stderr]) {
@@ -764,6 +779,52 @@ async function removedLineCheckout(conflict) {
   console.log(`PASS checkout removed line in ${conflict ? "409 recovery" : "HTTP 200 refresh"}`)
 }
 
+async function homeToCart({ guest = false, retryPricing = false } = {}) {
+  await withPage(async (page) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    quantities = {}
+    if (guest) await page.context().clearCookies({ name: "_medusa_jwt" })
+    const [firstCustomerRead] = await Promise.all([
+      page.waitForResponse((response) => response.url() === `${origin}/api/app/customer/me`),
+      page.goto(origin),
+    ])
+    assert.equal(firstCustomerRead.status(), guest ? 401 : 200)
+    await page.getByRole("button", { name: strings.cart.addToCart, exact: true }).click()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const headerCart = page.getByTestId("nav-cart-link")
+    await headerCart.getByText("1", { exact: true }).waitFor()
+    await headerCart.click()
+    quoteResponse = { ...gate(), started: gate(), priceChanged: true }
+    await page.getByTestId("go-to-cart-button").click()
+    await page.waitForURL("**/cart")
+    await waitForGate(quoteResponse.started, "cart pricing refresh")
+    const cartSummary = page.getByTestId("cart-container")
+    const disabledCheckout = cartSummary.locator('button[data-testid="checkout-button"]:disabled')
+    await disabledCheckout.waitFor()
+    if (retryPricing) {
+      quoteResponse.release("fail")
+      const retry = cartSummary.getByRole("button", { name: strings.cart.retryRefresh, exact: true })
+      await retry.waitFor()
+      await disabledCheckout.waitFor()
+      quoteResponse = { ...gate(), started: gate(), priceChanged: true }
+      await retry.click()
+      await waitForGate(quoteResponse.started, "cart pricing retry")
+      await disabledCheckout.waitFor()
+    }
+    quoteResponse.release()
+    await cartSummary.getByText(strings.cart.pricesUpdatedNotice, { exact: true }).waitFor()
+    if (guest) {
+      await disabledCheckout.waitFor()
+    } else {
+      const checkout = cartSummary.getByRole("link", { name: strings.cart.checkout, exact: true })
+      await checkout.waitFor({ timeout: 5000 })
+      assert.equal(await checkout.getAttribute("href"), "/account/checkout")
+    }
+    assert.equal(new URL(await page.evaluate(() => performance.getEntriesByType("navigation")[0].name)).pathname, "/")
+  })
+  console.log(`PASS homepage to cart checkout (${guest ? "guest" : retryPricing ? "pricing retry" : "signed in"})`)
+}
+
 try {
   for (let attempt = 0; ; attempt++) {
     if (attempt === 60 || storefront.exitCode !== null) throw new Error("Fixture storefront failed to start")
@@ -774,7 +835,12 @@ try {
   }
   browser = await chromium.launch({ channel: "chrome" })
   const focus = process.argv[2]
-  assert.ok(!focus || ["profile", "addresses", "addresses-cold-navigation", "checkout", "checkout-quote-08"].includes(focus), "Unknown browser test focus")
+  assert.ok(!focus || ["profile", "addresses", "addresses-cold-navigation", "checkout", "checkout-quote-08", "home-to-cart"].includes(focus), "Unknown browser test focus")
+  if (!focus || focus === "home-to-cart") {
+    await homeToCart()
+    await homeToCart({ retryPricing: true })
+    await homeToCart({ guest: true })
+  }
   if (focus === "addresses-cold-navigation") await addresses("delayed", "navigation", true)
   if (!focus || focus === "addresses") {
     await addresses("delayed", "cold document", true)
@@ -801,7 +867,7 @@ try {
   throw error
 } finally {
   await browser?.close()
-  if (storefront.exitCode === null) process.kill(-storefront.pid, "SIGTERM")
+  await stopStorefront()
   upstream.close()
   upstream.closeAllConnections()
 }

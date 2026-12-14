@@ -1,11 +1,10 @@
 // Run from the storefront with PLAYWRIGHT_MODULE pointing to a local Playwright installation.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
 import { setTimeout as delay } from "node:timers/promises"
-import { fileURLToPath } from "node:url"
+import { startFixtureStorefront } from "./browser-fixture-storefront.mjs"
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright")
@@ -132,18 +131,13 @@ const port = await listen(probe)
 await new Promise((resolve) => probe.close(resolve))
 const origin = `http://127.0.0.1:${port}`
 
-const storefront = spawn("pnpm", ["exec", "next", "dev", "-p", String(port), "-H", "127.0.0.1"], {
-  cwd: fileURLToPath(new URL("../", import.meta.url)),
-  detached: true,
-  stdio: ["ignore", "pipe", "pipe"],
-  env: {
-    ...process.env,
-    MEDUSA_INTERNAL_URL: upstreamOrigin,
-    STRAPI_INTERNAL_URL: upstreamOrigin,
-    STRAPI_API_TOKEN: "",
-    NEXT_PUBLIC_BASE_URL: origin,
-    NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: "pk_fixture",
-  },
+const { processHandle: storefront, stop: stopStorefront } = startFixtureStorefront(port, {
+  ...process.env,
+  MEDUSA_INTERNAL_URL: upstreamOrigin,
+  STRAPI_INTERNAL_URL: upstreamOrigin,
+  STRAPI_API_TOKEN: "",
+  NEXT_PUBLIC_BASE_URL: origin,
+  NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: "pk_fixture",
 })
 
 let serverLog = ""
@@ -390,7 +384,7 @@ try {
   throw error
 } finally {
   await browser?.close()
-  if (storefront.exitCode === null) process.kill(-storefront.pid, "SIGTERM")
+  await stopStorefront()
   upstream.close()
   upstream.closeAllConnections()
 }

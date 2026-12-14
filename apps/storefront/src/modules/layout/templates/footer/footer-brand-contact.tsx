@@ -1,3 +1,4 @@
+import Image from "next/image"
 import { t } from "@lib/i18n"
 import { Text } from "@modules/common/components/ui"
 import BrandLogo from "@modules/common/components/logo"
@@ -49,11 +50,13 @@ export const FooterBrandContact = () => (
       referrerPolicy="origin"
       className="inline-flex w-fit shrink-0 rounded-large focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
     >
-      <img
+      <Image
         src="https://trustseal.enamad.ir/logo.aspx?id=773085&Code=klHKVo6GhE9rsc63pXikjLgr7R7lN3yF"
         alt={t("footer.enamadAlt")}
         width={100}
         height={110}
+        loading="eager"
+        unoptimized
         referrerPolicy="origin"
         className="h-auto w-auto max-h-[110px] max-w-[100px] shrink-0 cursor-pointer object-contain"
       />

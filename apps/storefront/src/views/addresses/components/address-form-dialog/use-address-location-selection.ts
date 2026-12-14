@@ -9,6 +9,9 @@ import type { LocationCity, LocationProvince } from "@lib/api/services/locations
 import type { AddressFormMode } from "../../types"
 import type { AddressWithLocationMetadata } from "./types"
 
+const EMPTY_PROVINCES: LocationProvince[] = []
+const EMPTY_CITIES: LocationCity[] = []
+
 const normalizeLocationName = (value?: string | null) =>
   value?.replace(/\s+/g, " ").trim() ?? ""
 
@@ -72,13 +75,13 @@ export function useAddressLocationSelection({
   const [selectedCityCode, setSelectedCityCode] = useState("")
   const [provinceHydrated, setProvinceHydrated] = useState(false)
   const [cityHydrated, setCityHydrated] = useState(false)
-  const provinces = provincesQuery.data?.provinces ?? []
+  const provinces = provincesQuery.data?.provinces ?? EMPTY_PROVINCES
   const selectedProvince = useMemo(
     () => provinces.find((province) => province.code === selectedProvinceCode),
     [provinces, selectedProvinceCode],
   )
   const citiesQuery = useCitiesQuery(selectedProvinceCode)
-  const cities = citiesQuery.data?.cities ?? []
+  const cities = citiesQuery.data?.cities ?? EMPTY_CITIES
   const selectedCity = useMemo(
     () => cities.find((city) => city.code === selectedCityCode),
     [cities, selectedCityCode],
