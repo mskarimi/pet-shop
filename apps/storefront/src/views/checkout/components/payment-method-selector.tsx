@@ -94,14 +94,9 @@ export function PaymentMethodSelector({
 
   return (
     <section className="space-y-3" aria-labelledby="payment-method-title">
-      <div>
-        <h3 id="payment-method-title" className="text-lg font-black text-slate-950">
-          {t("checkout.paymentMethod.title")}
-        </h3>
-        <p className="mt-1 text-sm leading-6 text-slate-600">
-          {t("checkout.paymentMethod.description")}
-        </p>
-      </div>
+      <h3 id="payment-method-title" className="text-lg font-black text-slate-950">
+        {t("checkout.paymentMethod.title")}
+      </h3>
 
       <div className="grid gap-3 small:grid-cols-2">
         <button
