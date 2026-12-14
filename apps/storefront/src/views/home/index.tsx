@@ -8,6 +8,7 @@ import {
 } from "@queries/home"
 
 import { HomeContent } from "./home-content"
+import { HeroSection } from "./sections/hero-section"
 import { HomeFaqSection } from "./sections/home-faq-section"
 import { HomepageBlogSection } from "./sections/homepage-blog-section"
 import { t } from "@lib/i18n"
@@ -44,8 +45,9 @@ export async function HomeView({
 
   return (
     <div className="min-h-screen bg-background pb-20 small:pb-0">
+      <HeroSection />
       <HydrationBoundary state={dehydrate(queryClient)}>
-        <HomeContent regionId={region.id} hero={homePage?.hero} />
+        <HomeContent regionId={region.id} />
         <HomepageBlogSection
           labels={{
             title: t("home.blog.title"),

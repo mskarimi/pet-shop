@@ -18,7 +18,7 @@
 
 ## Homepage and views
 
-- Site CMS phase one keeps Home Hero/FAQ and `/shipping`/`/returned` editorial data in the same server-only Strapi boundary. Home is the only FAQ read: its published query explicitly populates and sorts published FAQs; no FAQ route is exposed to the browser. Pages map raw payloads and media before views, fall back to localized local copy on malformed/unavailable CMS data, and never interrupt Medusa category/product commerce reads.
+- Site CMS keeps Home FAQ/SEO and `/shipping`/`/returned` editorial data in the same server-only Strapi boundary. Home is the only FAQ read: its published query explicitly populates and sorts published FAQs; no FAQ route is exposed to the browser. Pages map raw payloads and media before views, fall back to localized local copy on malformed/unavailable CMS data, and never interrupt Medusa category/product commerce reads.
 - `strapi:home`, `strapi:faq`, `strapi:shipping`, and `strapi:return` are independent tags. Authenticated webhooks identify a known content type before invalidation; FAQ and Home changes invalidate both Home/FAQ tags and `/`, while policy changes refresh only their route and the sitemap. Unknown types are ignored without broad invalidation.
 
 - Homepage loads eight published card candidates each for newest (`publishedAt`, then `createdAt` descending) and popular (`viewCount`, then `publishedAt` descending). The server hydrates its 10-minute React Query entry; `HomepageBlogSection` consumes that entry and refreshes through the internal published-only route. It renders up to five cards, newest-first, with a 3/2 newest/popular quota.

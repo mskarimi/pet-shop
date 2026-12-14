@@ -11,7 +11,7 @@ Schemas in `src/api/*/content-types/*/schema.json` and `src/components/{shared,s
 | `category`      | collection | Flat, non-draft taxonomy. Required `name` and name-derived UID `slug`; optional `description`, image-only `image`, and `seo`; inverse articles.                                                                         |
 | `global`        | single     | Required `siteName`, `siteDescription`; optional favicon and `defaultSeo`.                                                                                                                                              |
 | `about`         | single     | `title`, `blocks`.                                                                                                                                                                                                      |
-| `home-page`     | single     | Draft/publish. Optional `sections.hero`, `sections.faq-section`, ordered `faqs` relation, and `shared.seo`; this is the only storefront FAQ entry point.                                                                |
+| `home-page`     | single     | Draft/publish. Optional `sections.faq-section`, ordered `faqs` relation, and `shared.seo`. This is the only storefront FAQ entry point. The legacy `sections.hero` field has no storefront consumer.                                                                |
 | `faq`           | collection | Draft/publish. Required `question` and plain-text/Markdown `answer`; optional non-negative `sortOrder=0` and inverse `homePage`.                                                                                        |
 | `shipping-page` | single     | Draft/publish. Optional policy copy, structured sections/steps/notes, explicit related CTA, and `shared.seo`.                                                                                                           |
 | `return-page`   | single     | Draft/publish. Optional policy copy, structured sections/steps/notes, explicit related CTA, and `shared.seo`.                                                                                                           |
@@ -27,7 +27,7 @@ Schemas in `src/api/*/content-types/*/schema.json` and `src/components/{shared,s
 | `shared.rich-text`        | rich-text body                                                                        |
 | `shared.slider`           | optional multiple images                                                              |
 | `shared.seo`              | required meta title/description; optional share image, canonical URL, `noIndex=false` |
-| `sections.hero`           | optional eyebrow/description/local CTA/image; required title                          |
+| `sections.hero`           | legacy component, unused by storefront; optional eyebrow/description/local CTA/image and required title |
 | `sections.faq-section`    | optional title, description                                                           |
 | `sections.policy-content` | title, description, JSON string-array `items`                                         |
 | `sections.policy-note`    | title, description                                                                    |
@@ -55,4 +55,4 @@ Schemas in `src/api/*/content-types/*/schema.json` and `src/components/{shared,s
 
 - Document schema/relation/component, publishing, localization, validation, or consumer-contract changes here and in [API](../api/README.md) when response shape changes.
 - Test existing records and seed data before required-field, UID, relation, or component changes. This blog change makes existing article/category fields required: audit and backfill a safe database copy before deployment, then retain a backup for rollback. See [database safety](../database/README.md).
-- The Site CMS models are additive. New Hero/FAQ requiredness is safe only after a safe-copy audit confirms that no legacy records exist; do not add a Dynamic Zone/page builder or make further fields required without the database process below.
+- The Site CMS models are additive. New FAQ requiredness is safe only after a safe-copy audit confirms that no legacy records exist; do not add a Dynamic Zone/page builder or make further fields required without the database process below.

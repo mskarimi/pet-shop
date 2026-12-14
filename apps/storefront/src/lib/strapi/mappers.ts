@@ -135,26 +135,11 @@ const mapFaq = (value: unknown): Faq | null => {
 export const mapHomePage = (value: unknown): HomePage => {
   const source = entity(value)
   if (!source) throw new Error("Invalid Strapi home page")
-  const heroSource = entity(source.hero)
-  const heroTitle = heroSource && text(heroSource.title)
-  const primaryCtaHref = heroSource && text(heroSource.primaryCtaHref)
   const faqs = array(source.faqs)
     .map(mapFaq)
     .filter((faq): faq is Faq => Boolean(faq))
     .sort((first, second) => first.sortOrder - second.sortOrder)
   return {
-    hero: heroTitle
-      ? {
-          eyebrow: text(heroSource?.eyebrow),
-          title: heroTitle,
-          description: text(heroSource?.description),
-          primaryCtaLabel: text(heroSource?.primaryCtaLabel),
-          primaryCtaHref: /^\/(?![\\/])/.test(primaryCtaHref ?? "")
-            ? primaryCtaHref
-            : null,
-          image: toMedia(heroSource?.image),
-        }
-      : null,
     faqSection: entity(source.faqSection)
       ? {
           title: text(entity(source.faqSection)?.title),

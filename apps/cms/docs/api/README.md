@@ -16,7 +16,7 @@ Application types use Strapi core routers/controllers/services. Article adds one
 ## Site CMS public reads
 
 - Storefront uses published-only `home-page`, `shipping-page`, and `return-page` reads with explicit fields/population. Home explicitly populates and sorts its published `faqs` relation; it is the only storefront FAQ read path.
-- Populate only `hero`, `faqs`, `sections`, `notes`, `related`, and `seo` as needed. Never use `populate=*`; validate JSON arrays and media before rendering.
+- Populate only `faqSection`, `faqs`, `sections`, `notes`, `related`, and `seo` as needed. Never use `populate=*`; validate JSON arrays and media before rendering.
 - `faq` has no standalone storefront endpoint or consumer. Its Public `find` action exists only to authorize the published Home relation; `faq.findOne` and all public writes remain disabled.
 
 ## Article view increment

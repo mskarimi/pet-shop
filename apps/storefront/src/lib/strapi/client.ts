@@ -226,15 +226,6 @@ export const listSitemapArticles = cache(
 
 const homePagePopulate = {
   "fields[0]": "updatedAt",
-  "populate[hero][fields][0]": "eyebrow",
-  "populate[hero][fields][1]": "title",
-  "populate[hero][fields][2]": "description",
-  "populate[hero][fields][3]": "primaryCtaLabel",
-  "populate[hero][fields][4]": "primaryCtaHref",
-  "populate[hero][populate][image][fields][0]": "url",
-  "populate[hero][populate][image][fields][1]": "alternativeText",
-  "populate[hero][populate][image][fields][2]": "width",
-  "populate[hero][populate][image][fields][3]": "height",
   "populate[faqSection][fields][0]": "title",
   "populate[faqSection][fields][1]": "description",
   "populate[faqs][fields][0]": "question",

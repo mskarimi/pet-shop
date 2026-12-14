@@ -55,15 +55,6 @@ export type Pagination = {
 }
 export type Paginated<T> = { data: T[]; pagination: Pagination }
 
-export type HomeHero = {
-  eyebrow?: string | null
-  title: string
-  description?: string | null
-  primaryCtaLabel?: string | null
-  primaryCtaHref?: string | null
-  image?: StrapiMedia | null
-}
-
 export type Faq = {
   id: string
   question: string
@@ -73,7 +64,6 @@ export type Faq = {
 }
 
 export type HomePage = {
-  hero?: HomeHero | null
   faqSection?: { title?: string | null; description?: string | null } | null
   faqs: Faq[]
   seo?: Seo | null
