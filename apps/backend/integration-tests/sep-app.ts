@@ -62,7 +62,7 @@ export function applySepFixtureEnv(db: string, redis: string): () => void {
   }
 }
 
-export async function startSepTestApp() {
+export async function startSepTestApp(configureApp?: (app: ExpressApp) => void) {
   const db = process.env.SEP_INTEGRATION_DATABASE_URL
   const redis = process.env.SEP_INTEGRATION_REDIS_URL
   if (!db || !redis) throw new Error("Set SEP_INTEGRATION_DATABASE_URL and SEP_INTEGRATION_REDIS_URL to dedicated local test services.")
@@ -80,7 +80,9 @@ export async function startSepTestApp() {
 
   try {
     const express: () => ExpressApp = medusaRequire("express")
-    const loaded = await loadMedusa({ directory: process.cwd(), expressApp: express() })
+    const expressApp = express()
+    configureApp?.(expressApp)
+    const loaded = await loadMedusa({ directory: process.cwd(), expressApp })
     const server = await new Promise<ReturnType<ExpressApp["listen"]>>((resolve, reject) => {
       const handle = loaded.app.listen(0, "127.0.0.1", () => resolve(handle))
       handle.once("error", reject)

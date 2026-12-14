@@ -11,8 +11,8 @@ export type CartQuoteConflictPayload = {
   type: "conflict"
   code: "cart_price_changed"
   message: string
-  cart: HttpTypes.StoreCart
-  quote_revision: string
+  cart?: HttpTypes.StoreCart | null
+  quote_revision?: unknown
   previous_total: number
   current_total: number
   currency_code: string
@@ -27,8 +27,7 @@ export const isCartQuoteConflictPayload = (
   const candidate = value as Partial<CartQuoteConflictPayload>
   return (
     candidate.code === "cart_price_changed" &&
-    typeof candidate.quote_revision === "string" &&
-    Boolean(candidate.cart && typeof candidate.cart === "object") &&
+    (candidate.cart == null || typeof candidate.cart === "object") &&
     typeof candidate.previous_total === "number" &&
     typeof candidate.current_total === "number"
   )

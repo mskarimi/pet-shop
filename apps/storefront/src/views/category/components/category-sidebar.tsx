@@ -87,7 +87,6 @@ const CategoryNode = ({
   onCategorySelect,
 }: CategoryNodeProps & { onCategorySelect?: MouseEventHandler<HTMLAnchorElement> }) => {
   const searchParams = useSearchParams()
-  const { t } = useTranslation()
   const { href, isActive, hasActiveChild } = getCategoryLinkState({
     category,
     currentCategoryHandle,
@@ -95,7 +94,7 @@ const CategoryNode = ({
     searchParams: new URLSearchParams(searchParams.toString()),
     selectedCategoryHandle,
   })
-  const childCount = category.category_children?.length ?? 0
+  const hasChildren = (category.category_children?.length ?? 0) > 0
 
   return (
     <li className="relative">
@@ -113,32 +112,19 @@ const CategoryNode = ({
             "border-transparent bg-transparent text-slate-600 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-950":
               !isActive && !hasActiveChild,
           },
-          childCount > 0 && "pl-11 small:pl-2.5",
         )}
         style={{ paddingRight: `${0.625 + depth * 0.7}rem` }}
       >
         <span className="min-w-0 truncate">{category.name}</span>
-        <span className="flex shrink-0 items-center gap-1.5">
-          {isActive ? (
-            <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden />
-          ) : null}
-          {childCount > 0 ? (
-            <span
-              className={cn(
-                "text-[11px] tabular-nums leading-none",
-                isActive ? "text-white/75" : "text-slate-400",
-              )}
-              aria-label={t("category.sidebar.childCount", {
-                count: childCount,
-              })}
-            >
-              {childCount}
-            </span>
-          ) : null}
-        </span>
+        {isActive ? (
+          <span
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-white"
+            aria-hidden
+          />
+        ) : null}
       </LocalizedClientLink>
 
-      {childCount > 0 ? (
+      {hasChildren ? (
         <ul className="mr-2 mt-1 space-y-1 border-r border-slate-100 pr-2">
           {category.category_children?.map((child) => (
             <CategoryNode

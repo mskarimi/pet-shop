@@ -34,6 +34,25 @@ const describeBrowser = storefrontBrowser ? describe : describe.skip
 const formatToman = (rialAmount: number) =>
   `${new Intl.NumberFormat("fa-IR").format(rialAmount / 10)} تومان`
 
+type Gate = { promise: Promise<void>; release: () => void }
+
+function createGate(): Gate {
+  let release!: () => void
+  const promise = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { promise, release }
+}
+
+type CartBrowserHook = {
+  holdNextLineItem?: { started: Gate; releaseGate: Gate }
+  holdNextRefreshBeforeRun?: { started: Gate; releaseGate: Gate }
+  holdNextRefreshResponse?: { started: Gate; releaseGate: Gate; capturedRevision?: string }
+  holdNextSepResponse?: { started: Gate; releaseGate: Gate }
+  refreshRevisions: string[]
+  sepCalls: Array<{ status: number; submittedRevision?: string; returnedRevision?: string; code?: string }>
+}
+
 describeBrowser("Cart repricing real-browser Storefront verification", () => {
   let app: Awaited<ReturnType<typeof startSepTestApp>>
   let regionId: string
@@ -45,6 +64,7 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
   let storefrontProc: ReturnType<typeof spawn> | undefined
   let oldStorefrontOrigin: string | undefined
   let browser: any
+  const cartHooks = new Map<string, CartBrowserHook>()
   const evidenceDir = process.env.CART_REPRICING_EVIDENCE_DIR?.trim() || ""
 
   const saveScreenshot = async (page: any, name: string) => {
@@ -83,7 +103,79 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
       fs.mkdirSync(evidenceDir, { recursive: true })
     }
 
-    app = await startSepTestApp()
+    app = await startSepTestApp((expressApp) => {
+      expressApp.use("/store/carts/:id/line-items/:line_id", (req, res, next) => {
+        if (req.method !== "POST") return next()
+        const hook = cartHooks.get(req.params.id)
+        if (!hook?.holdNextLineItem) return next()
+        const held = hook.holdNextLineItem
+        hook.holdNextLineItem = undefined
+        held.started.release()
+        void held.releaseGate.promise.then(() => {
+          if (!res.writableEnded) next()
+        })
+      })
+
+      expressApp.use("/store/carts/:id/refresh-pricing", (req, res, next) => {
+        if (req.method !== "POST") return next()
+        const hook = cartHooks.get(req.params.id)
+        if (!hook) return next()
+        const originalJson = res.json.bind(res)
+        res.json = (body: any) => {
+          if (typeof body?.quote_revision === "string") {
+            hook.refreshRevisions.push(body.quote_revision)
+          }
+          if (hook.holdNextRefreshResponse) {
+            const held = hook.holdNextRefreshResponse
+            hook.holdNextRefreshResponse = undefined
+            held.capturedRevision = typeof body?.quote_revision === "string" ? body.quote_revision : undefined
+            held.started.release()
+            void held.releaseGate.promise.then(() => {
+              if (!res.writableEnded) originalJson(body)
+            })
+            return res
+          }
+          return originalJson(body)
+        }
+        if (hook.holdNextRefreshBeforeRun) {
+          const held = hook.holdNextRefreshBeforeRun
+          hook.holdNextRefreshBeforeRun = undefined
+          held.started.release()
+          void held.releaseGate.promise.then(() => {
+            if (!res.writableEnded) next()
+          })
+          return
+        }
+        next()
+      })
+
+      expressApp.use("/store/carts/:cart_id/sep-payment", (req, res, next) => {
+        if (req.method !== "POST") return next()
+        const hook = cartHooks.get(req.params.cart_id)
+        if (!hook) return next()
+        const originalJson = res.json.bind(res)
+        res.json = (body: any) => {
+          const reqBody = (req as any).validatedBody ?? (req as any).body
+          hook.sepCalls.push({
+            status: res.statusCode,
+            submittedRevision: typeof reqBody?.quote_revision === "string" ? reqBody.quote_revision : undefined,
+            returnedRevision: typeof body?.quote_revision === "string" ? body.quote_revision : undefined,
+            code: typeof body?.code === "string" ? body.code : undefined,
+          })
+          if (hook.holdNextSepResponse) {
+            const held = hook.holdNextSepResponse
+            hook.holdNextSepResponse = undefined
+            held.started.release()
+            void held.releaseGate.promise.then(() => {
+              if (!res.writableEnded) originalJson(body)
+            })
+            return res
+          }
+          return originalJson(body)
+        }
+        next()
+      })
+    })
     const { container } = app
     const suffix = randomUUID()
     const { result: [region] } = await createRegionsWorkflow(container).run({
@@ -328,6 +420,31 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
     return { customerId: customer.id, email, token, wallet, storeCredit, cartId: cart.id as string }
   }
 
+  const openGuestContext = async (cartId: string, traceName?: string) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+    await context.route("**/*", (route: any) => {
+      const reqOrigin = new URL(route.request().url()).origin
+      if (reqOrigin === storefrontOrigin || reqOrigin === app.baseUrl) {
+        return route.continue()
+      }
+      return route.abort()
+    })
+    await context.addCookies([
+      { name: "_medusa_cart_id", value: cartId, url: storefrontOrigin },
+    ])
+    if (evidenceDir && traceName) {
+      await context.tracing.start({ screenshots: true, snapshots: true })
+    }
+    const page = await context.newPage()
+    const closeWithTrace = async () => {
+      if (evidenceDir && traceName) {
+        await context.tracing.stop({ path: path.join(evidenceDir, `${traceName}.zip`) })
+      }
+      await context.close()
+    }
+    return { context, page, closeWithTrace }
+  }
+
   const openAuthenticatedContext = async (token: string, cartId: string, traceName?: string) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
     await context.route("**/*", (route: any) => {
@@ -358,6 +475,41 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
     const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: cartId } })
     return data
+  }
+
+  const assertCachedCartSnapshot = async (
+    page: any,
+    cartId: string,
+    expectedQuantity: number,
+    expectedTotal: number,
+  ) => {
+    await page.getByRole("button", { name: "Open Tanstack query devtools" }).click()
+    for (const key of ["current", "checkout"]) {
+      await page.getByLabel(`Query key ["carts","${key}"]`, { exact: true }).click()
+      await page.getByRole("button", { name: "Bulk Edit Data" }).click()
+      const editor = page.getByRole("textbox", { name: "Edit query data as JSON" })
+      const snapshot = JSON.parse(await editor.inputValue())
+      expect(snapshot.id).toBe(cartId)
+      expect(snapshot.items).toHaveLength(1)
+      expect(snapshot.items[0].quantity).toBe(expectedQuantity)
+      expect(snapshot.total).toBe(expectedTotal)
+      await page.getByRole("button", { name: "Cancel", exact: true }).click()
+    }
+    await page.getByRole("button", { name: "Close Tanstack query devtools", exact: true }).click()
+  }
+
+  const observeReleasedCheckoutAction = async (page: any, releaseFn: () => void) => {
+    const responsePromise = page.waitForResponse((response: any) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname === "/account/checkout" &&
+      Boolean(response.request().headers()["next-action"]),
+    )
+    releaseFn()
+    const response = await responsePromise
+    expect(response.status()).toBe(200)
+    await page.evaluate(() => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+    ))
   }
 
   it("Scenario 1 & 5: updates cart and checkout review in Toman after price increase and decrease, with clean RTL desktop/mobile layout", async () => {
@@ -691,6 +843,232 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
       const attempt = await admissions.activeForCart(cartId)
       expect(Number(attempt!.amount)).toBe(140_000)
     } finally {
+      await closeWithTrace()
+    }
+  })
+
+  it("CHECKOUT-BROWSER-01: refreshes guest /cart prices in Toman, preserves cart & sign-in flow, and recovers from failed refresh on Retry", async () => {
+    const { productId, variantId } = await createVariant(50_000, "مهمان")
+
+    const cartResp = await storePost("/store/carts", {
+      region_id: regionId,
+      sales_channel_id: salesChannelId,
+    })
+    expect(cartResp.status).toBe(200)
+    const guestCart = (await cartResp.json()).cart
+    const addResp = await storePost(`/store/carts/${guestCart.id}/line-items`, {
+      variant_id: variantId,
+      quantity: 2,
+    })
+    expect(addResp.status).toBe(200)
+    const addedCart = (await addResp.json()).cart
+    expect(addedCart.total).toBe(100_000)
+
+    // Update catalog price before guest visits /cart: 50,000 -> 75,000 IRR (qty 2 -> 150,000 IRR)
+    await setVariantPrice(productId, variantId, 75_000)
+
+    const { context, page, closeWithTrace } = await openGuestContext(guestCart.id, "trace-guest-cart-repricing")
+    try {
+      await page.goto(`${storefrontOrigin}/cart`, { waitUntil: "domcontentloaded" })
+
+      await page.getByText("قیمت یک یا چند کالا در سبد خرید به قیمت فعلی فروشگاه به‌روزرسانی شد.").waitFor({ timeout: 20_000 })
+      await page.locator('[data-testid="product-unit-price"]').getByText(formatToman(75_000)).waitFor()
+      await page.locator('[data-testid="product-price"]').getByText(formatToman(150_000)).waitFor()
+      await page.locator('[data-testid="cart-total"]').getByText(formatToman(150_000)).waitFor()
+
+      expect(await page.locator('[data-testid="product-select-button"]').inputValue()).toBe("2")
+      const cookiesAfterRefresh = await context.cookies(storefrontOrigin)
+      expect(cookiesAfterRefresh.find((c: { name: string }) => c.name === "_medusa_cart_id")?.value).toBe(guestCart.id)
+
+      const signInButton = page.locator('[data-testid="sign-in-button"]')
+      await signInButton.waitFor({ state: "visible", timeout: 10_000 })
+      expect(await signInButton.getAttribute("href")).toBe("/account?callbackUrl=/cart")
+      expect(await page.locator('[data-testid="checkout-button"]').isDisabled()).toBe(true)
+
+      await assertRtlAndLayout(page, { width: 1280, height: 900 }, [
+        { name: "sign-in-button", locator: signInButton },
+        { name: "cart-total", locator: page.locator('[data-testid="cart-total"]') },
+        { name: "checkout-button", locator: page.locator('[data-testid="checkout-button"]') },
+      ])
+      await page.setViewportSize({ width: 390, height: 844 })
+      await assertRtlAndLayout(page, { width: 390, height: 844 }, [
+        { name: "sign-in-button", locator: signInButton },
+        { name: "cart-total", locator: page.locator('[data-testid="cart-total"]') },
+        { name: "checkout-button", locator: page.locator('[data-testid="checkout-button"]') },
+      ])
+      await page.setViewportSize({ width: 1280, height: 900 })
+
+      // Exercise failed refresh (price unavailable) followed by successful Retry
+      await setVariantPrice(productId, variantId, null)
+      await page.reload({ waitUntil: "domcontentloaded" })
+
+      const retryButton = page.getByRole("button", { name: "تلاش مجدد" })
+      await retryButton.waitFor({ timeout: 20_000 })
+      const errorAlert = page.locator('[role="alert"]').filter({ hasText: /قیمت/ })
+      await errorAlert.waitFor()
+      expect(await page.locator('[data-testid="product-select-button"]').inputValue()).toBe("2")
+      expect(await page.locator('[data-testid="checkout-button"]').isDisabled()).toBe(true)
+      await signInButton.waitFor({ state: "visible" })
+      const cookiesAfterFailure = await context.cookies(storefrontOrigin)
+      expect(cookiesAfterFailure.find((c: { name: string }) => c.name === "_medusa_cart_id")?.value).toBe(guestCart.id)
+
+      await setVariantPrice(productId, variantId, 60_000)
+      await retryButton.click()
+
+      await errorAlert.waitFor({ state: "detached", timeout: 20_000 })
+      await page.getByText("قیمت یک یا چند کالا در سبد خرید به قیمت فعلی فروشگاه به‌روزرسانی شد.").waitFor({ timeout: 20_000 })
+      await page.locator('[data-testid="product-unit-price"]').getByText(formatToman(60_000)).waitFor()
+      await page.locator('[data-testid="product-price"]').getByText(formatToman(120_000)).waitFor()
+      await page.locator('[data-testid="cart-total"]').getByText(formatToman(120_000)).waitFor()
+      expect(await page.locator('[data-testid="product-select-button"]').inputValue()).toBe("2")
+      const cookiesAfterRetry = await context.cookies(storefrontOrigin)
+      expect(cookiesAfterRetry.find((c: { name: string }) => c.name === "_medusa_cart_id")?.value).toBe(guestCart.id)
+
+      // Verify guest sign-in flow remains available
+      await signInButton.click()
+      await page.waitForURL((url: URL) => url.pathname === "/account" && url.searchParams.get("callbackUrl") === "/cart", {
+        timeout: 20_000,
+      })
+    } finally {
+      await closeWithTrace()
+    }
+  })
+
+  it("CHECKOUT-QUOTE-08: blocks unresolved quantity edits, ignores a late superseded quantity-quote response during newer save, and enforces SEP 409 reconfirmation with zero side effects", async () => {
+    const { productId, variantId } = await createVariant(50_000, "تایید-قیمت-۰۸")
+    const { token, cartId } = await createCustomerWithCart([{ variantId, quantity: 1 }])
+    const { page, closeWithTrace } = await openAuthenticatedContext(token, cartId, "trace-checkout-quote-08")
+    const admissions = checkoutAdmissions(app.container)
+    const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
+
+    const lineItemGate1 = { started: createGate(), releaseGate: createGate() }
+    const beforeRefreshGate = { started: createGate(), releaseGate: createGate() }
+    const staleRefreshGate: { started: Gate; releaseGate: Gate; capturedRevision?: string } = {
+      started: createGate(),
+      releaseGate: createGate(),
+    }
+    const lineItemGate2 = { started: createGate(), releaseGate: createGate() }
+    const sepGate = { started: createGate(), releaseGate: createGate() }
+
+    const hook: CartBrowserHook = {
+      refreshRevisions: [],
+      sepCalls: [],
+    }
+    cartHooks.set(cartId, hook)
+
+    try {
+      await page.goto(`${storefrontOrigin}/account/checkout`, { waitUntil: "domcontentloaded" })
+      await page.getByRole("button", { name: "ادامه به بازبینی سفارش" }).click()
+      const payButton = page.getByRole("button", { name: "پرداخت و ثبت سفارش" })
+      const enabledPay = payButton.and(page.locator(":enabled"))
+      const plus = page.getByRole("button", { name: "افزایش تعداد" })
+      const minus = page.getByRole("button", { name: "کاهش تعداد" })
+      const quantityLabel = page.getByLabel("تعداد", { exact: true })
+      const cartTotal = page.locator('[data-testid="cart-total"]')
+
+      await enabledPay.waitFor({ timeout: 20_000 })
+      await cartTotal.getByText(formatToman(50_000)).waitFor()
+
+      // Unresolved current quantity edit (debounce -> in-flight save) keeps payment disabled and serializes line-item saves.
+      hook.holdNextLineItem = lineItemGate1
+      await plus.click()
+      expect(await quantityLabel.textContent()).toBe("2")
+      expect(await payButton.isDisabled()).toBe(true)
+      expect(hook.sepCalls).toHaveLength(0)
+
+      await lineItemGate1.started.promise
+      expect(await payButton.isDisabled()).toBe(true)
+      expect(await plus.isDisabled()).toBe(true)
+      expect(await minus.isDisabled()).toBe(true)
+      await payButton.evaluate((btn) => (btn as HTMLButtonElement).click())
+      expect(hook.sepCalls).toHaveLength(0)
+
+      // Persist qty=2 at 50,000 IRR (100,000 IRR total in caches), then reprice refresh-pricing #1 to 60,000 IRR (120,000 IRR).
+      hook.holdNextRefreshBeforeRun = beforeRefreshGate
+      hook.holdNextRefreshResponse = staleRefreshGate
+      lineItemGate1.releaseGate.release()
+      await beforeRefreshGate.started.promise
+      await setVariantPrice(productId, variantId, 60_000)
+      beforeRefreshGate.releaseGate.release()
+
+      await staleRefreshGate.started.promise
+      expect(await payButton.isDisabled()).toBe(true)
+
+      // Start qty=3 edit and release the superseded qty=2 refresh-pricing response while qty=3 save is in flight.
+      hook.holdNextLineItem = lineItemGate2
+      await plus.click()
+      await lineItemGate2.started.promise
+      await observeReleasedCheckoutAction(page, () => staleRefreshGate.releaseGate.release())
+
+      expect(await quantityLabel.textContent()).toBe("3")
+      expect(await payButton.isDisabled()).toBe(true)
+      await payButton.evaluate((btn) => (btn as HTMLButtonElement).click())
+      expect(hook.sepCalls).toHaveLength(0)
+      await assertCachedCartSnapshot(page, cartId, 2, 100_000)
+
+      // Complete qty=3 save (180,000 IRR) and accept its real quote.
+      lineItemGate2.releaseGate.release()
+      await enabledPay.waitFor({ timeout: 20_000 })
+      await cartTotal.getByText(formatToman(180_000)).waitFor()
+      const latestRevision = hook.refreshRevisions.at(-1)
+      expect(latestRevision).toBeTruthy()
+      expect(latestRevision).not.toBe(staleRefreshGate.capturedRevision)
+      await assertCachedCartSnapshot(page, cartId, 3, 180_000)
+
+      // Trigger real Admin price drift: 60,000 -> 80,000 IRR (qty=3 => 240,000 IRR).
+      await setVariantPrice(productId, variantId, 80_000)
+
+      // 1st explicit Pay click submits latestRevision once; 409 conflict leaves 0 admissions, 0 sessions, 0 orders.
+      hook.holdNextSepResponse = sepGate
+      await payButton.click()
+      await sepGate.started.promise
+      expect(hook.sepCalls).toHaveLength(1)
+      expect(hook.sepCalls[0].submittedRevision).toBe(latestRevision)
+      expect(hook.sepCalls[0].status).toBe(409)
+      expect(hook.sepCalls[0].code).toBe("cart_price_changed")
+      expect(await quantityLabel.textContent()).toBe("3")
+      expect(await cartTotal.getAttribute("data-value")).toBe("180000")
+
+      sepGate.releaseGate.release()
+      const notice = page.locator('[role="alert"]').filter({ hasText: "تغییر قیمت سبد خرید" })
+      await notice.waitFor({ timeout: 20_000 })
+      await notice.getByText(formatToman(180_000)).waitFor()
+      await notice.getByText(formatToman(240_000)).waitFor()
+      await enabledPay.waitFor({ timeout: 20_000 })
+      expect(new URL(page.url()).pathname).toBe("/account/checkout")
+      expect(await quantityLabel.textContent()).toBe("3")
+      await cartTotal.getByText(formatToman(240_000)).waitFor()
+      await assertCachedCartSnapshot(page, cartId, 3, 240_000)
+
+      expect(await admissions.listCheckoutAdmissions({ cart_id: cartId })).toHaveLength(0)
+      const { data: cartRows } = await query.graph({
+        entity: "cart",
+        fields: ["payment_collection.payment_sessions.id"],
+        filters: { id: cartId },
+      })
+      expect(cartRows[0]?.payment_collection?.payment_sessions ?? []).toHaveLength(0)
+      expect(await ordersFor(cartId)).toHaveLength(0)
+      expect(hook.sepCalls).toHaveLength(1)
+
+      // 2nd explicit Pay click submits the refreshed conflict revision and creates exactly 1 fixture gateway link.
+      await payButton.click()
+      await page.waitForURL(/\/payment\/gateways\/sep\/fixture\/sepfx_/, { timeout: 20_000 })
+      expect(hook.sepCalls).toHaveLength(2)
+      expect(hook.sepCalls[1].submittedRevision).toBe(hook.sepCalls[0].returnedRevision)
+      expect(hook.sepCalls[1].status).toBe(200)
+
+      const attempt = await admissions.activeForCart(cartId)
+      expect(attempt).toBeTruthy()
+      expect(Number(attempt!.amount)).toBe(240_000)
+      expect(attempt!.payment_session_id).toBeTruthy()
+      expect(await admissions.listSepGatewayFixtures({ attempt_id: attempt!.id })).toHaveLength(1)
+    } finally {
+      lineItemGate1.releaseGate.release()
+      beforeRefreshGate.releaseGate.release()
+      staleRefreshGate.releaseGate.release()
+      lineItemGate2.releaseGate.release()
+      sepGate.releaseGate.release()
+      cartHooks.delete(cartId)
       await closeWithTrace()
     }
   })

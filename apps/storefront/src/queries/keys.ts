@@ -51,6 +51,7 @@ export const queryKeys = {
   carts: {
     all: ["carts"] as const,
     current: ["carts", "current"] as const,
+    checkout: ["carts", "checkout"] as const,
     shippingOptions: (cartId?: string) =>
       ["carts", cartId, "shipping-options"] as const,
   },

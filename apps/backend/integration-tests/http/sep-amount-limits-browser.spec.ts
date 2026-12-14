@@ -47,6 +47,14 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
   let oldStorefrontOrigin: string | undefined
   let browser: any
 
+  let walletTopUpPosts = 0
+  let quoteFixture: {
+    cartId: string
+    omitRefreshField: boolean
+    refreshes: Array<{ revision: string; total: number; fields: string }>
+    submissions: string[]
+  } | undefined
+
   const assertRtlAndLayout = async (
     page: any,
     viewport: { width: number; height: number },
@@ -60,30 +68,69 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
     expect(doc.overflow).toBe(false)
 
     for (const target of targets) {
-      const el = target.locator.first()
+      const el = target.locator
       await el.waitFor({ state: "visible", timeout: 15_000 })
       await el.scrollIntoViewIfNeeded()
-      const box = await el.boundingBox()
-      const direction = await el.evaluate((node: HTMLElement) => getComputedStyle(node).direction)
-      if (!box) {
-        const diag = await el.evaluate((node: HTMLElement) => ({
-          tag: node.tagName,
-          display: getComputedStyle(node).display,
-          visibility: getComputedStyle(node).visibility,
-          rect: node.getBoundingClientRect().toJSON(),
-        }))
-        throw new Error(`Null boundingBox for ${target.name} at ${viewport.width}x${viewport.height}: ${JSON.stringify(diag)}`)
-      }
-      expect(direction).toBe("rtl")
-      expect(box.width).toBeGreaterThan(20)
-      expect(box.height).toBeGreaterThan(16)
-      expect(box.x).toBeGreaterThanOrEqual(-1)
-      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1)
+
+      // Capture visibility, direction and geometry from the same DOM node.
+      const layout = await el.evaluate((node: HTMLElement) => ({
+        visible: node.isConnected && node.checkVisibility({ visibilityProperty: true }),
+        direction: getComputedStyle(node).direction,
+        rect: node.getBoundingClientRect().toJSON(),
+      }))
+      const label = `${target.name} at ${viewport.width}x${viewport.height}`
+      expect({ label, visible: layout.visible, direction: layout.direction }).toEqual({
+        label, visible: true, direction: "rtl",
+      })
+      const { x, y, width, height } = layout.rect
+      expect(width).toBeGreaterThan(20)
+      expect(height).toBeGreaterThan(16)
+      expect(x).toBeGreaterThanOrEqual(-1)
+      expect(x + width).toBeLessThanOrEqual(viewport.width + 1)
+      expect(y).toBeGreaterThanOrEqual(-1)
+      expect(y + height).toBeLessThanOrEqual(viewport.height + 1)
     }
   }
 
   beforeAll(async () => {
-    app = await startSepTestApp()
+    app = await startSepTestApp((expressApp) => {
+      expressApp.post("/store/wallet/top-up/initiate", (_req, _res, next) => {
+        walletTopUpPosts += 1
+        next()
+      })
+      expressApp.use("/store/carts/:id/:operation", (req, res, next) => {
+        const fixture = quoteFixture
+        const { id, operation } = req.params
+        if (!fixture || fixture.cartId !== id || req.method !== "POST") {
+          return next()
+        }
+
+        // Patch the backend JSON before the Storefront server action receives it.
+        const sendJson = res.json.bind(res)
+        res.json = (body) => {
+          if (operation === "refresh-pricing" && res.statusCode === 200) {
+            fixture.refreshes.push({
+              revision: body.quote_revision,
+              total: body.cart.total,
+              fields: String(req.query.fields),
+            })
+            if (fixture.omitRefreshField) {
+              delete body.cart.items[0].original_tax_total
+              fixture.omitRefreshField = false
+            }
+          }
+          if (operation === "sep-payment") {
+            fixture.submissions.push(req.body.quote_revision)
+            if (res.statusCode === 409 && body.code === "cart_price_changed") {
+              delete body.cart.items[0].original_tax_total
+              fixture.omitRefreshField = true
+            }
+          }
+          return sendJson(body)
+        }
+        next()
+      })
+    })
     const { container } = app
     const suffix = randomUUID()
     const { result: [region] } = await createRegionsWorkflow(container).run({
@@ -360,6 +407,61 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
     await page.getByRole("button", { name: "پرداخت و ثبت سفارش" }).waitFor({ timeout: 20_000 })
   }
 
+  it("keeps payment disabled for incomplete quotes and submits only the displayed Retry revision", async () => {
+    const { productId, variantId } = await createVariant(21_000, "بازبینی")
+    const { token, cartId } = await createCustomerWithCart([{ variantId, quantity: 1 }])
+    const { context, page } = await openAuthenticatedContext(token, cartId)
+    const fixture = {
+      cartId,
+      omitRefreshField: true,
+      refreshes: [] as Array<{ revision: string; total: number; fields: string }>,
+      submissions: [] as string[],
+    }
+    quoteFixture = fixture
+
+    try {
+      await enterReviewStep(page)
+      const pay = page.getByRole("button", { name: "پرداخت و ثبت سفارش" })
+      const retry = page.getByRole("button", { name: "تلاش مجدد" })
+      const total = page.getByTestId("cart-total")
+      const unitPrice = page.getByTestId("product-unit-price")
+      await retry.waitFor()
+      expect(fixture.refreshes).toHaveLength(1)
+      expect(fixture.refreshes[0].revision).toBeTruthy()
+      expect(await pay.isDisabled()).toBe(true)
+
+      await setVariantPrice(productId, variantId, 32_000)
+      await retry.click()
+      await total.filter({ hasText: formatToman(32_000) }).waitFor()
+      expect(await unitPrice.textContent()).toContain(formatToman(32_000))
+      const refreshed = fixture.refreshes[1]
+      expect(refreshed.total).toBe(32_000)
+      expect(refreshed.fields).toContain("+items.original_tax_total")
+      expect(fixture.submissions).toEqual([])
+
+      await setVariantPrice(productId, variantId, 43_000)
+      await pay.click()
+      await retry.waitFor()
+      expect(fixture.submissions).toEqual([refreshed.revision])
+      expect(fixture.refreshes).toHaveLength(3)
+      expect(await pay.isDisabled()).toBe(true)
+      expect(await ordersFor(cartId)).toHaveLength(0)
+
+      await retry.click()
+      await total.filter({ hasText: formatToman(43_000) }).waitFor()
+      expect(await unitPrice.textContent()).toContain(formatToman(43_000))
+      const recovered = fixture.refreshes[3]
+      expect(recovered.total).toBe(43_000)
+      expect(fixture.submissions).toEqual([refreshed.revision])
+      await pay.click()
+      await page.waitForURL(/sepfx_/)
+      expect(fixture.submissions).toEqual([refreshed.revision, recovered.revision])
+    } finally {
+      quoteFixture = undefined
+      await context.close()
+    }
+  })
+
   it("Direct checkout: enforces SEP boundaries, unavailable bounds/quote states, RTL desktop/mobile, and keyboard interaction", async () => {
     const { productId, variantId } = await createVariant(9_990, "مرزی")
     const { token, cartId } = await createCustomerWithCart([{ variantId, quantity: 1 }])
@@ -405,11 +507,11 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
 
       await page.unroute("**/store/carts/*/refresh-pricing*")
 
-      // 3) Below min nearest representable Toman (999 Toman = 9,990 Rial) -> SEP disabled, Toman limits visible, Pay disabled
+      // 3) Below min nearest representable Toman (999 Toman = 9,990 Rial) -> SEP disabled, numeric limits hidden, Pay disabled
       await enterReviewStep(page)
-      await page.getByText(/مبلغ سفارش کمتر از حداقل مجاز درگاه سپ است/).waitFor({ timeout: 15_000 })
-      await sepBtn.getByText(formatToman(SEP_MIN_AMOUNT_RIAL)).waitFor()
-      await sepBtn.getByText(formatToman(SEP_MAX_AMOUNT_RIAL)).waitFor()
+      await page.getByText("مبلغ سفارش خارج از محدوده مجاز درگاه سپ است.", { exact: true }).waitFor({ timeout: 15_000 })
+      expect(await sepBtn.textContent()).not.toContain(formatToman(SEP_MIN_AMOUNT_RIAL))
+      expect(await sepBtn.textContent()).not.toContain(formatToman(SEP_MAX_AMOUNT_RIAL))
       expect(await sepBtn.isDisabled()).toBe(true)
       expect(await sepBtn.getAttribute("aria-pressed")).toBe("false")
       expect(await payBtn.isDisabled()).toBe(true)
@@ -463,7 +565,7 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
       // 6) Nearest representable Toman above max (100,000,001 Toman = 1,000,000,010 Rial) -> SEP disabled with reason
       await setVariantPrice(productId, variantId, SEP_MAX_AMOUNT_RIAL + 10)
       await enterReviewStep(page)
-      await page.getByText(/مبلغ سفارش بیشتر از حداکثر مجاز درگاه سپ است/).waitFor({ timeout: 15_000 })
+      await page.getByText("مبلغ سفارش خارج از محدوده مجاز درگاه سپ است.", { exact: true }).waitFor({ timeout: 15_000 })
       expect(await sepBtn.isDisabled()).toBe(true)
       expect(await sepBtn.getAttribute("aria-pressed")).toBe("false")
       expect(await payBtn.isDisabled()).toBe(true)
@@ -519,7 +621,7 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
       expect(promoResp.status).toBe(200)
 
       await payBtn.click()
-      await page.getByText(/مبلغ سفارش کمتر از حداقل مجاز درگاه سپ است/).waitFor({ timeout: 20_000 })
+      await page.getByText("مبلغ سفارش خارج از محدوده مجاز درگاه سپ است.", { exact: true }).waitFor({ timeout: 20_000 })
       expect(await sepBtn.isDisabled()).toBe(true)
       expect(await sepBtn.getAttribute("aria-pressed")).toBe("false")
       expect(await payBtn.isDisabled()).toBe(true)
@@ -540,7 +642,7 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
       const walletBtn = walletCtx.page.getByRole("button", { name: /پرداخت با کیف پول/ })
       const payBtn = walletCtx.page.getByRole("button", { name: "پرداخت و ثبت سفارش" })
 
-      await walletCtx.page.getByText(/مبلغ سفارش بیشتر از حداکثر مجاز درگاه سپ است/).waitFor({ timeout: 15_000 })
+      await walletCtx.page.getByText("مبلغ سفارش خارج از محدوده مجاز درگاه سپ است.", { exact: true }).waitFor({ timeout: 15_000 })
       expect(await sepBtn.isDisabled()).toBe(true)
       expect(await walletBtn.isDisabled()).toBe(false)
       expect(await walletBtn.getAttribute("aria-pressed")).toBe("true")
@@ -557,77 +659,65 @@ describeBrowser("SEP amount limits real-browser Storefront verification", () => 
     }
   })
 
-  it("Wallet top-up: shows Toman range, disables invalid amounts without API requests, and submits valid boundary via keyboard on desktop & mobile", async () => {
+  it.each([
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ])("Wallet top-up: enforces SEP limits and submits by keyboard at $width x $height", async (viewport) => {
     const { variantId } = await createVariant(20_000, "شارژ")
-    const { customerId, token } = await createCustomerWithCart([{ variantId, quantity: 1 }])
+    const { customerId, email, token } = await createCustomerWithCart([{ variantId, quantity: 1 }])
     const { context, page } = await openAuthenticatedContext(token)
     const topUps = app.container.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
-
-    const walletActionPosts: string[] = []
+    const postsBefore = walletTopUpPosts
+    const hydrationErrors: string[] = []
+    page.on("pageerror", (error: Error) => {
+      if (/hydrat/i.test(error.message)) hydrationErrors.push(error.message)
+    })
 
     try {
+      await page.setViewportSize(viewport)
       await page.goto(`${storefrontOrigin}/account/wallet`, { waitUntil: "domcontentloaded" })
-      const amountInput = page.getByLabel(/مبلغ شارژ/)
-      const submitBtn = page.getByRole("button", { name: "شارژ کیف پول" })
-      await amountInput.waitFor({ timeout: 20_000 })
-      await page.getByText(/محدوده مجاز شارژ با درگاه سپ:/).waitFor({ timeout: 15_000 })
-      await page.getByText(formatToman(SEP_MIN_AMOUNT_RIAL)).waitFor()
-      await page.getByText(formatToman(SEP_MAX_AMOUNT_RIAL)).waitFor()
+      const accountNav = page.getByRole("navigation", { name: "ناوبری حساب کاربری" })
+      await accountNav.getByRole("heading", { name: email, exact: true }).waitFor({ timeout: 15_000 })
+      const amountInput = page.getByRole("textbox", { name: "مبلغ شارژ (تومان)", exact: true })
+      const submitBtn = page.getByRole("button", { name: "شارژ کیف پول", exact: true })
+      const range = page.getByText(/^محدوده مجاز شارژ با درگاه سپ:/)
+      await range.waitFor({ timeout: 15_000 })
+      expect(await range.textContent()).toContain(formatToman(SEP_MIN_AMOUNT_RIAL))
+      expect(await range.textContent()).toContain(formatToman(SEP_MAX_AMOUNT_RIAL))
 
-      await assertRtlAndLayout(page, { width: 1280, height: 900 }, [
+      // The fixture only offers SEP, so the SEP range confirms the active method.
+      await assertRtlAndLayout(page, viewport, [
         { name: "amount-input", locator: amountInput },
         { name: "submit-button", locator: submitBtn },
       ])
-      await page.setViewportSize({ width: 390, height: 844 })
-      await assertRtlAndLayout(page, { width: 390, height: 844 }, [
-        { name: "amount-input", locator: amountInput },
-        { name: "submit-button", locator: submitBtn },
-      ])
-      await page.setViewportSize({ width: 1280, height: 900 })
-      await wait(300)
-
-      // Start tracking Server Action POSTs only after initial wallet queries settle.
-      page.on("request", (req: any) => {
-        if (req.method() === "POST" && new URL(req.url()).pathname === "/account/wallet") {
-          walletActionPosts.push(req.url())
-        }
-      })
-
-      // Initially empty -> disabled
+      expect(await amountInput.isEditable()).toBe(true)
       expect(await submitBtn.isDisabled()).toBe(true)
 
-      // Nearest representable Toman below min: 999
-      await amountInput.click()
-      await amountInput.fill("999")
-      await page.getByRole("alert").filter({ hasText: /مبلغ شارژ برای درگاه سپ باید بین/ }).waitFor()
-      expect(await submitBtn.isDisabled()).toBe(true)
-      await amountInput.press("Enter")
-      await wait(250)
-      expect(walletActionPosts).toHaveLength(0)
-      expect(await topUps.listWalletTopUps({ customer_id: customerId })).toHaveLength(0)
+      // Nearest representable Toman amounts below the minimum and above the maximum.
+      const amountError = page.getByRole("alert").filter({ hasText: /مبلغ شارژ برای درگاه سپ باید بین/ })
+      for (const invalid of ["999", "100000001"]) {
+        await amountInput.fill(invalid)
+        await amountError.waitFor()
+        expect(await submitBtn.isDisabled()).toBe(true)
+        await amountInput.press("Enter")
+        expect(walletTopUpPosts).toBe(postsBefore)
+        expect(await topUps.listWalletTopUps({ customer_id: customerId })).toHaveLength(0)
+      }
 
-      // Nearest representable Toman above max: 100,000,001
-      await amountInput.fill("100000001")
-      await page.getByRole("alert").filter({ hasText: /مبلغ شارژ برای درگاه سپ باید بین/ }).waitFor()
-      expect(await submitBtn.isDisabled()).toBe(true)
-      await amountInput.press("Enter")
-      await wait(250)
-      expect(walletActionPosts).toHaveLength(0)
-      expect(await topUps.listWalletTopUps({ customer_id: customerId })).toHaveLength(0)
-
-      // Valid min: 1,000 Toman -> enabled
       await amountInput.fill("1000")
-      expect(await submitBtn.isDisabled()).toBe(false)
+      await amountError.waitFor({ state: "hidden" })
+      expect(await submitBtn.isEnabled()).toBe(true)
 
-      // Valid max: 100,000,000 Toman -> enabled and submits via keyboard Enter
       await amountInput.fill("100000000")
-      expect(await submitBtn.isDisabled()).toBe(false)
+      await submitBtn.click({ trial: true })
       await amountInput.press("Enter")
       await page.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, { timeout: 20_000 })
+      expect(walletTopUpPosts).toBe(postsBefore + 1)
       const created = await topUps.listWalletTopUps({ customer_id: customerId })
       expect(created).toHaveLength(1)
       expect(Number(created[0].amount)).toBe(SEP_MAX_AMOUNT_RIAL)
       expect(created[0].gateway).toBe("sep")
+      expect(hydrationErrors).toEqual([])
     } finally {
       await context.close()
     }

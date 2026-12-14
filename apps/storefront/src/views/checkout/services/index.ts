@@ -1,15 +1,14 @@
 import { cartService } from "@lib/api/services/carts"
 import { fulfillmentService } from "@lib/api/services/fulfillment"
 import { paymentService } from "@lib/api/services/payment"
-import { CART_LINE_ITEM_FIELDS } from "@lib/data/cart-fields"
+import { CHECKOUT_CART_FIELDS } from "@lib/data/cart-fields"
 import type { HttpTypes } from "@medusajs/types"
 
 export type ApplyCheckoutAddressResult = {
   error?: string
 }
 
-export const CHECKOUT_CART_FIELDS =
-  `${CART_LINE_ITEM_FIELDS}, *region, *promotions, +shipping_methods.name, *shipping_address, *payment_collection, *payment_collection.payment_sessions, *credit_lines, completed_at`
+export { CHECKOUT_CART_FIELDS } from "@lib/data/cart-fields"
 
 const addressToCartAddress = (
   address: HttpTypes.StoreCustomerAddress,

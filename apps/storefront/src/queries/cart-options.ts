@@ -10,3 +10,10 @@ export const currentCartQueryOptions = () =>
     queryKey: queryKeys.carts.current,
     queryFn: ({ client }) => runWithSessionEpoch(client, () => retrieveCart()),
   })
+
+export const checkoutCartQueryOptions = (fields: string) =>
+  queryOptions({
+    queryKey: queryKeys.carts.checkout,
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, () => retrieveCart(undefined, fields)),
+  })

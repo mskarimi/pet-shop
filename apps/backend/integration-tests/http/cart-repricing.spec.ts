@@ -15,9 +15,11 @@ import {
   updateRegionsWorkflow,
 } from "@medusajs/medusa/core-flows"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
+import { addStoreCreditsToCartWorkflow } from "@medusajs/loyalty-plugin/workflows"
 
 import { SEP_PROVIDER_ID } from "../../src/modules/payment-sep/capture-state"
 import { checkoutAdmissions } from "../../src/workflows/cart/admission"
+import { loadCartForQuote } from "../../src/workflows/cart/cart-quote"
 import { reconcileFixtureSep } from "../../src/workflows/cart/reconcile-fixture-sep"
 import { startSepTestApp } from "../sep-app"
 
@@ -780,5 +782,113 @@ describe("Cart repricing and reviewed quote enforcement", () => {
       }),
     }, customer.token)
     expect(topUpResp.status).toBe(200)
+  })
+
+  it("removes stale store-credit lines, refreshes pricing, releases on revision drift, and completes once on unchanged revision", async () => {
+    const customer = await createCustomer(300_000)
+    const { variantId } = await createProductWithVariant(80_000, "StaleStoreCredit")
+    const admissions = checkoutAdmissions(app.container)
+    const cart = await createReadyCustomerCart(customer, [{ variantId, quantity: 1 }])
+
+    // Seed a pre-existing store-credit line on the cart before wallet checkout
+    await addStoreCreditsToCartWorkflow(app.container).run({
+      input: { cart_id: cart.id, amount: 30_000 },
+    })
+
+    const seededCart = await loadCartForQuote(app.container, cart.id)
+    expect(seededCart?.credit_lines).toHaveLength(1)
+    expect(seededCart?.credit_lines?.[0]).toMatchObject({
+      reference: "store-credit",
+      reference_id: customer.wallet.id,
+    })
+    expect(Number(seededCart?.credit_lines?.[0]?.amount)).toBe(30_000)
+    expect(Number(seededCart?.total)).toBe(50_000)
+    expect((await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id }))
+      .filter((tx) => tx.type === "debit")).toHaveLength(0)
+
+    const initialQuote = await (await storeFetch(`/store/carts/${cart.id}/refresh-pricing`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }, customer.token)).json()
+    expect(Number(initialQuote.cart.total)).toBe(50_000)
+    expect(initialQuote.quote_revision).toMatch(/^cqv1_/)
+
+    // 1st submit: stale store-credit line is deleted and cart is repriced -> revision drifts -> 409 + released attempt + zero debit/order
+    const conflictResp = await storeFetch(`/store/carts/${cart.id}/complete-with-store-credit`, {
+      method: "POST",
+      body: JSON.stringify({ quote_revision: initialQuote.quote_revision }),
+    }, customer.token)
+    expect(conflictResp.status).toBe(409)
+    const conflictBody = await conflictResp.json()
+    expect(conflictBody).toMatchObject({
+      type: "conflict",
+      code: "cart_price_changed",
+      previous_total: 50_000,
+      current_total: 80_000,
+      currency_code: "irr",
+      quote_revision: expect.stringMatching(/^cqv1_/),
+    })
+    expect(conflictBody.quote_revision).not.toBe(initialQuote.quote_revision)
+
+    const cartAfterConflict = await loadCartForQuote(app.container, cart.id)
+    expect(cartAfterConflict?.credit_lines).toHaveLength(0)
+    expect(Number(cartAfterConflict?.total)).toBe(80_000)
+
+    const admissionsAfterConflict = await admissions.listCheckoutAdmissions({ cart_id: cart.id })
+    expect(admissionsAfterConflict).toHaveLength(1)
+    expect(admissionsAfterConflict[0]).toMatchObject({
+      status: "released",
+      active: false,
+    })
+    expect((await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id }))
+      .filter((tx) => tx.type === "debit")).toHaveLength(0)
+    expect(await ordersFor(cart.id)).toHaveLength(0)
+
+    // 2nd submit with refreshed unchanged revision: proceeds once with exact 80,000 IRR
+    const okResp = await storeFetch(`/store/carts/${cart.id}/complete-with-store-credit`, {
+      method: "POST",
+      body: JSON.stringify({ quote_revision: conflictBody.quote_revision }),
+    }, customer.token)
+    expect(okResp.status).toBe(201)
+    const okBody = await okResp.json()
+    expect(okBody).toMatchObject({
+      success: true,
+      already_completed: false,
+      order_id: expect.stringMatching(/^order_/),
+    })
+    const orderId = okBody.order_id as string
+
+    expect(await ordersFor(cart.id)).toHaveLength(1)
+    const debits = (await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id }))
+      .filter((tx) => tx.type === "debit")
+    expect(debits).toHaveLength(1)
+    expect(Math.abs(Number(debits[0].amount))).toBe(80_000)
+    const walletStats = await customer.storeCredit.retrieveAccountStats({ account_id: customer.wallet.id })
+    expect(Number(walletStats.balance)).toBe(220_000)
+
+    const admissionsAfterSuccess = await admissions.listCheckoutAdmissions({ cart_id: cart.id })
+    expect(admissionsAfterSuccess).toHaveLength(2)
+    const appliedAdmission = admissionsAfterSuccess.find((entry) => entry.status === "applied")
+    expect(appliedAdmission).toMatchObject({
+      status: "applied",
+      active: false,
+      order_id: orderId,
+    })
+    expect(Number(appliedAdmission!.amount)).toBe(80_000)
+
+    // Idempotent repeat does not duplicate order or debit
+    const repeatResp = await storeFetch(`/store/carts/${cart.id}/complete-with-store-credit`, {
+      method: "POST",
+      body: JSON.stringify({ quote_revision: conflictBody.quote_revision }),
+    }, customer.token)
+    expect(repeatResp.status).toBe(200)
+    expect(await repeatResp.json()).toMatchObject({
+      success: true,
+      already_completed: true,
+      order_id: orderId,
+    })
+    expect(await ordersFor(cart.id)).toHaveLength(1)
+    expect((await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id }))
+      .filter((tx) => tx.type === "debit")).toHaveLength(1)
   })
 })

@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { ShoppingBag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/types"
 
 import type { CartQuoteConflictPayload } from "@lib/api/services/carts"
+import { refreshCartPricing } from "@lib/data/cart"
 import type { CompletedCheckoutOutcome } from "@lib/api/services/payment"
 import {
   initiateJibimoCheckoutSession,
@@ -17,7 +18,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import CartTotals from "@modules/common/components/cart-totals"
 import { useCustomerQuery } from "@queries/customers"
 import {
-  useCurrentCartQuery,
+  useCheckoutCartQuery,
   useDeleteCartLineItemMutation,
   useRefreshCartPricingMutation,
   useUpdateCartLineItemMutation,
@@ -29,10 +30,8 @@ import {
 import { useIranRegionQuery } from "@queries/regions"
 
 import { queryKeys } from "@queries/keys"
-import {
-  getSessionCacheEpoch,
-  isCurrentSessionCacheEpoch,
-} from "@queries/session-cache"
+import { isCurrentSessionCacheEpoch } from "@queries/session-cache"
+import { useSessionCacheEpoch } from "@queries/use-session-epoch"
 
 import {
   applyCheckoutAddress,
@@ -51,6 +50,9 @@ import {
   evaluateSepCheckoutEligibility,
   resolveCheckoutPaymentSelection,
 } from "../utils/sep-limits"
+import { validateCheckoutQuote, type CheckoutQuote } from "../utils/line-item-pricing"
+import { resolveCheckoutQuoteConflict } from "../utils/quote-conflict"
+import { saveCheckoutQuantityEdits, type QuantityDrafts } from "../utils/quantity-edits"
 
 type CheckoutStep = "address" | "review"
 
@@ -72,15 +74,16 @@ function completedCheckoutUrl(outcome: CompletedCheckoutOutcome) {
 
 export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const { t } = useTranslate("common")
-  const { data: hydratedCart } = useCurrentCartQuery()
+  const { data: hydratedCart } = useCheckoutCartQuery(CHECKOUT_CART_FIELDS)
   const { data: hydratedCustomer } = useCustomerQuery()
   const { data: region } = useIranRegionQuery()
   const queryClient = useQueryClient()
+  const sessionEpoch = useSessionCacheEpoch()
   const updateLine = useUpdateCartLineItemMutation()
   const deleteLine = useDeleteCartLineItemMutation()
   const refreshPricing = useRefreshCartPricingMutation()
   const { mutateAsync: mutateUpdateLine, isPending: isUpdatingLine } = updateLine
-  const { mutateAsync: mutateDeleteLine, isPending: isDeletingLine } = deleteLine
+  const { mutateAsync: mutateDeleteLine } = deleteLine
   const { mutateAsync: mutateRefreshPricing, isPending: isRefreshingQuote } = refreshPricing
   const walletQuery = useCustomerWalletQuery()
   const completeWithStoreCredit = useCompleteCartWithStoreCreditMutation()
@@ -92,7 +95,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const [addressLoading, setAddressLoading] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [refreshError, setRefreshError] = useState<string | null>(null)
-  const [quoteRevision, setQuoteRevision] = useState<string | null>(null)
+  const [acceptedQuote, setAcceptedQuote] = useState<
+    (CheckoutQuote & { sessionEpoch: number }) | null
+  >(null)
   const [quoteChangeNotice, setQuoteChangeNotice] = useState<{
     title: string
     message: string
@@ -100,14 +105,33 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   } | null>(null)
   const [preferredPaymentMethod, setSelectedPaymentMethod] =
     useState<CheckoutPaymentMethod | null>(null)
-  const [draftQuantities, setDraftQuantities] = useState<
-    Record<string, number>
-  >({})
+  const [draftQuantities, setDraftQuantities] = useState<QuantityDrafts>({})
+  const [isSavingQuantities, setIsSavingQuantities] = useState(false)
+  const [removingLineId, setRemovingLineId] = useState<string | null>(null)
+  const removingLineRef = useRef<string | null>(null)
+  const [removedLineIds, setRemovedLineIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
+  const removedLinesRef = useRef(removedLineIds)
+  const savingQuantitiesRef = useRef(false)
   const refreshRequestIdRef = useRef(0)
+  const reviewVisitRef = useRef(0)
   const draftQuantitiesRef = useRef(draftQuantities)
-  draftQuantitiesRef.current = draftQuantities
+  const replaceDraftQuantities = useCallback((drafts: QuantityDrafts) => {
+    draftQuantitiesRef.current = drafts
+    setDraftQuantities(drafts)
+  }, [])
 
-  const activeCart = hydratedCart ?? cart
+  const currentCart = hydratedCart ?? cart
+  const quote =
+    acceptedQuote?.sessionEpoch === sessionEpoch &&
+    acceptedQuote.cart.id === currentCart.id
+      ? acceptedQuote
+      : null
+  // Cart queries can update independently of checkout pricing. Display the
+  // accepted snapshot for as long as its revision can be submitted.
+  const activeCart = quote?.cart ?? currentCart
+  const quoteRevision = quote?.quoteRevision ?? null
   const activeCustomer = hydratedCustomer ?? customer
   const addresses = useMemo(
     () => activeCustomer.addresses ?? [],
@@ -115,7 +139,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   )
   const selectedAddress = addresses.find(({ id }) => id === selectedAddressId)
   const currencyCode = activeCart.currency_code ?? "irr"
-  const items = useMemo(() => activeCart.items ?? [], [activeCart.items])
+  const items = useMemo(
+    () => (activeCart.items ?? []).filter(({ id }) => !removedLineIds.has(id)),
+    [activeCart.items, removedLineIds],
+  )
 
   const payableAmount = activeCart.total ?? null
   const isAuthenticated = Boolean(activeCustomer.id)
@@ -145,12 +172,10 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       ),
     )
   const hasPendingEdits =
-    items.some(
-      ({ id, quantity }) =>
-        draftQuantities[id] !== undefined && draftQuantities[id] !== quantity,
-    ) ||
+    Object.keys(draftQuantities).length > 0 ||
+    isSavingQuantities ||
     isUpdatingLine ||
-    isDeletingLine
+    removingLineId !== null
   const isQuoteAvailable =
     !isRefreshingQuote &&
     !refreshError &&
@@ -177,10 +202,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   })
   const canPay =
     items.length > 0 &&
-    !hasPendingEdits &&
-    !isRefreshingQuote &&
-    !refreshError &&
-    quoteRevision !== null &&
+    isQuoteAvailable &&
     !completeWithStoreCredit.isPending &&
     selectedPaymentMethod !== null
 
@@ -190,50 +212,71 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     }
   }, [shouldClearPreferred])
 
+  const invalidateQuote = useCallback(() => {
+    refreshRequestIdRef.current += 1
+    setAcceptedQuote(null)
+  }, [])
+
+  useLayoutEffect(() => {
+    return () => {
+      refreshRequestIdRef.current += 1
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    return () => {
+      reviewVisitRef.current += 1
+    }
+  }, [step])
+
   const refreshReviewQuote = useCallback(
     async (cartId: string, options?: { showRefreshedNotice?: boolean }) => {
-      const requestId = ++refreshRequestIdRef.current
-      setRefreshError(null)
-      setQuoteRevision(null)
+      if (
+        removingLineRef.current ||
+        Object.keys(draftQuantitiesRef.current).length ||
+        !isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+      ) return
 
+      const requestId = ++refreshRequestIdRef.current
+      const isCurrentRequest = () => requestId === refreshRequestIdRef.current
+      const isCurrent = () =>
+        isCurrentRequest() && isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+      setRefreshError(null)
+      setAcceptedQuote(null)
+
+      const checkoutQuoteScope = { cartId, removedLineIds: removedLinesRef.current }
       try {
         const result = await mutateRefreshPricing({
           cartId,
           fields: CHECKOUT_CART_FIELDS,
+          checkoutQuoteScope,
+          isCurrentRequest: isCurrent,
         })
 
-        if (requestId !== refreshRequestIdRef.current) {
+        if (!isCurrent()) {
           return
         }
 
-        if (!result.ok) {
-          setQuoteRevision(null)
-          setRefreshError(result.message || t("checkout.reviewStep.refreshFailed"))
+        const snapshot = result.ok ? validateCheckoutQuote(result, checkoutQuoteScope) : null
+        if (!snapshot) {
+          setRefreshError(t("checkout.reviewStep.refreshFailed"))
           return
         }
 
-        setQuoteRevision(result.quote_revision)
+        setAcceptedQuote({ ...snapshot, sessionEpoch })
         setRefreshError(null)
-        if (options?.showRefreshedNotice && result.price_changed) {
+        if (options?.showRefreshedNotice && result.ok && result.price_changed) {
           setQuoteChangeNotice({
             title: t("checkout.reviewStep.priceChangedTitle"),
             message: t("checkout.reviewStep.pricesRefreshedNotice"),
             tone: "info",
           })
         }
-      } catch (error) {
-        if (requestId !== refreshRequestIdRef.current) {
-          return
-        }
-        setQuoteRevision(null)
-        setRefreshError(
-          error instanceof Error && error.message
-            ? error.message
-            : t("checkout.reviewStep.refreshFailed"),
-        )
+      } catch {
+        if (isCurrent()) setRefreshError(t("checkout.reviewStep.refreshFailed"))
       }
     },
-    [mutateRefreshPricing, t],
+    [mutateRefreshPricing, queryClient, sessionEpoch, t],
   )
 
   useEffect(() => {
@@ -246,55 +289,66 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     }
   }, [addresses, selectedAddressId])
 
+  const saveDraftQuantities = useCallback(async () => {
+    const visit = reviewVisitRef.current
+    const isCurrentReview = () =>
+      visit === reviewVisitRef.current &&
+      isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+
+    if (savingQuantitiesRef.current || removingLineRef.current || !isCurrentReview()) return
+
+    savingQuantitiesRef.current = true
+    setIsSavingQuantities(true)
+    invalidateQuote()
+    setRefreshError(null)
+    let needsRefresh = false
+    try {
+      const result = await saveCheckoutQuantityEdits({
+        getDrafts: () => draftQuantitiesRef.current,
+        isCurrent: isCurrentReview,
+        canSaveLine: (lineId) =>
+          removingLineRef.current !== lineId && !removedLinesRef.current.has(lineId),
+        save: (lineId, quantity) =>
+          mutateUpdateLine({ cartId: activeCart.id, lineId, quantity }),
+        setDrafts: replaceDraftQuantities,
+        refreshQuote: async () => {
+          needsRefresh = true
+        },
+      })
+      if (result === "failed" && isCurrentReview()) {
+        setRefreshError(t("checkout.reviewStep.refreshFailed"))
+      }
+    } finally {
+      savingQuantitiesRef.current = false
+      setIsSavingQuantities(false)
+    }
+
+    // Release the save guard before refreshing. A removal can supersede an
+    // in-flight quote and must be able to request its own.
+    if (needsRefresh && isCurrentReview()) {
+      await refreshReviewQuote(activeCart.id)
+    }
+  }, [
+    activeCart.id, invalidateQuote, mutateUpdateLine, queryClient,
+    refreshReviewQuote, replaceDraftQuantities, sessionEpoch, t,
+  ])
+
   useEffect(() => {
-    const timers = Object.entries(draftQuantities).map(([lineId, quantity]) =>
-      window.setTimeout(() => {
-        const line = items.find((item) => item.id === lineId)
-        if (!line || line.quantity === quantity) {
-          return
-        }
+    if (
+      step !== "review" || refreshError || isSavingQuantities ||
+      removingLineId || !Object.keys(draftQuantities).length
+    ) return
 
-        setQuoteRevision(null)
-        setQuoteChangeNotice(null)
-        setPaymentError(null)
-        setRefreshError(null)
-
-        void mutateUpdateLine({ cartId: activeCart.id, lineId, quantity })
-          .then(() => {
-            const latestDrafts = { ...draftQuantitiesRef.current }
-            if (latestDrafts[lineId] === quantity) {
-              delete latestDrafts[lineId]
-              setDraftQuantities(latestDrafts)
-            }
-            const stillHasDrafts = items.some(
-              (item) =>
-                item.id !== lineId &&
-                latestDrafts[item.id] !== undefined &&
-                latestDrafts[item.id] !== item.quantity,
-            )
-            if (!stillHasDrafts) {
-              void refreshReviewQuote(activeCart.id)
-            }
-          })
-          .catch((error: unknown) => {
-            setRefreshError(
-              error instanceof Error && error.message
-                ? error.message
-                : t("checkout.reviewStep.refreshFailed"),
-            )
-          })
-      }, DEBOUNCE_MS),
-    )
-
-    return () => timers.forEach(window.clearTimeout)
-  }, [activeCart.id, draftQuantities, items, mutateUpdateLine, refreshReviewQuote, t])
+    const timer = window.setTimeout(() => void saveDraftQuantities(), DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [draftQuantities, removingLineId, isSavingQuantities, refreshError, saveDraftQuantities, step])
 
   const itemQuantities = useMemo(
     () =>
       Object.fromEntries(
         items.map((item) => [
           item.id,
-          draftQuantities[item.id] ?? item.quantity,
+          draftQuantities[item.id]?.quantity ?? item.quantity,
         ]),
       ),
     [draftQuantities, items],
@@ -303,7 +357,11 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   const continueToReview = async () => {
     if (!selectedAddress) return
 
-    const sessionEpoch = getSessionCacheEpoch(queryClient)
+    const requestId = ++refreshRequestIdRef.current
+    const isCurrent = () =>
+      requestId === refreshRequestIdRef.current &&
+      isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+
     setAddressLoading(true)
     setAddressError(null)
 
@@ -313,7 +371,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       activeCustomer.email,
     )
 
-    if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+    if (!isCurrent()) {
       return
     }
 
@@ -325,7 +383,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
     try {
       const addressCart = await retrieveCheckoutCart(activeCart.id)
-      if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+      if (!isCurrent()) {
         return
       }
       if (!addressCart) {
@@ -345,7 +403,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             addressCart,
           )
 
-      if (!isCurrentSessionCacheEpoch(queryClient, sessionEpoch)) {
+      if (!isCurrent()) {
         return
       }
 
@@ -353,15 +411,17 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         throw new Error(t("checkout.cartNotReadyForPayment"))
       }
 
+      queryClient.setQueryData(queryKeys.carts.checkout, preparedCart)
       queryClient.setQueryData(queryKeys.carts.current, preparedCart)
       setAddressLoading(false)
-      setQuoteRevision(null)
+      invalidateQuote()
       setQuoteChangeNotice(null)
       setPaymentError(null)
       setRefreshError(null)
       setStep("review")
       void refreshReviewQuote(preparedCart.id, { showRefreshedNotice: true })
     } catch (error) {
+      if (!isCurrent()) return
       setAddressLoading(false)
       setAddressError(
         error instanceof Error && error.message
@@ -372,39 +432,64 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   }
 
   const handleQuantityChange = (lineId: string, quantity: number) => {
-    if (quantity < 1) return
-    setQuoteRevision(null)
+    if (
+      quantity < 1 ||
+      removingLineRef.current === lineId ||
+      removedLinesRef.current.has(lineId) ||
+      !items.some(({ id }) => id === lineId)
+    ) return
+    invalidateQuote()
     setQuoteChangeNotice(null)
     setPaymentError(null)
     setRefreshError(null)
-    setDraftQuantities((current) => ({ ...current, [lineId]: quantity }))
+    replaceDraftQuantities({ ...draftQuantitiesRef.current, [lineId]: { quantity } })
   }
 
-  const handleDeleteLine = (lineId: string) => {
-    const remainingCount = items.filter((item) => item.id !== lineId).length
-    setQuoteRevision(null)
+  const handleDeleteLine = async (lineId: string) => {
+    if (
+      removingLineRef.current ||
+      removedLinesRef.current.has(lineId) ||
+      !items.some(({ id }) => id === lineId)
+    ) return
+
+    const visit = reviewVisitRef.current
+    const isCurrentReview = () =>
+      visit === reviewVisitRef.current &&
+      isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+    removingLineRef.current = lineId
+    setRemovingLineId(lineId)
+    invalidateQuote()
     setQuoteChangeNotice(null)
     setPaymentError(null)
     setRefreshError(null)
-    setDraftQuantities((current) => {
-      if (!(lineId in current)) return current
-      const next = { ...current }
+
+    try {
+      await mutateDeleteLine({ cartId: activeCart.id, lineId })
+      if (!isCurrentReview()) return
+
+      const removed = new Set(removedLinesRef.current).add(lineId)
+      removedLinesRef.current = removed
+      setRemovedLineIds(removed)
+      const next = { ...draftQuantitiesRef.current }
       delete next[lineId]
-      return next
-    })
-    void mutateDeleteLine({ cartId: activeCart.id, lineId })
-      .then(() => {
-        if (remainingCount > 0) {
-          void refreshReviewQuote(activeCart.id)
-        }
-      })
-      .catch((error: unknown) => {
+      replaceDraftQuantities(next)
+    } catch (error) {
+      if (isCurrentReview()) {
         setRefreshError(
           error instanceof Error && error.message
             ? error.message
             : t("checkout.reviewStep.refreshFailed"),
         )
-      })
+      }
+      return
+    } finally {
+      removingLineRef.current = null
+      setRemovingLineId(null)
+    }
+
+    if (!savingQuantitiesRef.current && items.some(({ id }) => id !== lineId)) {
+      void refreshReviewQuote(activeCart.id)
+    }
   }
 
   type PaymentMutationOutcome =
@@ -423,7 +508,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     PaymentMutationOutcome,
     Error,
     void,
-    { sessionEpoch: number }
+    { isCurrent: () => boolean; sessionEpoch: number }
   >({
     mutationFn: async () => {
       if (!activeCart?.id) {
@@ -512,24 +597,11 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
       if (selectedPaymentMethod === "sep") {
         if (!sepEligibility.eligible) {
-          const bounds = sepEligibility.bounds
           if (
-            bounds &&
-            (sepEligibility.reason === "below_min" ||
-              sepEligibility.reason === "above_max")
+            sepEligibility.reason === "below_min" ||
+            sepEligibility.reason === "above_max"
           ) {
-            throw new Error(
-              t("checkout.paymentMethod.sepOutOfRangeInline", {
-                min: convertToLocale({
-                  amount: bounds.minAmount,
-                  currency_code: currencyCode,
-                }),
-                max: convertToLocale({
-                  amount: bounds.maxAmount,
-                  currency_code: currencyCode,
-                }),
-              }),
-            )
+            throw new Error(t("checkout.paymentMethod.sepOutOfRangeInline"))
           }
           throw new Error(t("checkout.paymentMethod.sepBoundsUnavailable"))
         }
@@ -546,21 +618,9 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           }
         }
         if (result.status === "amount_out_of_range") {
-          const bounds = sepEligibility.bounds
           return {
             kind: "amount_out_of_range",
-            message: bounds
-              ? t("checkout.paymentMethod.sepOutOfRangeInline", {
-                  min: convertToLocale({
-                    amount: bounds.minAmount,
-                    currency_code: currencyCode,
-                  }),
-                  max: convertToLocale({
-                    amount: bounds.maxAmount,
-                    currency_code: currencyCode,
-                  }),
-                })
-              : result.message,
+            message: t("checkout.paymentMethod.sepOutOfRangeInline"),
           }
         }
         if (result.checkout_outcome) {
@@ -616,20 +676,27 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
     onMutate: () => {
       setPaymentError(null)
       setQuoteChangeNotice(null)
-      return { sessionEpoch: getSessionCacheEpoch(queryClient) }
+      const requestId = refreshRequestIdRef.current
+      return {
+        sessionEpoch,
+        isCurrent: () =>
+          requestId === refreshRequestIdRef.current &&
+          isCurrentSessionCacheEpoch(queryClient, sessionEpoch),
+      }
     },
     onSuccess: async (outcome, _variables, context) => {
-      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
-        return
-      }
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) return
+      if (outcome.kind !== "redirect" && !context?.isCurrent()) return
 
       if (outcome.kind === "amount_out_of_range") {
         setSelectedPaymentMethod((current) =>
           current === "sep" ? null : current,
         )
         setPaymentError(outcome.message)
+        const refresh = refreshReviewQuote(activeCart.id)
         await Promise.all([
-          queryClient.invalidateQueries({ queryKey: queryKeys.carts.current }),
+          refresh,
+          queryClient.invalidateQueries({ queryKey: queryKeys.carts.all }),
           queryClient.invalidateQueries({
             queryKey: queryKeys.paymentProviders.list(
               activeCart.region_id ?? "",
@@ -640,32 +707,50 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
       }
 
       if (outcome.kind === "quote_changed") {
-        await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
-        if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        invalidateQuote()
+        setRefreshError(null)
+        const requestId = refreshRequestIdRef.current
+        const isCurrentRequest = () => requestId === refreshRequestIdRef.current
+        const resolution = await resolveCheckoutQuoteConflict({
+          queryClient,
+          sessionEpoch,
+          isCurrentRequest,
+          checkoutQuoteScope: { cartId: activeCart.id, removedLineIds: removedLinesRef.current },
+          conflict: outcome.conflict,
+          submittedTotal: outcome.submittedTotal,
+          refreshCheckoutQuote: () =>
+            refreshCartPricing(activeCart.id, CHECKOUT_CART_FIELDS),
+        })
+
+        if (
+          resolution.status === "discarded" ||
+          !isCurrentRequest() ||
+          !isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+        ) {
           return
         }
-        queryClient.setQueryData(queryKeys.carts.current, outcome.conflict.cart)
-        setQuoteRevision(outcome.conflict.quote_revision)
+
+        if (resolution.status === "retry_required") {
+          setRefreshError(t("checkout.reviewStep.refreshFailed"))
+          return
+        }
+
+        setAcceptedQuote({ ...resolution.quote, sessionEpoch })
         setRefreshError(null)
 
-        const previousAmount =
-          typeof outcome.submittedTotal === "number"
-            ? outcome.submittedTotal
-            : outcome.conflict.previous_total
-        const currentAmount = outcome.conflict.current_total
         const formattedCurrent = convertToLocale({
-          amount: currentAmount,
-          currency_code: outcome.conflict.currency_code,
+          amount: resolution.currentAmount,
+          currency_code: resolution.currencyCode,
         })
 
         setQuoteChangeNotice({
           title: t("checkout.reviewStep.priceChangedTitle"),
           message:
-            previousAmount !== currentAmount
+            resolution.previousAmount !== resolution.currentAmount
               ? t("checkout.reviewStep.priceChangedAmount", {
                   previousAmount: convertToLocale({
-                    amount: previousAmount,
-                    currency_code: outcome.conflict.currency_code,
+                    amount: resolution.previousAmount,
+                    currency_code: resolution.currencyCode,
                   }),
                   currentAmount: formattedCurrent,
                 })
@@ -684,6 +769,8 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
         queryClient.invalidateQueries({ queryKey: queryKeys.customers.me }),
       ])
 
+      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) return
+
       if (outcome.url) {
         window.location.href = outcome.url
         return
@@ -691,7 +778,8 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
 
       window.location.href = "/account/orders"
     },
-    onError: (error) => {
+    onError: (error, _variables, context) => {
+      if (!context?.isCurrent()) return
       setPaymentError(
         error instanceof Error && error.message
           ? error.message
@@ -713,7 +801,13 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
   }
 
   const handlePayment = () => {
-    if (paymentMutation.isPending || !canPay) return
+    if (
+      paymentMutation.isPending ||
+      !canPay ||
+      removingLineRef.current ||
+      Object.keys(draftQuantitiesRef.current).length ||
+      !isCurrentSessionCacheEpoch(queryClient, sessionEpoch)
+    ) return
     paymentMutation.mutate()
   }
 
@@ -775,7 +869,7 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
             isUpdatingLine={
               isUpdatingLine || completeWithStoreCredit.isPending
             }
-            isDeletingLine={isDeletingLine}
+            removingLineId={removingLineId}
             paymentMethodSelector={
               <PaymentMethodSelector
                 selectedMethod={selectedPaymentMethod}
@@ -790,9 +884,17 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
                 sepEligibility={sepEligibility}
               />
             }
-            onBack={() => setStep("address")}
+            onBack={() => {
+              if (removingLineRef.current) return
+              invalidateQuote()
+              setStep("address")
+            }}
             onRetryRefresh={() => {
-              void refreshReviewQuote(activeCart.id)
+              if (Object.keys(draftQuantitiesRef.current).length) {
+                void saveDraftQuantities()
+              } else {
+                void refreshReviewQuote(activeCart.id)
+              }
             }}
             onQuantityChange={handleQuantityChange}
             onDeleteLine={handleDeleteLine}

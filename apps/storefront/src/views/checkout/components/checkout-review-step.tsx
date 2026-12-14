@@ -28,7 +28,7 @@ type CheckoutReviewStepProps = {
   isPlacingOrder: boolean
   placingOrderText: string
   isUpdatingLine: boolean
-  isDeletingLine: boolean
+  removingLineId: string | null
   onBack: () => void
   onRetryRefresh: () => void
   onQuantityChange: (lineId: string, quantity: number) => void
@@ -51,7 +51,7 @@ export function CheckoutReviewStep({
   isPlacingOrder,
   placingOrderText,
   isUpdatingLine,
-  isDeletingLine,
+  removingLineId,
   onBack,
   onRetryRefresh,
   onQuantityChange,
@@ -71,7 +71,7 @@ export function CheckoutReviewStep({
             {t("checkout.reviewStep.description")}
           </p>
         </div>
-        <Button variant="outline" onClick={onBack}>
+        <Button variant="outline" onClick={onBack} disabled={removingLineId !== null}>
           {t("checkout.reviewStep.changeAddress")}
         </Button>
       </div>
@@ -83,8 +83,8 @@ export function CheckoutReviewStep({
             item={item}
             currencyCode={currencyCode}
             quantity={itemQuantities[item.id] ?? item.quantity}
-            isUpdatingLine={isUpdatingLine}
-            isDeletingLine={isDeletingLine}
+            isUpdatingLine={isUpdatingLine || removingLineId === item.id}
+            isDeletingLine={removingLineId !== null}
             onQuantityChange={onQuantityChange}
             onDeleteLine={onDeleteLine}
           />
@@ -112,6 +112,7 @@ export function CheckoutReviewStep({
             variant="outline"
             size="sm"
             onClick={onRetryRefresh}
+            disabled={removingLineId !== null}
           >
             {t("checkout.reviewStep.retryRefresh")}
           </Button>

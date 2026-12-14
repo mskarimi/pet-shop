@@ -8,7 +8,6 @@ import {
 } from "@queries/home"
 
 import { HomeContent } from "./home-content"
-import { CheckoutCapabilities } from "./sections/checkout-capabilities"
 import { HomeFaqSection } from "./sections/home-faq-section"
 import { HomepageBlogSection } from "./sections/homepage-blog-section"
 import { t } from "@lib/i18n"
@@ -58,7 +57,6 @@ export async function HomeView({
         />
       </HydrationBoundary>
       <HomeFaqSection homePage={homePage} />
-      <CheckoutCapabilities />
     </div>
   )
 }

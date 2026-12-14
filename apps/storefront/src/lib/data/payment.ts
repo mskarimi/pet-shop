@@ -53,8 +53,6 @@ export type InitiateSepCheckoutResult =
     }
   | {
       status: "amount_out_of_range"
-      code: typeof SEP_AMOUNT_OUT_OF_RANGE_CODE
-      message: string
     }
 
 export async function initiateSepCheckout(
@@ -87,6 +85,13 @@ export async function initiateSepCheckout(
         status: "quote_changed",
         conflict: error.details,
       }
+    }
+    if (
+      error instanceof ApiError &&
+      error.status === 400 &&
+      error.code === SEP_AMOUNT_OUT_OF_RANGE_CODE
+    ) {
+      return { status: "amount_out_of_range" }
     }
     throw error
   }

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { createJiti } from "jiti"
-import { isCancelledError, QueryClient } from "@tanstack/react-query"
+import { isCancelledError, QueryClient, QueryObserver } from "@tanstack/react-query"
 
 const jiti = createJiti(import.meta.url, {
   alias: {
@@ -27,6 +27,8 @@ const {
   runWithSessionEpoch,
   subscribeSessionCacheEpoch,
 } = jiti("../src/queries/session-cache.ts")
+const { CHECKOUT_CART_FIELDS } = jiti("../src/lib/data/cart-fields.ts")
+const { applyRefreshCartPricingCacheUpdate } = jiti("../src/queries/cart-cache.ts")
 const {
   SEP_IDEMPOTENCY_STORAGE_KEY_PREFIX,
   clearAllSepIdempotencyKeys,
@@ -72,6 +74,7 @@ test("sessionQueryKeyGroups matches all session query keys and excludes public k
   const sessionKeys = [
     queryKeys.customers.me,
     queryKeys.carts.current,
+    queryKeys.carts.checkout,
     queryKeys.carts.shippingOptions("cart_A"),
     queryKeys.orders.list({ limit: 20, offset: 0 }),
     queryKeys.orders.detail("order_A"),
@@ -138,6 +141,7 @@ test("clearSessionQueryCache removes A session entries, keeps customer/cart null
 
   queryClient.setQueryData(queryKeys.customers.me, { id: "cus_A", phone: "09191111111" })
   queryClient.setQueryData(queryKeys.carts.current, { id: "cart_A", items: [{ id: "li_A" }] })
+  queryClient.setQueryData(queryKeys.carts.checkout, { id: "cart_A", items: [{ id: "li_A" }] })
   queryClient.setQueryData(queryKeys.carts.shippingOptions("cart_A"), [{ id: "so_A" }])
   queryClient.setQueryData(queryKeys.orders.list({ limit: 20, offset: 0 }), {
     orders: [{ id: "order_A" }],
@@ -186,6 +190,7 @@ test("clearSessionQueryCache removes A session entries, keeps customer/cart null
 
   assert.equal(queryClient.getQueryData(queryKeys.customers.me), null)
   assert.equal(queryClient.getQueryData(queryKeys.carts.current), null)
+  assert.equal(queryClient.getQueryData(queryKeys.carts.checkout), undefined)
   assert.equal(queryClient.getQueryData(queryKeys.carts.shippingOptions("cart_A")), undefined)
   assert.equal(queryClient.getQueryData(queryKeys.orders.list({ limit: 20, offset: 0 })), undefined)
   assert.equal(queryClient.getQueryData(queryKeys.orders.detail("order_A")), undefined)
@@ -703,4 +708,209 @@ test("static Next.js, public catalog, and cache separation contracts hold", () =
     assert.match(callerSource, /window\.location\.replace\("\/account"\)/)
     assert.match(callerSource, /router\.replace\("\/account"\)/)
   }
+})
+
+test("regular cart pricing refresh invalidates fresh unmounted checkout cache, refetches mounted checkout cache, and preserves session/cancellation safeguards", async () => {
+  const queryClient = createTestClient()
+  const checkoutFields = CHECKOUT_CART_FIELDS
+
+  const initialCheckoutCart = {
+    id: "cart_01",
+    total: 100_000,
+    items: [
+      {
+        id: "li_01",
+        quantity: 1,
+        unit_price: 100_000,
+        subtotal: 100_000,
+        original_subtotal: 100_000,
+        tax_total: 0,
+        original_tax_total: 0,
+        discount_total: 0,
+        discount_tax_total: 0,
+      },
+    ],
+  }
+  const regularRefreshedCart = {
+    id: "cart_01",
+    total: 80_000,
+    items: [
+      {
+        id: "li_01",
+        quantity: 1,
+        unit_price: 80_000,
+        total: 80_000,
+      },
+    ],
+  }
+  const freshCheckoutCart = {
+    id: "cart_01",
+    total: 80_000,
+    items: [
+      {
+        id: "li_01",
+        quantity: 1,
+        unit_price: 100_000,
+        subtotal: 100_000,
+        original_subtotal: 100_000,
+        tax_total: 0,
+        original_tax_total: 0,
+        discount_total: 20_000,
+        discount_tax_total: 0,
+      },
+    ],
+  }
+
+  let checkoutFetches = []
+  const checkoutQueryOptions = {
+    queryKey: queryKeys.carts.checkout,
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, async () => {
+        checkoutFetches.push(checkoutFields)
+        return checkoutFetches.length === 1 ? initialCheckoutCart : freshCheckoutCart
+      }),
+  }
+
+  // 1. Visit checkout so carts.checkout is cached and fresh within staleTime (60s)
+  await queryClient.fetchQuery(checkoutQueryOptions)
+  assert.equal(checkoutFetches.length, 1)
+  assert.equal(queryClient.getQueryState(queryKeys.carts.checkout)?.isInvalidated, false)
+
+  // 2. Return to /cart (checkout unmounted) and run regular cart refresh without checkout fields
+  const epoch = getSessionCacheEpoch(queryClient)
+  await applyRefreshCartPricingCacheUpdate({
+    queryClient,
+    sessionEpoch: epoch,
+    result: {
+      ok: true,
+      cart: regularRefreshedCart,
+      quote_revision: "cqv1_regular",
+      price_changed: true,
+    },
+  })
+
+  // carts.current gets the regular cart; carts.checkout is marked stale without populating regular fields or fetching while unmounted
+  assert.deepEqual(queryClient.getQueryData(queryKeys.carts.current), regularRefreshedCart)
+  assert.deepEqual(queryClient.getQueryData(queryKeys.carts.checkout), initialCheckoutCart)
+  assert.equal(checkoutFetches.length, 1)
+  assert.equal(queryClient.getQueryState(queryKeys.carts.checkout)?.isInvalidated, true)
+
+  // 3. Reopen checkout while still within staleTime -> observer immediately fetches fresh checkout data with checkout fields
+  const mountPromise = new Promise((resolve) => {
+    const observer = new QueryObserver(queryClient, checkoutQueryOptions)
+    const unsubscribe = observer.subscribe((result) => {
+      if (result.data?.total === 80_000 && !result.isFetching) {
+        unsubscribe()
+        observer.destroy()
+        resolve(result.data)
+      }
+    })
+  })
+  const mountedData = await mountPromise
+  assert.equal(checkoutFetches.length, 2)
+  assert.deepEqual(mountedData, freshCheckoutCart)
+
+  // 4. Already-mounted checkout query refetches on regular refresh without storing regular cart fields
+  const mountedObserver = new QueryObserver(queryClient, {
+    queryKey: queryKeys.carts.checkout,
+    queryFn: ({ client }) =>
+      runWithSessionEpoch(client, async () => {
+        checkoutFetches.push(checkoutFields)
+        return {
+          ...freshCheckoutCart,
+          total: 70_000,
+        }
+      }),
+  })
+  const unsubscribeMounted = mountedObserver.subscribe(() => {})
+  await applyRefreshCartPricingCacheUpdate({
+    queryClient,
+    sessionEpoch: epoch,
+    result: {
+      ok: true,
+      cart: { ...regularRefreshedCart, total: 70_000 },
+      quote_revision: "cqv1_regular_2",
+      price_changed: true,
+    },
+  })
+  assert.equal(checkoutFetches.length, 3)
+  assert.equal(queryClient.getQueryData(queryKeys.carts.checkout)?.total, 70_000)
+  assert.equal(queryClient.getQueryData(queryKeys.carts.checkout)?.items[0]?.discount_total, 20_000)
+  unsubscribeMounted()
+  mountedObserver.destroy()
+
+  // 5. Checkout-scoped refresh (with full checkout fields) writes directly to carts.checkout
+  const directCheckoutCart = {
+    ...freshCheckoutCart,
+    total: 65_000,
+  }
+  await applyRefreshCartPricingCacheUpdate({
+    queryClient,
+    sessionEpoch: epoch,
+    fields: checkoutFields,
+    result: {
+      ok: true,
+      cart: directCheckoutCart,
+      quote_revision: "cqv1_checkout",
+      price_changed: true,
+    },
+  })
+  assert.deepEqual(queryClient.getQueryData(queryKeys.carts.checkout), directCheckoutCart)
+  assert.equal(checkoutFetches.length, 3)
+
+  // 6. In-flight pre-refresh checkout fetch is cancelled before invalidation
+  let resolveInFlightCheckout
+  const inFlightStarted = new Promise((notifyStarted) => {
+    const originalFetch = queryClient.fetchQuery({
+      queryKey: queryKeys.carts.checkout,
+      staleTime: 0,
+      queryFn: () =>
+        new Promise((resolve) => {
+          resolveInFlightCheckout = resolve
+          notifyStarted()
+        }),
+    })
+    void originalFetch
+  })
+  const inFlightPromise = queryClient
+    .getQueryCache()
+    .find({ queryKey: queryKeys.carts.checkout })
+    ?.promise?.catch((error) => error)
+  await inFlightStarted
+
+  await applyRefreshCartPricingCacheUpdate({
+    queryClient,
+    sessionEpoch: epoch,
+    result: {
+      ok: true,
+      cart: { ...regularRefreshedCart, total: 60_000 },
+      quote_revision: "cqv1_cancel_test",
+      price_changed: true,
+    },
+  })
+  resolveInFlightCheckout({ ...freshCheckoutCart, total: 999_999 })
+  const cancelledOutcome = await inFlightPromise
+  assert.equal(isCancelledError(cancelledOutcome), true)
+  assert.equal(queryClient.getQueryData(queryKeys.carts.checkout)?.total, 65_000)
+  assert.equal(queryClient.getQueryState(queryKeys.carts.checkout)?.isInvalidated, true)
+
+  // 7. Stale session epoch cannot overwrite carts.current or invalidate carts.checkout
+  await clearSessionQueryCache(queryClient)
+  queryClient.setQueryData(queryKeys.carts.checkout, { id: "cart_B", total: 50_000 })
+  await applyRefreshCartPricingCacheUpdate({
+    queryClient,
+    sessionEpoch: epoch,
+    result: {
+      ok: true,
+      cart: regularRefreshedCart,
+      quote_revision: "cqv1_stale_epoch",
+      price_changed: true,
+    },
+  })
+  assert.equal(queryClient.getQueryData(queryKeys.carts.current), null)
+  assert.deepEqual(queryClient.getQueryData(queryKeys.carts.checkout), {
+    id: "cart_B",
+    total: 50_000,
+  })
+  assert.equal(queryClient.getQueryState(queryKeys.carts.checkout)?.isInvalidated, false)
 })

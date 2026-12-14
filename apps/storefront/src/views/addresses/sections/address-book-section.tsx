@@ -1,6 +1,7 @@
 "use client"
 
 import { MapPin } from "@medusajs/icons"
+import { useSyncExternalStore } from "react"
 
 import { useTranslate } from "@lib/i18n/client"
 import { useCustomerAuthState } from "@queries/customers"
@@ -9,12 +10,22 @@ import { useIranRegionQuery } from "@queries/regions"
 import { AddAddressCard } from "@views/addresses/components"
 import { AddressCard } from "../components/address-card"
 
+const subscribeToHydration = () => () => {}
+const getClientHydrationSnapshot = () => true
+const getServerHydrationSnapshot = () => false
+
 export function AddressBookSection() {
   const { t } = useTranslate("common")
   const customer = useCustomerAuthState()
   const { data: region } = useIranRegionQuery()
 
-  if (customer === undefined) {
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getClientHydrationSnapshot,
+    getServerHydrationSnapshot,
+  )
+
+  if (!isHydrated || customer === undefined) {
     return (
       <section aria-hidden="true" className="space-y-6 md:px-6">
         <div className="h-48 rounded-[2rem] bg-emerald-100" />

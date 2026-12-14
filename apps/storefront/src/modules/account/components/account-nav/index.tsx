@@ -1,7 +1,7 @@
 "use client"
 
 import type { ComponentType } from "react"
-import { useMemo } from "react"
+import { useMemo, useSyncExternalStore } from "react"
 
 import { Button } from "@components/ui"
 import {
@@ -80,11 +80,22 @@ const getCustomerDisplayName = (customer?: HttpTypes.StoreCustomer | null) => {
   )
 }
 
+const subscribeToHydration = () => () => {}
+const getClientHydrationSnapshot = () => true
+const getServerHydrationSnapshot = () => false
+
 const AccountNav = () => {
   const route = usePathname()
   const router = useRouter()
   const customer = useCustomerAuthState()
   const logoutMutation = useCustomerLogoutMutation()
+  // The browser's shared customer query can resolve before this nav hydrates.
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getClientHydrationSnapshot,
+    getServerHydrationSnapshot,
+  )
+  const isCustomerLoading = !isHydrated || customer === undefined
 
   const customerName = useMemo(
     () => getCustomerDisplayName(customer),
@@ -120,7 +131,7 @@ const AccountNav = () => {
           <AccountNavHeader
             customerName={customerName}
             secondaryText={secondaryText}
-            isLoading={customer === undefined}
+            isLoading={isCustomerLoading}
             compact
           />
           <MobileAccountNavList
@@ -136,7 +147,7 @@ const AccountNav = () => {
           <AccountNavHeader
             customerName={customerName}
             secondaryText={secondaryText}
-            isLoading={customer === undefined}
+            isLoading={isCustomerLoading}
           />
 
           <div className="border-t border-slate-100 p-3">
@@ -196,7 +207,7 @@ const AccountNavHeader = ({
       <div className="absolute -left-10 -top-10 size-28 rounded-full bg-emerald-100/70" />
       <div className="absolute -bottom-12 right-8 size-24 rounded-full bg-teal-100/60" />
       <div className="relative flex items-center gap-3">
-        <div className="min-w-0">
+        <div className="w-full min-w-0">
           {isLoading ? (
             <div aria-hidden="true" className="space-y-2 py-1">
               <span className="block h-3 w-20 rounded-full bg-emerald-100" />

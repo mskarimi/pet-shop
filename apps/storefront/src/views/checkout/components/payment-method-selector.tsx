@@ -71,19 +71,6 @@ export function PaymentMethodSelector({
             ? t("checkout.paymentMethod.insufficientBalance")
             : null
 
-  const formattedSepBounds = sepEligibility.bounds
-    ? {
-        min: convertToLocale({
-          amount: sepEligibility.bounds.minAmount,
-          currency_code: currencyCode,
-        }),
-        max: convertToLocale({
-          amount: sepEligibility.bounds.maxAmount,
-          currency_code: currencyCode,
-        }),
-      }
-    : null
-
   const sepStatusText = (() => {
     switch (sepEligibility.reason) {
       case "bounds_loading":
@@ -93,17 +80,8 @@ export function PaymentMethodSelector({
       case "quote_unavailable":
         return t("checkout.paymentMethod.sepQuoteUnavailable")
       case "below_min":
-        return formattedSepBounds
-          ? t("checkout.paymentMethod.sepBelowMin", formattedSepBounds)
-          : t("checkout.paymentMethod.sepBoundsUnavailable")
       case "above_max":
-        return formattedSepBounds
-          ? t("checkout.paymentMethod.sepAboveMax", formattedSepBounds)
-          : t("checkout.paymentMethod.sepBoundsUnavailable")
-      case null:
-        return formattedSepBounds
-          ? t("checkout.paymentMethod.sepRange", formattedSepBounds)
-          : null
+        return t("checkout.paymentMethod.sepOutOfRangeInline")
       default:
         return null
     }

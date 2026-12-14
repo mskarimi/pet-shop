@@ -10,8 +10,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { cartService } from "@lib/api/services/carts"
 import { fulfillmentService } from "@lib/api/services/fulfillment"
 
-import { clearActiveCartQueryState } from "./cart-cache"
-import { currentCartQueryOptions } from "./cart-options"
+import type { CheckoutQuoteScope } from "../views/checkout/utils/line-item-pricing"
+import { applyRefreshCartPricingCacheUpdate } from "./cart-cache"
+import { checkoutCartQueryOptions, currentCartQueryOptions } from "./cart-options"
 import { queryKeys } from "./keys"
 import {
   getSessionCacheEpoch,
@@ -20,6 +21,9 @@ import {
 } from "./session-cache"
 
 export const useCurrentCartQuery = () => useQuery(currentCartQueryOptions())
+
+export const useCheckoutCartQuery = (fields: string) =>
+  useQuery(checkoutCartQueryOptions(fields))
 
 export const useCartShippingOptionsQuery = (cartId?: string) =>
   useQuery({
@@ -146,24 +150,19 @@ export const useRefreshCartPricingMutation = () => {
     }: {
       cartId?: string
       fields?: string
+      checkoutQuoteScope?: CheckoutQuoteScope
+      isCurrentRequest?: () => boolean
     }) => refreshCartPricing(cartId, fields),
     onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
-    onSuccess: async (result, _variables, context) => {
-      if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
-        return
-      }
-
-      if (result.ok) {
-        await queryClient.cancelQueries({ queryKey: queryKeys.carts.current })
-        if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
-          return
-        }
-        queryClient.setQueryData(queryKeys.carts.current, result.cart)
-        return
-      }
-      if (result.cleared) {
-        await clearActiveCartQueryState(queryClient)
-      }
+    onSuccess: async (result, variables, context) => {
+      await applyRefreshCartPricingCacheUpdate({
+        queryClient,
+        sessionEpoch: context?.sessionEpoch,
+        result,
+        fields: variables.fields,
+        checkoutQuoteScope: variables.checkoutQuoteScope,
+        isCurrentRequest: variables.isCurrentRequest,
+      })
     },
   })
 }

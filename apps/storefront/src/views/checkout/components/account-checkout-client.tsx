@@ -1,16 +1,19 @@
 "use client"
 
-import { useCurrentCartQuery } from "@queries/cart"
+import { useCheckoutCartQuery } from "@queries/cart"
 import { useCustomerQuery } from "@queries/customers"
+import { useSessionCacheEpoch } from "@queries/use-session-epoch"
 import { useTranslate } from "@lib/i18n/client"
 
 import { CheckoutEmptyStateSection } from "@views/checkout/sections"
+import { CHECKOUT_CART_FIELDS } from "../services"
 import { TwoStepCheckout } from "./two-step-checkout"
 
 export function AccountCheckoutClient() {
   const { t } = useTranslate("common")
+  const sessionEpoch = useSessionCacheEpoch()
   const customerQuery = useCustomerQuery()
-  const cartQuery = useCurrentCartQuery()
+  const cartQuery = useCheckoutCartQuery(CHECKOUT_CART_FIELDS)
   const customer = customerQuery.data
   const cart = cartQuery.data
 
@@ -34,5 +37,5 @@ export function AccountCheckoutClient() {
     return <CheckoutEmptyStateSection />
   }
 
-  return <TwoStepCheckout cart={cart} customer={customer} />
+  return <TwoStepCheckout key={`${sessionEpoch}:${cart.id}`} cart={cart} customer={customer} />
 }

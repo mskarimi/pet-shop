@@ -1,17 +1,24 @@
+import { execFile, spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { createServer as createHttpServer } from "node:http"
 import { createRequire } from "node:module"
-import { createConnection, type AddressInfo } from "node:net"
+import { createConnection, createServer, type AddressInfo } from "node:net"
+import { setTimeout as wait } from "node:timers/promises"
+import { promisify } from "node:util"
 import { ContainerRegistrationKeys, generateJwtToken, Modules } from "@medusajs/framework/utils"
 import loadMedusa from "@medusajs/medusa/loaders/index"
 import {
   completeCartWorkflow,
   createApiKeysWorkflow,
   createProductsWorkflow,
+  createPromotionsWorkflow,
   createRegionsWorkflow,
   createServiceZonesWorkflow,
   createShippingOptionsWorkflow,
   createShippingProfilesWorkflow,
   createStockLocationsWorkflow,
+  createTaxRatesWorkflow,
+  createTaxRegionsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
   linkSalesChannelsToStockLocationWorkflow,
   updateRegionsWorkflow,
@@ -25,7 +32,22 @@ import { completeVerifiedJibimoPaymentWorkflow } from "../../src/workflows/cart/
 const medusaRequire = createRequire(require.resolve("@medusajs/medusa/package.json"))
 type ExpressApp = Parameters<typeof loadMedusa>[0]["expressApp"]
 
-jest.setTimeout(120_000)
+jest.setTimeout(180_000)
+
+const execFileAsync = promisify(execFile)
+const storefrontBrowser = process.env.SEP_STOREFRONT_PLAYWRIGHT_MODULE
+const itBrowser = storefrontBrowser ? it : it.skip
+
+const formatToman = (rialAmount: number) =>
+  `${new Intl.NumberFormat("fa-IR").format(rialAmount / 10)} تومان`
+
+type JibimoSessionCall = {
+  paymentCollectionId: string
+  status: number
+  submittedRevision?: string
+  returnedRevision?: string
+  code?: string
+}
 
 function checkTestService(url: URL, defaultPort: number) {
   return new Promise<void>((resolve, reject) => {
@@ -46,6 +68,7 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
   let publishableKey: string
   let freeShippingOptionId: string
   let adminToken: string
+  let jibimoSessionAudit: { cartId: string; calls: JibimoSessionCall[] } | undefined
 
   beforeAll(async () => {
     const db = process.env.SEP_INTEGRATION_DATABASE_URL
@@ -79,13 +102,34 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
     process.env.SMS_PROVIDER = "disabled"
 
     const express: () => ExpressApp = medusaRequire("express")
-    const loaded = await loadMedusa({ directory: process.cwd(), expressApp: express() })
-    const server = await new Promise<ReturnType<ExpressApp["listen"]>>((resolve, reject) => {
-      const handle = loaded.app.listen(0, "127.0.0.1", () => resolve(handle))
-      handle.once("error", reject)
+    const expressApp = express()
+    expressApp.use("/store/payment-collections/:id/payment-sessions", (req, res, next) => {
+      const audit = jibimoSessionAudit
+      if (!audit || req.method !== "POST") return next()
+      const sendJson = res.json.bind(res)
+      res.json = (body: any) => {
+        const reqBody = (req as any).body ?? (req as any).validatedBody
+        if (reqBody?.data?.cart_id === audit.cartId) {
+          audit.calls.push({
+            paymentCollectionId: req.params.id,
+            status: res.statusCode,
+            submittedRevision: typeof reqBody?.data?.quote_revision === "string" ? reqBody.data.quote_revision : undefined,
+            returnedRevision: typeof body?.quote_revision === "string" ? body.quote_revision : undefined,
+            code: typeof body?.code === "string" ? body.code : undefined,
+          })
+        }
+        return sendJson(body)
+      }
+      next()
+    })
+    const server = createHttpServer(expressApp as any)
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject)
+      server.listen(0, "127.0.0.1", () => resolve())
     })
     const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     process.env.BACKEND_PUBLIC_URL = baseUrl
+    const loaded = await loadMedusa({ directory: process.cwd(), expressApp })
 
     app = {
       container: loaded.container,
@@ -321,6 +365,221 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
       (s: { provider_id: string }) => s.provider_id === JIBIMO_PAYMENT_PROVIDER_ID,
     )
     expect(Number(jibSession.amount)).toBe(120_000)
+    expect(jibSession.data.payment_url).toBeTruthy()
+  })
+
+  it("preserves discounted pre-tax line pricing fields on 409 conflict and requires explicit reconfirmation", async () => {
+    const suffix = randomUUID()
+    const { container } = app
+    const regions = container.resolve(Modules.REGION)
+    const existingRegions = await regions.listRegions({}, { relations: ["countries"] })
+    const assigned = new Set(existingRegions.flatMap((entry: any) => entry.countries?.map(({ iso_2 }: { iso_2: string }) => iso_2) ?? []))
+    const country = (await regions.listCountries()).find(({ iso_2 }: { iso_2: string }) => !assigned.has(iso_2))
+    if (!country) throw new Error("No unassigned country for isolated Jibimo tax/discount fixture")
+    const taxCountryCode = country.iso_2
+
+    const { result: [taxRegion] } = await createRegionsWorkflow(container).run({
+      input: {
+        regions: [{
+          name: `Jibimo Tax ${suffix}`,
+          currency_code: "irr",
+          automatic_taxes: true,
+          countries: [taxCountryCode],
+        }],
+      },
+    })
+    await updateRegionsWorkflow(container).run({
+      input: {
+        selector: { id: taxRegion.id },
+        update: { payment_providers: [JIBIMO_PAYMENT_PROVIDER_ID], automatic_taxes: true },
+      },
+    })
+
+    const taxModule = container.resolve(Modules.TAX)
+    const [taxProvider] = await taxModule.listTaxProviders({ is_enabled: true })
+    if (!taxProvider) throw new Error("No enabled tax provider found")
+    const { result: [createdTaxRegion] } = await createTaxRegionsWorkflow(container).run({
+      input: [{ country_code: taxCountryCode, provider_id: taxProvider.id }],
+    })
+    await createTaxRatesWorkflow(container).run({
+      input: [{
+        tax_region_id: createdTaxRegion.id,
+        name: `VAT ${suffix}`,
+        code: `VAT_${suffix.slice(0, 8)}`,
+        rate: 10,
+        is_default: true,
+      }],
+    })
+
+    const fulfillment = container.resolve(Modules.FULFILLMENT)
+    const [defaultProfile] = await fulfillment.listShippingProfiles({ type: "default" }, { take: 1 })
+    const { result: [location] } = await createStockLocationsWorkflow(container).run({
+      input: { locations: [{ name: `Jibimo Tax loc ${suffix}` }] },
+    })
+    await linkSalesChannelsToStockLocationWorkflow(container).run({ input: { id: location.id, add: [salesChannelId] } })
+    const fulfillmentSet = await fulfillment.createFulfillmentSets({ name: `Jibimo Tax set ${suffix}`, type: "shipping" })
+    const link = container.resolve(ContainerRegistrationKeys.LINK)
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" },
+    })
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: fulfillmentSet.id },
+    })
+    const { result: [zone] } = await createServiceZonesWorkflow(container).run({
+      input: {
+        data: [{
+          name: `Jibimo Tax zone ${suffix}`,
+          fulfillment_set_id: fulfillmentSet.id,
+          geo_zones: [{ type: "country", country_code: taxCountryCode }],
+        }],
+      },
+    })
+    const { result: [taxFreeShippingOption] } = await createShippingOptionsWorkflow(container).run({
+      input: [{
+        name: "ارسال رایگان",
+        price_type: "flat",
+        service_zone_id: zone.id,
+        shipping_profile_id: defaultProfile.id,
+        provider_id: "manual_manual",
+        type: { label: "Free", description: "Free", code: `free-tax-${suffix}` },
+        prices: [{ region_id: taxRegion.id, amount: 0 }],
+        rules: [],
+      }],
+    })
+
+    const customer = await container.resolve(Modules.CUSTOMER).createCustomers({
+      email: `jibimo-tax-${suffix}@example.test`,
+      has_account: true,
+    })
+    const token = generateJwtToken(
+      { actor_id: customer.id, actor_type: "customer", auth_identity_id: `jtax-${suffix}` },
+      { secret: "sep-test-jwt", expiresIn: "10m" },
+    )
+
+    const { result: [prod] } = await createProductsWorkflow(container).run({
+      input: {
+        products: [{
+          title: `Jibimo Taxed ${suffix}`,
+          status: "published",
+          sales_channels: [{ id: salesChannelId }],
+          options: [{ title: "Size", values: ["Standard"] }],
+          variants: [{
+            title: "Standard",
+            sku: `jib-tax-${suffix}`,
+            manage_inventory: false,
+            options: { Size: "Standard" },
+            prices: [{ amount: 100_000, currency_code: "irr" }],
+          }],
+        }],
+      },
+    })
+
+    const promoCode = `JIB20_${suffix.slice(0, 6).toUpperCase()}`
+    await createPromotionsWorkflow(container).run({
+      input: {
+        promotionsData: [{
+          code: promoCode,
+          type: "standard",
+          status: "active",
+          application_method: {
+            type: "percentage",
+            target_type: "items",
+            allocation: "across",
+            value: 20,
+            currency_code: "irr",
+          },
+        }],
+      },
+    })
+
+    const storePost = (path: string, body: unknown) =>
+      fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-publishable-api-key": publishableKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      })
+
+    const adminPost = (path: string, body: unknown) =>
+      fetch(`${app.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify(body),
+      })
+
+    const cart = (await (await storePost("/store/carts", {
+      region_id: taxRegion.id,
+      sales_channel_id: salesChannelId,
+      email: customer.email,
+      shipping_address: { address_1: "1 Street", city: "Tehran", country_code: taxCountryCode },
+    })).json()).cart
+
+    await storePost(`/store/carts/${cart.id}/line-items`, { variant_id: prod.variants[0].id, quantity: 2 })
+    await storePost(`/store/carts/${cart.id}/shipping-methods`, { option_id: taxFreeShippingOption.id })
+    expect((await storePost(`/store/carts/${cart.id}/promotions`, { promo_codes: [promoCode] })).status).toBe(200)
+
+    // Initial quote: qty 2 * 100,000 = 200,000 pre-tax; 20% discount = 40,000 -> 160,000 pre-tax; 10% VAT = 16,000 -> 176,000 total
+    const initialQuote = await (await storePost(`/store/carts/${cart.id}/refresh-pricing`, {})).json()
+    expect(Number(initialQuote.cart.total)).toBe(176_000)
+
+    const pc = (await (await storePost("/store/payment-collections", { cart_id: cart.id })).json()).payment_collection
+
+    // Change effective price: 100,000 -> 150,000 per unit
+    // Refreshed: qty 2 * 150,000 = 300,000 pre-tax; 20% discount = 60,000 pre-tax; 10% VAT = 24,000 -> 264,000 total
+    expect((await adminPost(`/admin/products/${prod.id}/variants/${prod.variants[0].id}`, {
+      prices: [{ amount: 150_000, currency_code: "irr" }],
+    })).status).toBe(200)
+
+    // Submit stale quote -> HTTP 409 with all 6 checkout pricing fields
+    const conflictResp = await storePost(`/store/payment-collections/${pc.id}/payment-sessions`, {
+      provider_id: JIBIMO_PAYMENT_PROVIDER_ID,
+      data: { cart_id: cart.id, quote_revision: initialQuote.quote_revision },
+    })
+    expect(conflictResp.status).toBe(409)
+    const conflictBody = await conflictResp.json()
+    expect(conflictBody).toMatchObject({
+      type: "conflict",
+      code: "cart_price_changed",
+      previous_total: 176_000,
+      current_total: 264_000,
+    })
+
+    const conflictItem = conflictBody.cart.items[0]
+    expect(typeof conflictItem.subtotal).toBe("number")
+    expect(typeof conflictItem.original_subtotal).toBe("number")
+    expect(typeof conflictItem.tax_total).toBe("number")
+    expect(typeof conflictItem.original_tax_total).toBe("number")
+    expect(typeof conflictItem.discount_total).toBe("number")
+    expect(typeof conflictItem.discount_tax_total).toBe("number")
+
+    const preTaxLineTotal = conflictItem.subtotal - Math.max(0, conflictItem.discount_total - conflictItem.discount_tax_total)
+    const preTaxUnitPrice = preTaxLineTotal / conflictItem.quantity
+    expect(conflictItem.original_subtotal).toBe(300_000)
+    expect(conflictItem.total).toBe(264_000)
+    expect(preTaxLineTotal).toBe(240_000)
+    expect(preTaxUnitPrice).toBe(120_000)
+
+    // Explicit reconfirmation required: no payment session was created on 409
+    const paymentModule = container.resolve(Modules.PAYMENT)
+    const pcAfterConflict = await paymentModule.retrievePaymentCollection(pc.id, { relations: ["payment_sessions"] })
+    expect(pcAfterConflict.payment_sessions).toHaveLength(0)
+
+    // Resubmitting with refreshed quote_revision succeeds
+    const confirmedResp = await storePost(`/store/payment-collections/${pc.id}/payment-sessions`, {
+      provider_id: JIBIMO_PAYMENT_PROVIDER_ID,
+      data: { cart_id: cart.id, quote_revision: conflictBody.quote_revision },
+    })
+    expect(confirmedResp.status).toBe(200)
+    const confirmedBody = await confirmedResp.json()
+    const jibSession = confirmedBody.payment_collection.payment_sessions.find(
+      (s: { provider_id: string }) => s.provider_id === JIBIMO_PAYMENT_PROVIDER_ID,
+    )
+    expect(Number(jibSession.amount)).toBe(264_000)
     expect(jibSession.data.payment_url).toBeTruthy()
   })
 
@@ -644,7 +903,7 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
     expect(pcAfter.payments![0].captures).toHaveLength(1)
     expect(Number(pcAfter.payments![0].captures![0].amount)).toBe(50_000)
 
-    const resultService = app.container.resolve<PaymentResultService>(PAYMENT_RESULT_MODULE)
+    const resultService: PaymentResultService = app.container.resolve(PAYMENT_RESULT_MODULE)
     const storedResults = await resultService.listPaymentResults({ trx }, { take: 10 })
     expect(storedResults).toHaveLength(1)
     expect(storedResults[0]).toMatchObject({
@@ -654,5 +913,351 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
       order_id: orderId,
     })
     expect(Number(storedResults[0].amount)).toBe(50_000)
+  })
+
+  itBrowser("CHECKOUT-BROWSER-02: recovers from 409 on legacy mock Jibimo with taxed discounted qty > 1 line and creates 1 session on 2nd click", async () => {
+    const suffix = randomUUID()
+    const { container } = app
+    const regions = container.resolve(Modules.REGION)
+    const existingRegions = await regions.listRegions({}, { relations: ["countries"] })
+    const assigned = new Set(existingRegions.flatMap((entry: any) => entry.countries?.map(({ iso_2 }: { iso_2: string }) => iso_2) ?? []))
+    const country = (await regions.listCountries()).find(({ iso_2 }: { iso_2: string }) => !assigned.has(iso_2))
+    if (!country) throw new Error("No unassigned country for isolated Jibimo browser fixture")
+    const taxCountryCode = country.iso_2
+
+    const { result: [taxRegion] } = await createRegionsWorkflow(container).run({
+      input: {
+        regions: [{
+          name: `Jibimo Browser Tax ${suffix}`,
+          currency_code: "irr",
+          automatic_taxes: true,
+          countries: [taxCountryCode],
+        }],
+      },
+    })
+    await updateRegionsWorkflow(container).run({
+      input: {
+        selector: { id: taxRegion.id },
+        update: { payment_providers: [JIBIMO_PAYMENT_PROVIDER_ID], automatic_taxes: true },
+      },
+    })
+
+    const taxModule = container.resolve(Modules.TAX)
+    const [taxProvider] = await taxModule.listTaxProviders({ is_enabled: true })
+    if (!taxProvider) throw new Error("No enabled tax provider found")
+    const { result: [createdTaxRegion] } = await createTaxRegionsWorkflow(container).run({
+      input: [{ country_code: taxCountryCode, provider_id: taxProvider.id }],
+    })
+    await createTaxRatesWorkflow(container).run({
+      input: [{
+        tax_region_id: createdTaxRegion.id,
+        name: `VAT Browser ${suffix}`,
+        code: `VATB_${suffix.slice(0, 8)}`,
+        rate: 10,
+        is_default: true,
+      }],
+    })
+
+    const fulfillment = container.resolve(Modules.FULFILLMENT)
+    const [defaultProfile] = await fulfillment.listShippingProfiles({ type: "default" }, { take: 1 })
+    const { result: [location] } = await createStockLocationsWorkflow(container).run({
+      input: { locations: [{ name: `Jibimo Browser loc ${suffix}` }] },
+    })
+    await linkSalesChannelsToStockLocationWorkflow(container).run({ input: { id: location.id, add: [salesChannelId] } })
+    const fulfillmentSet = await fulfillment.createFulfillmentSets({ name: `Jibimo Browser set ${suffix}`, type: "shipping" })
+    const link = container.resolve(ContainerRegistrationKeys.LINK)
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: "manual_manual" },
+    })
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: location.id },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: fulfillmentSet.id },
+    })
+    const { result: [zone] } = await createServiceZonesWorkflow(container).run({
+      input: {
+        data: [{
+          name: `Jibimo Browser zone ${suffix}`,
+          fulfillment_set_id: fulfillmentSet.id,
+          geo_zones: [{ type: "country", country_code: taxCountryCode }],
+        }],
+      },
+    })
+    const { result: [taxFreeShippingOption] } = await createShippingOptionsWorkflow(container).run({
+      input: [{
+        name: "ارسال رایگان",
+        price_type: "flat",
+        service_zone_id: zone.id,
+        shipping_profile_id: defaultProfile.id,
+        provider_id: "manual_manual",
+        type: { label: "Free", description: "Free", code: `free-browser-tax-${suffix}` },
+        prices: [{ region_id: taxRegion.id, amount: 0 }],
+        rules: [],
+      }],
+    })
+
+    const customer = await container.resolve(Modules.CUSTOMER).createCustomers({
+      email: `jibimo-browser-${suffix}@example.test`,
+      has_account: true,
+    })
+    await container.resolve(Modules.CUSTOMER).createCustomerAddresses({
+      customer_id: customer.id,
+      first_name: "خریدار",
+      last_name: "جیبیمو",
+      city: "تهران",
+      province: "تهران",
+      address_1: "خیابان ولیعصر، پلاک ۱۰",
+      country_code: taxCountryCode,
+      postal_code: "1234567890",
+      phone: "09120000000",
+      is_default_shipping: true,
+    })
+    const token = generateJwtToken(
+      { actor_id: customer.id, actor_type: "customer", auth_identity_id: `jb-${suffix}` },
+      { secret: "sep-test-jwt", expiresIn: "20m" },
+    )
+
+    const { result: [prod] } = await createProductsWorkflow(container).run({
+      input: {
+        products: [{
+          title: `کالای مالیات‌دار جیبیمو ${suffix.slice(0, 6)}`,
+          status: "published",
+          sales_channels: [{ id: salesChannelId }],
+          options: [{ title: "نوع", values: ["عادی"] }],
+          variants: [{
+            title: "عادی",
+            sku: `jib-browser-${suffix}`,
+            manage_inventory: false,
+            options: { نوع: "عادی" },
+            prices: [{ amount: 100_000, currency_code: "irr" }],
+          }],
+        }],
+      },
+    })
+
+    const promoCode = `JIBB20_${suffix.slice(0, 6).toUpperCase()}`
+    await createPromotionsWorkflow(container).run({
+      input: {
+        promotionsData: [{
+          code: promoCode,
+          type: "standard",
+          status: "active",
+          application_method: {
+            type: "percentage",
+            target_type: "items",
+            allocation: "across",
+            value: 20,
+            currency_code: "irr",
+          },
+        }],
+      },
+    })
+
+    const storePost = (apiPath: string, body: unknown) =>
+      fetch(`${app.baseUrl}${apiPath}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-publishable-api-key": publishableKey,
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      })
+
+    const adminPost = (apiPath: string, body: unknown) =>
+      fetch(`${app.baseUrl}${apiPath}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify(body),
+      })
+
+    const cart = (await (await storePost("/store/carts", {
+      region_id: taxRegion.id,
+      sales_channel_id: salesChannelId,
+      email: customer.email,
+      shipping_address: { address_1: "خیابان ولیعصر، پلاک ۱۰", city: "تهران", country_code: taxCountryCode },
+    })).json()).cart
+
+    expect((await storePost(`/store/carts/${cart.id}/line-items`, { variant_id: prod.variants[0].id, quantity: 2 })).status).toBe(200)
+    expect((await storePost(`/store/carts/${cart.id}/shipping-methods`, { option_id: taxFreeShippingOption.id })).status).toBe(200)
+    expect((await storePost(`/store/carts/${cart.id}/promotions`, { promo_codes: [promoCode] })).status).toBe(200)
+
+    const probe = createServer()
+    await new Promise<void>((resolve, reject) => {
+      probe.once("error", reject)
+      probe.listen(0, "127.0.0.1", resolve)
+    })
+    const address = probe.address()
+    if (!address || typeof address === "string") throw new Error("No ephemeral port")
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+
+    const storefrontOrigin = `http://127.0.0.1:${address.port}`
+    const oldStorefrontOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    process.env.STOREFRONT_PUBLIC_ORIGIN = storefrontOrigin
+
+    const storefrontProc = spawn(
+      "pnpm",
+      ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"],
+      {
+        detached: true,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          NODE_ENV: "development",
+          MEDUSA_INTERNAL_URL: app.baseUrl,
+          STRAPI_INTERNAL_URL: app.baseUrl,
+          STRAPI_API_TOKEN: "",
+          NEXT_PUBLIC_BASE_URL: storefrontOrigin,
+          NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: publishableKey,
+          NEXT_PUBLIC_PAYMENT_PROVIDER_MODE: "mock",
+        },
+      },
+    )
+
+    let browser: any
+    let context: any
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (storefrontProc.exitCode !== null || attempt > 60) {
+          throw new Error("Fixture Storefront did not start in time")
+        }
+        try {
+          const res = await fetch(`${storefrontOrigin}/cart`, { signal: AbortSignal.timeout(2_000) })
+          if (res.ok) break
+        } catch {
+          await wait(250)
+        }
+      }
+
+      const { chromium } = require(storefrontBrowser!)
+      browser = await chromium.launch({ channel: "chrome" })
+      context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+      await context.route("**/*", (route: any) => {
+        const reqOrigin = new URL(route.request().url()).origin
+        if (reqOrigin === storefrontOrigin || reqOrigin === app.baseUrl) {
+          return route.continue()
+        }
+        return route.abort()
+      })
+      await context.addCookies([
+        { name: "_medusa_jwt", value: token, url: storefrontOrigin },
+        { name: "_medusa_cart_id", value: cart.id, url: storefrontOrigin },
+      ])
+      const page = await context.newPage()
+
+      await page.goto(`${storefrontOrigin}/account/checkout`, { waitUntil: "domcontentloaded" })
+      await page.getByRole("button", { name: "ادامه به بازبینی سفارش" }).click()
+
+      const onlineMethod = page.getByRole("button", { name: /پرداخت آنلاین/ })
+      await onlineMethod.waitFor({ timeout: 20_000 })
+      expect(await onlineMethod.getAttribute("aria-pressed")).toBe("true")
+
+      const payButton = page.getByRole("button", { name: "پرداخت و ثبت سفارش" })
+      await page.waitForFunction(
+        () => {
+          const btn = Array.from(document.querySelectorAll("button")).find((el) =>
+            el.textContent?.includes("پرداخت و ثبت سفارش"),
+          ) as HTMLButtonElement | undefined
+          return Boolean(btn && !btn.disabled)
+        },
+        undefined,
+        { timeout: 20_000 },
+      )
+
+      // Initial pre-tax amounts: qty 2 * 100,000 = 200,000; 20% promo -> 160,000 (unit 80,000); 10% VAT -> 176,000
+      await page.locator('[data-testid="product-unit-original-price"]').getByText(formatToman(100_000)).waitFor()
+      await page.locator('[data-testid="product-unit-price"]').getByText(formatToman(80_000)).waitFor()
+      await page.locator('[data-testid="product-original-price"]').getByText(formatToman(200_000)).waitFor()
+      await page.locator('[data-testid="product-price"]').getByText(formatToman(160_000)).waitFor()
+      await page.locator('[data-testid="cart-total"]').getByText(formatToman(176_000)).waitFor()
+
+      // Change catalog price after review: 100,000 -> 150,000 IRR
+      // Refreshed pre-tax: orig unit 150k, unit 120k, orig line 300k, line 240k, 10% VAT 24k -> 264,000 total
+      jibimoSessionAudit = { cartId: cart.id, calls: [] }
+      expect((await adminPost(`/admin/products/${prod.id}/variants/${prod.variants[0].id}`, {
+        prices: [{ amount: 150_000, currency_code: "irr" }],
+      })).status).toBe(200)
+
+      // 1st click: 409 conflict, refreshed pre-tax amounts + Persian notice, zero payment sessions
+      await payButton.click()
+      const notice = page.locator('[role="alert"]').filter({ hasText: "تغییر قیمت سبد خرید" })
+      await notice.waitFor({ timeout: 20_000 })
+      await notice.getByText(formatToman(176_000)).waitFor()
+      await notice.getByText(formatToman(264_000)).waitFor()
+      await page.locator('[data-testid="product-unit-original-price"]').getByText(formatToman(150_000)).waitFor()
+      await page.locator('[data-testid="product-unit-price"]').getByText(formatToman(120_000)).waitFor()
+      await page.locator('[data-testid="product-original-price"]').getByText(formatToman(300_000)).waitFor()
+      await page.locator('[data-testid="product-price"]').getByText(formatToman(240_000)).waitFor()
+      await page.locator('[data-testid="cart-total"]').getByText(formatToman(264_000)).waitFor()
+      expect(new URL(page.url()).pathname).toBe("/account/checkout")
+
+      expect(jibimoSessionAudit.calls).toHaveLength(1)
+      expect(jibimoSessionAudit.calls[0]).toMatchObject({
+        status: 409,
+        code: "cart_price_changed",
+      })
+      const displayedRevision = jibimoSessionAudit.calls[0].returnedRevision
+      expect(displayedRevision).toMatch(/^cqv1_/)
+
+      const paymentModule = container.resolve(Modules.PAYMENT)
+      const pcAfter409 = await paymentModule.retrievePaymentCollection(
+        jibimoSessionAudit.calls[0].paymentCollectionId,
+        { relations: ["payment_sessions"] },
+      )
+      expect(pcAfter409.payment_sessions).toHaveLength(0)
+
+      // Check RTL & overflow on desktop 1280x900 and mobile 390x844
+      for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+        await page.setViewportSize(vp)
+        const layout = await page.evaluate(() => ({
+          dir: document.documentElement.dir || getComputedStyle(document.documentElement).direction,
+          overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        }))
+        expect(layout).toEqual({ dir: "rtl", overflow: false })
+      }
+      await page.setViewportSize({ width: 1280, height: 900 })
+
+      await page.waitForFunction(
+        () => {
+          const btn = Array.from(document.querySelectorAll("button")).find((el) =>
+            el.textContent?.includes("پرداخت و ثبت سفارش"),
+          ) as HTMLButtonElement | undefined
+          return Boolean(btn && !btn.disabled)
+        },
+        undefined,
+        { timeout: 20_000 },
+      )
+
+      // 2nd explicit click: submits displayed revision and creates exactly 1 mock session
+      await payButton.click()
+      await page.waitForURL(/\/payment\/gateways\/jibimo\/mock\?trx=/, { timeout: 20_000 })
+
+      expect(jibimoSessionAudit.calls).toHaveLength(2)
+      expect(jibimoSessionAudit.calls[1]).toMatchObject({
+        status: 200,
+        submittedRevision: displayedRevision,
+      })
+      const pcAfterConfirm = await paymentModule.retrievePaymentCollection(
+        jibimoSessionAudit.calls[1].paymentCollectionId,
+        { relations: ["payment_sessions"] },
+      )
+      expect(pcAfterConfirm.payment_sessions).toHaveLength(1)
+      expect(pcAfterConfirm.payment_sessions![0].provider_id).toBe(JIBIMO_PAYMENT_PROVIDER_ID)
+      expect(Number(pcAfterConfirm.payment_sessions![0].amount)).toBe(264_000)
+    } finally {
+      jibimoSessionAudit = undefined
+      await context?.close().catch(() => undefined)
+      await browser?.close().catch(() => undefined)
+      if (oldStorefrontOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldStorefrontOrigin
+      if (storefrontProc?.pid) {
+        try {
+          process.kill(-storefrontProc.pid, "SIGTERM")
+        } catch {
+          // Process already exited.
+        }
+        await execFileAsync("pkill", ["-P", String(storefrontProc.pid)]).catch(() => undefined)
+      }
+    }
   })
 })

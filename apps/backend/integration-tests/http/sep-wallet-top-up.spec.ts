@@ -311,11 +311,19 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     const origCreateFixture = admissions.createSepGatewayFixtures.bind(admissions)
     const staleSpy = jest
       .spyOn(admissions, "createSepGatewayFixtures")
-      .mockImplementation(async (data: Parameters<typeof origCreateFixture>[0]) => {
-        const attemptId = Array.isArray(data) ? data[0].attempt_id : data.attempt_id
+      .mockImplementation(async (data: unknown) => {
+        const fixture: unknown = Array.isArray(data) ? data[0] : data
+        if (
+          !fixture ||
+          typeof fixture !== "object" ||
+          !("attempt_id" in fixture) ||
+          typeof fixture.attempt_id !== "string"
+        ) {
+          throw new Error("Expected a SEP gateway fixture with an attempt ID")
+        }
         // Expire the claim before returning from gateway!
         await topUps.updateWalletTopUps({
-          id: attemptId,
+          id: fixture.attempt_id,
           issuance_claim_expires_at: new Date(Date.now() - 10_000),
         })
         return origCreateFixture(data)

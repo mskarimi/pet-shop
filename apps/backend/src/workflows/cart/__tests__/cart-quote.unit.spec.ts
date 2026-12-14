@@ -1,5 +1,12 @@
 import { MedusaError } from "@medusajs/framework/utils"
-import { assertCartAccess, computeCartQuoteRevision, type CartForQuote } from "../cart-quote"
+import { defaultStoreCartFields } from "@medusajs/medusa/api/store/carts/query-config"
+import {
+  assertCartAccess,
+  CHECKOUT_CONFLICT_LINE_ITEM_PRICING_FIELDS,
+  computeCartQuoteRevision,
+  CONFLICT_CART_FIELDS,
+  type CartForQuote,
+} from "../cart-quote"
 
 const baseCart = (): CartForQuote => ({
   id: "cart_01",
@@ -100,5 +107,14 @@ describe("assertCartAccess", () => {
     expect(() => assertCartAccess(ownedCart, { actorId: "cus_other" })).toThrow(MedusaError)
     expect(() => assertCartAccess(ownedCart, { actorId: "cus_01", allowedSalesChannelIds: ["sc_01"] })).not.toThrow()
     expect(() => assertCartAccess(ownedCart, { actorId: "cus_01", allowedSalesChannelIds: ["sc_other"] })).toThrow(MedusaError)
+  })
+})
+
+describe("CONFLICT_CART_FIELDS", () => {
+  it("includes the six checkout line-item pricing fields without polluting defaultStoreCartFields", () => {
+    for (const field of CHECKOUT_CONFLICT_LINE_ITEM_PRICING_FIELDS) {
+      expect(CONFLICT_CART_FIELDS).toContain(field)
+      expect(defaultStoreCartFields).not.toContain(field)
+    }
   })
 })

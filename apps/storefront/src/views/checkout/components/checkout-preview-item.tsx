@@ -6,11 +6,12 @@ import type { HttpTypes } from "@medusajs/types"
 import { Button } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
 import { getCartLineItemImage } from "@lib/cart/line-item-image"
+import { convertToLocale } from "@lib/util/money"
 import LineItemOptions from "@modules/common/components/line-item-options"
-import LineItemPrice from "@modules/common/components/line-item-price"
-import LineItemUnitPrice from "@modules/common/components/line-item-unit-price"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import { clx } from "@modules/common/components/ui"
 import Thumbnail from "@components/ui/product-thumbnail"
+import { getCheckoutLineItemPreTaxPrices } from "../utils/line-item-pricing"
 
 type CheckoutPreviewItemProps = {
   item: HttpTypes.StoreCartLineItem
@@ -32,6 +33,8 @@ export function CheckoutPreviewItem({
   onDeleteLine,
 }: CheckoutPreviewItemProps) {
   const { t } = useTranslate("common")
+  const preTaxPrices = getCheckoutLineItemPreTaxPrices(item)
+  const { hasReducedPrice } = preTaxPrices
 
   return (
     <article className="grid gap-4 rounded-3xl border border-slate-100 bg-slate-50 p-3 md:grid-cols-[96px_1fr]">
@@ -47,7 +50,7 @@ export function CheckoutPreviewItem({
       </LocalizedClientLink>
 
       <div className="min-w-0 space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <LocalizedClientLink href={`/products/${item.product_handle}`}>
               <h3 className="line-clamp-2 font-black text-slate-950 hover:text-emerald-700">
@@ -60,29 +63,90 @@ export function CheckoutPreviewItem({
             />
           </div>
 
-          <div className="grid shrink-0 grid-cols-2 gap-3 rounded-2xl bg-white p-3 text-sm sm:min-w-64">
-            <div>
-              <p className="mb-1 text-xs font-bold text-slate-400">
+          <dl
+            className={clx(
+              "grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-1 rounded-2xl bg-white p-3 text-sm sm:w-auto sm:min-w-64 sm:shrink-0",
+              hasReducedPrice
+                ? "grid-rows-[auto_auto_auto]"
+                : "grid-rows-[auto_auto]",
+            )}
+          >
+            <div
+              className={clx(
+                "grid min-w-0 grid-rows-subgrid items-baseline text-start",
+                hasReducedPrice ? "row-span-3" : "row-span-2",
+              )}
+            >
+              <dt className="text-xs font-bold text-slate-400">
                 {t("cart.unitPrice")}
-              </p>
-              <LineItemUnitPrice
-                item={item}
-                style="tight"
-                currencyCode={currencyCode}
-              />
+              </dt>
+              {hasReducedPrice ? (
+                <dd className="min-w-0">
+                  <span
+                    className="text-xs leading-5 text-ui-fg-muted line-through tabular-nums"
+                    data-testid="product-unit-original-price"
+                  >
+                    {convertToLocale({
+                      amount: preTaxPrices.originalUnitPrice,
+                      currency_code: currencyCode,
+                    })}
+                  </span>
+                </dd>
+              ) : null}
+              <dd className="min-w-0">
+                <span
+                  className={clx("text-base-regular tabular-nums", {
+                    "text-ui-fg-interactive": hasReducedPrice,
+                    "text-ui-fg-muted": !hasReducedPrice,
+                  })}
+                  data-testid="product-unit-price"
+                >
+                  {convertToLocale({
+                    amount: preTaxPrices.currentUnitPrice,
+                    currency_code: currencyCode,
+                  })}
+                </span>
+              </dd>
             </div>
 
-            <div className="text-right">
-              <p className="mb-1 text-xs font-bold text-slate-400">
+            <div
+              className={clx(
+                "grid min-w-0 grid-rows-subgrid items-baseline text-end",
+                hasReducedPrice ? "row-span-3" : "row-span-2",
+              )}
+            >
+              <dt className="text-xs font-bold text-slate-400">
                 {t("cart.lineTotal")}
-              </p>
-              <LineItemPrice
-                item={item}
-                style="tight"
-                currencyCode={currencyCode}
-              />
+              </dt>
+              {hasReducedPrice ? (
+                <dd className="min-w-0">
+                  <span
+                    className="text-xs leading-5 text-ui-fg-muted line-through tabular-nums"
+                    data-testid="product-original-price"
+                  >
+                    {convertToLocale({
+                      amount: preTaxPrices.originalLineTotal,
+                      currency_code: currencyCode,
+                    })}
+                  </span>
+                </dd>
+              ) : null}
+              <dd className="min-w-0">
+                <span
+                  className={clx("text-base-regular tabular-nums", {
+                    "text-ui-fg-interactive": hasReducedPrice,
+                    "text-ui-fg-subtle": !hasReducedPrice,
+                  })}
+                  data-testid="product-price"
+                >
+                  {convertToLocale({
+                    amount: preTaxPrices.currentLineTotal,
+                    currency_code: currencyCode,
+                  })}
+                </span>
+              </dd>
             </div>
-          </div>
+          </dl>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -123,7 +123,6 @@ export const useCompleteCartWithStoreCreditMutation = () => {
       }
 
       if (response.status === "quote_changed") {
-        queryClient.setQueryData(queryKeys.carts.current, response.conflict.cart)
         return
       }
 

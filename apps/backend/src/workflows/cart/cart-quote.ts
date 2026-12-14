@@ -66,10 +66,20 @@ export const CART_QUOTE_FIELDS = [
   "payment_collection.payment_sessions.provider_id",
 ]
 
+export const CHECKOUT_CONFLICT_LINE_ITEM_PRICING_FIELDS = [
+  "items.subtotal",
+  "items.original_subtotal",
+  "items.tax_total",
+  "items.original_tax_total",
+  "items.discount_total",
+  "items.discount_tax_total",
+] as const
+
 export const CONFLICT_CART_FIELDS = Array.from(
   new Set([
     ...defaultStoreCartFields,
     "items.total",
+    ...CHECKOUT_CONFLICT_LINE_ITEM_PRICING_FIELDS,
     "items.product.images.*",
     "items.variant.options.*",
     "items.variant.options.option.*",

@@ -1,6 +1,6 @@
 "use client"
 
-import { UIEventHandler, useEffect, useMemo, useState } from "react"
+import { UIEventHandler, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { Button, Input } from "@components/ui"
 import { useTranslate } from "@lib/i18n/client"
@@ -12,8 +12,18 @@ import { useUpdateProfileMutation } from "../hooks/use-update-profile"
 import type { ProfileFormValues } from "../types"
 import { getProfileDisplayName } from "../utils"
 
+const subscribeToHydration = () => () => {}
+const getClientHydrationSnapshot = () => true
+const getServerHydrationSnapshot = () => false
+
 export function ProfileForm() {
   const { t } = useTranslate("common")
+  // Other account components can populate the shared cache before this form hydrates.
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    getClientHydrationSnapshot,
+    getServerHydrationSnapshot,
+  )
   const customer = useCustomerAuthState()
   const updateProfileMutation = useUpdateProfileMutation()
   const [values, setValues] = useState<ProfileFormValues>({
@@ -40,7 +50,7 @@ export function ProfileForm() {
     values.last_name.trim() !== initialValues.last_name.trim()
   const isPending = updateProfileMutation.isPending
 
-  if (customer === undefined) {
+  if (!isHydrated || customer === undefined) {
     return (
       <div
         aria-hidden="true"

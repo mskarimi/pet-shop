@@ -1,6 +1,7 @@
 "use client"
 
 import * as AccordionPrimitive from "@radix-ui/react-accordion"
+import { Plus, XMark } from "@medusajs/icons"
 import { EditorialMarkdown } from "@components/editorial-markdown"
 
 export type FaqItem = {
@@ -28,9 +29,16 @@ export function HomeFaqAccordion({ items }: { items: FaqItem[] }) {
               <span className="min-w-0">{item.question}</span>
               <span
                 aria-hidden="true"
-                className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-lg leading-none text-primary transition-transform group-data-[state=open]:rotate-45 motion-reduce:transition-none"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-primary"
               >
-                +
+                <Plus
+                  aria-hidden="true"
+                  className="size-4 group-data-[state=open]:hidden"
+                />
+                <XMark
+                  aria-hidden="true"
+                  className="hidden size-4 group-data-[state=open]:block"
+                />
               </span>
             </AccordionPrimitive.Trigger>
           </AccordionPrimitive.Header>

@@ -314,10 +314,12 @@ describe("SEP amount limits across checkout, provider discovery, wallet top-up, 
       expect(await res.json()).toMatchObject({ code: SEP_AMOUNT_OUT_OF_RANGE_CODE })
       const admissions = await admissionsService.listCheckoutAdmissions({ cart_id: cart.id })
       expect(admissions).toHaveLength(0)
-      const cartAfter = await app.container.resolve(Modules.CART).retrieveCart(cart.id, {
-        relations: ["payment_collection", "payment_collection.payment_sessions"],
+      const { data: paymentCollectionLinks } = await app.container.resolve(ContainerRegistrationKeys.QUERY).graph({
+        entity: "cart_payment_collection",
+        fields: ["payment_collection_id"],
+        filters: { cart_id: cart.id },
       })
-      expect(cartAfter.payment_collection).toBeFalsy()
+      expect(paymentCollectionLinks).toHaveLength(0)
       const fixturesAfter = await admissionsService.listSepGatewayFixtures({}, {})
       expect(fixturesAfter).toHaveLength(fixturesBefore.length)
     } else {
