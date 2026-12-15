@@ -4,14 +4,23 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 component="${1:-full}"
 mode="${2:-}"
-case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; echo 'Required for: full, backend, storefront, or cms deployment selection' >&2; exit 1 ;; esac
-case "$mode" in '') ;; --preflight-only) case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use backend, cms, or storefront --preflight-only' >&2; exit 1 ;; esac
+if [[ "$component" == cleanup ]]; then
+  if [[ $# -gt 2 || ( -n "$mode" && "$mode" != --apply ) ]]; then
+    echo 'Usage: application.sh cleanup [--apply]' >&2
+    exit 2
+  fi
+else
+  case "$component" in full|backend|storefront|cms) ;; *) echo '[BLOCKED] deployment component'; echo 'Required for: full, backend, storefront, or cms deployment selection' >&2; exit 1 ;; esac
+  case "$mode" in '') ;; --preflight-only) case "$component" in backend|cms|storefront) ;; *) echo '[BLOCKED] preflight-only target'; echo 'Required for: Backend, CMS, or Storefront canonical preflight' >&2; exit 1 ;; esac ;; *) echo '[BLOCKED] deployment mode'; echo 'Required for: omit mode or use backend, cms, or storefront --preflight-only' >&2; exit 1 ;; esac
+fi
 primary="${APPLICATION_ENV_FILE:-$root/.env.production}"
 supplemental="${APPLICATION_ENV_SUPPLEMENT:-$root/.env.pro.backup.db}"
 inputs=("$primary")
 [[ -r "$primary" ]] || { echo '[BLOCKED] .env.production'; echo 'Required for: Application deployment inputs' >&2; exit 1; }
 [[ -r "$supplemental" ]] && inputs+=("$supplemental")
-node "$root/scripts/deploy/application/runtime-env.mjs" "${inputs[@]}"
+if [[ "$component" != cleanup ]]; then
+  node "$root/scripts/deploy/application/runtime-env.mjs" "${inputs[@]}"
+fi
 
 getenv() { node "$root/scripts/deploy/infrastructure/runtime-env.mjs" --get "$1" "$primary"; }
 host="$(getenv APPLICATION_VPS_PUBLIC_HOST)"; user="$(getenv APPLICATION_VPS_SSH_USER)"; port="$(getenv APPLICATION_VPS_SSH_PORT)"
@@ -37,6 +46,13 @@ for attempt in 1 2 3; do
   [[ "$attempt" -eq 3 ]] || sleep "$((attempt * 5))"
 done
 $connected || { echo '[BLOCKED] strict SSH ControlMaster connection'; echo 'Required for: Application VPS deployment' >&2; exit 1; }
+
+if [[ "$component" == cleanup ]]; then
+  remote_root=/opt/pet-shop-application
+  ssh "${ssh_options[@]}" "$user@$host" "sudo -n env PETSHOP_CLEANUP_COMMON_FILE=$remote_root/repository/scripts/deploy/application/remote/common.sh PETSHOP_RUNTIME_ENV_FILE=$remote_root/runtime/.env.runtime bash -s -- --unused $mode" \
+    <"$root/scripts/deploy/application/maintenance/cleanup.sh"
+  exit 0
+fi
 
 if [[ "$mode" == --preflight-only ]]; then
   configured_ref="$(getenv DEPLOYMENT_GIT_REF 2>/dev/null || getenv DEPLOYMENT_GIT_COMMIT 2>/dev/null || getenv DEPLOYMENT_GIT_BRANCH 2>/dev/null || true)"

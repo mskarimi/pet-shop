@@ -16,7 +16,8 @@
     "storefront:dev": "turbo dev --filter=@dtc/storefront",
     "backend:seed:locations": "turbo seed:locations --filter=@petshop/backend",
     "deploy:infrastructure": "bash scripts/deploy/infrastructure.sh",
-    "deploy:application": "bash scripts/deploy/application.sh"
+    "deploy:application": "bash scripts/deploy/application.sh",
+    "cleanup:application": "bash scripts/deploy/clean.sh"
   },
   "pnpm": {
     "overrides": {
