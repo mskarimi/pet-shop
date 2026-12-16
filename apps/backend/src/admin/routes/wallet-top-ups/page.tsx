@@ -1,3 +1,4 @@
+import { SepOriginalResolution } from "../../widgets/sep-original-resolution"
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import {
   Alert,
@@ -342,6 +343,13 @@ export default function WalletTopUpsAdminPage() {
         )}
       </div>
 
+      {selectedTopUp && (
+        <SepOriginalResolution
+          key={selectedTopUp.id}
+          endpoint={`/admin/wallet-top-ups/${encodeURIComponent(selectedTopUp.id)}/original-resolution`}
+          onResolved={() => { void listQuery.refetch() }}
+        />
+      )}
       {selectedTopUp && (
         <div className="space-y-4 px-6 py-5">
           <div className="flex items-center justify-between">

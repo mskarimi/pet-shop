@@ -166,7 +166,19 @@ export function PaymentResultView({
       ? t("wallet.result.unknown.missingIdDescription")
       : walletTopUpQuery.isError
         ? t("wallet.result.unknown.errorDescription")
-        : undefined
+        : status === "failed" && topUp?.failure_reason === "payment_expired_unpaid"
+          ? t("wallet.result.failed.expiredDescription")
+          : status === "failed" && topUp?.failure_reason === "payment_verify_expired"
+            ? t("wallet.result.failed.verifyExpiredDescription")
+            : (status === "pending" || status === "processing") &&
+                [
+                  "reversal_conflict_requires_reconciliation",
+                  "gateway_discrepancy_requires_review",
+                  "late_payment_requires_reconciliation",
+                  "gateway_reconciliation_requires_review",
+                ].includes(topUp?.failure_reason ?? "")
+              ? t("wallet.result.checking.reviewDescription")
+              : undefined
 
     const dataUpdateCount = queryClient.getQueryState(
       queryKeys.wallet.topUp(walletTopUpId),

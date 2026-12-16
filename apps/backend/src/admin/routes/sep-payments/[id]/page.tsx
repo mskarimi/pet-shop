@@ -2,6 +2,7 @@ import { Alert, Button, Container, Heading, Skeleton, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useLocation, useParams } from "react-router-dom"
 import type { SepAttemptDetail } from "../../../../workflows/order/sep-attempt-read"
+import { SepOriginalResolution } from "../../../widgets/sep-original-resolution"
 import { SepAttemptEvidenceView } from "../../../widgets/sep-attempt-evidence"
 
 class AttemptFetchError extends Error {
@@ -95,6 +96,13 @@ export default function SepPaymentDetailPage() {
           attempt={detailQuery.data}
           onRefresh={() => { void detailQuery.refetch() }}
           isRefreshing={detailQuery.isFetching}
+        />
+      )}
+      {id && detailQuery.data && (
+        <SepOriginalResolution
+          key={id}
+          endpoint={`/admin/sep-attempts/${encodeURIComponent(id)}/original-resolution`}
+          onResolved={() => { void detailQuery.refetch() }}
         />
       )}
     </div>

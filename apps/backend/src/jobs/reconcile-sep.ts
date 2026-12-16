@@ -5,12 +5,14 @@ import { liveSepEnabled } from "../modules/payment-sep/jibimo-client"
 import { reconcileLiveSep } from "../workflows/cart/reconcile-live-sep"
 import { checkoutAdmissions } from "../workflows/cart/admission"
 import { reconcileFixtureSep } from "../workflows/cart/reconcile-fixture-sep"
+import { transitionLegacyCheckoutOwnership } from "../workflows/cart/reconcile-sep"
 
 export async function runSepReconciliation(container: MedusaContainer, clock?: Date) {
   const fixture = fixtureSepEnabled()
   if (!fixture && !liveSepEnabled()) return
   const admissions = checkoutAdmissions(container)
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  await transitionLegacyCheckoutOwnership(container, clock ?? new Date())
   const reconcile = fixture ? reconcileFixtureSep : reconcileLiveSep
   const runQueue = async (status: ("reserved" | "verified" | "applied")[]) => {
     const now = clock ?? new Date()
@@ -29,6 +31,19 @@ export async function runSepReconciliation(container: MedusaContainer, clock?: D
     }
   }
   await Promise.all([runQueue(["reserved", "verified"]), runQueue(["applied"])])
+  if (!fixture) {
+    const legacy = await admissions.listCheckoutAdmissions({
+      method: "sep", gateway_expected_terminal: { $ne: null }, status: "reserved",
+      gateway_request_started_at: { $ne: null }, link_issued_at: null, next_check_at: null,
+    }, { take: 10, order: { id: "ASC" } })
+    for (const attempt of legacy) {
+      try {
+        await reconcile(container, attempt.id, clock ?? new Date())
+      } catch {
+        logger.warn(`Legacy SEP reconciliation failed for ${attempt.id}`)
+      }
+    }
+  }
 }
 
 export default async function reconcileSepJob(container: MedusaContainer) {

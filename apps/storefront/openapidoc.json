@@ -9094,7 +9094,7 @@
     "/admin/fulfillments": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/fulfillments",
         "description": "Create a standalone fulfillment. Line items must belong to the specified order. SEP fulfillment uses the order route.",
@@ -9553,7 +9553,7 @@
     "/admin/fulfillments/{id}/shipment": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/fulfillments/{id}/shipment",
         "description": "Run the native fulfillment or shipment operation after checking order settlement and applicable SEP shipment permission.",
@@ -13833,7 +13833,7 @@
           "Order"
         ],
         "summary": "POST /admin/orders/{id}/fulfillments/{fulfillment_id}/cancel",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -29090,6 +29090,325 @@
         }
       }
     },
+    "/admin/sep-attempts/{id}/original-resolution": {
+      "get": {
+        "tags": [
+          "SEP Payments"
+        ],
+        "summary": "Check original payment resolution permission",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolution grant and server-authoritative eligibility for this payment purpose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "can_resolve",
+                    "legacy",
+                    "is_open_review",
+                    "can_recheck",
+                    "can_approve",
+                    "can_mark_unpaid",
+                    "eligible_evidence_call_id",
+                    "latest_evidence",
+                    "ownership_review_required",
+                    "can_recover_ownership"
+                  ],
+                  "properties": {
+                    "can_resolve": {
+                      "type": "boolean"
+                    },
+                    "legacy": {
+                      "type": "boolean"
+                    },
+                    "is_open_review": {
+                      "type": "boolean"
+                    },
+                    "can_recheck": {
+                      "type": "boolean"
+                    },
+                    "can_approve": {
+                      "type": "boolean"
+                    },
+                    "can_mark_unpaid": {
+                      "type": "boolean"
+                    },
+                    "eligible_evidence_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "latest_evidence": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "call_id",
+                        "operation",
+                        "completed_at",
+                        "outcome",
+                        "state",
+                        "source"
+                      ],
+                      "properties": {
+                        "call_id": {
+                          "type": "string"
+                        },
+                        "operation": {
+                          "type": "string"
+                        },
+                        "completed_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "state": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "source": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "ownership_review_required": {
+                      "type": "boolean"
+                    },
+                    "can_recover_ownership": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "SEP Payments"
+        ],
+        "summary": "Recheck or resolve an original SEP payment",
+        "description": "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "recheck"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "decision_id",
+                      "evidence_call_id",
+                      "reason"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "reject"
+                        ]
+                      },
+                      "decision_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "evidence_call_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "decision_id",
+                      "trx",
+                      "payable_link",
+                      "reason"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "recover_ownership"
+                        ]
+                      },
+                      "decision_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "trx": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "payable_link": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded operator Inquiry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "evidence_call_id",
+                    "outcome",
+                    "state"
+                  ],
+                  "properties": {
+                    "evidence_call_id": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "integer",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Decision recorded or an identical decision replayed."
+          },
+          "400": {
+            "description": "Invalid action body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Original payment resolution permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment attempt not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The attempt, evidence or Inquiry backoff prevents the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/sep-attempts/{id}/settlement-reconciliation": {
       "get": {
         "tags": [
@@ -35843,6 +36162,279 @@
         }
       }
     },
+    "/admin/wallet-top-ups/{id}/original-resolution": {
+      "get": {
+        "tags": [
+          "Wallet Top Up"
+        ],
+        "summary": "Check original payment resolution permission",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolution grant and server-authoritative eligibility for this payment purpose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "can_resolve",
+                    "legacy",
+                    "is_open_review",
+                    "can_recheck",
+                    "can_approve",
+                    "can_mark_unpaid",
+                    "eligible_evidence_call_id",
+                    "latest_evidence"
+                  ],
+                  "properties": {
+                    "can_resolve": {
+                      "type": "boolean"
+                    },
+                    "legacy": {
+                      "type": "boolean"
+                    },
+                    "is_open_review": {
+                      "type": "boolean"
+                    },
+                    "can_recheck": {
+                      "type": "boolean"
+                    },
+                    "can_approve": {
+                      "type": "boolean"
+                    },
+                    "can_mark_unpaid": {
+                      "type": "boolean"
+                    },
+                    "eligible_evidence_call_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "latest_evidence": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "call_id",
+                        "operation",
+                        "completed_at",
+                        "outcome",
+                        "state",
+                        "source"
+                      ],
+                      "properties": {
+                        "call_id": {
+                          "type": "string"
+                        },
+                        "operation": {
+                          "type": "string"
+                        },
+                        "completed_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "nullable": true
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "state": {
+                          "type": "integer",
+                          "nullable": true
+                        },
+                        "source": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Wallet Top Up"
+        ],
+        "summary": "Recheck or resolve an original SEP payment",
+        "description": "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "action"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "recheck"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "decision_id",
+                      "evidence_call_id",
+                      "reason"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "approve",
+                          "reject"
+                        ]
+                      },
+                      "decision_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "evidence_call_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminApiKey": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded operator Inquiry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "evidence_call_id",
+                    "outcome",
+                    "state"
+                  ],
+                  "properties": {
+                    "evidence_call_id": {
+                      "type": "string"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "integer",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "Decision recorded or an identical decision replayed."
+          },
+          "400": {
+            "description": "Invalid action body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Original payment resolution permission required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Payment attempt not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The attempt, evidence or Inquiry backoff prevents the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/workflows-executions": {
       "get": {
         "tags": [
@@ -36192,7 +36784,7 @@
     "/admin/workflows-executions/{workflow_id}/run": {
       "post": {
         "tags": [
-          "Admin API"
+          "Admin API (custom)"
         ],
         "summary": "POST /admin/workflows-executions/{workflow_id}/run",
         "description": "Run an Admin workflow. Dispatch and fulfillment update workflows require the dedicated guarded API.",
@@ -37501,7 +38093,27 @@
                       "$ref": "#/components/schemas/CartQuoteConflictResponse"
                     },
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "not": {
+                            "type": "object",
+                            "required": [
+                              "code"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "cart_price_changed"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
                   ]
                 }
@@ -37643,9 +38255,43 @@
                       "$ref": "#/components/schemas/CartQuoteConflictResponse"
                     },
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "$ref": "#/components/schemas/SepPaymentAttemptBlockedResponse"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "not": {
+                            "type": "object",
+                            "required": [
+                              "code"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "cart_price_changed",
+                                  "SEP_PAYMENT_ATTEMPT_BLOCKED"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
                   ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Gateway link issuance failed before a usable transaction ID and payable URL were persisted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SepPaymentIssuanceFailedResponse"
                 }
               }
             }
@@ -37731,7 +38377,7 @@
           "Cart"
         ],
         "summary": "GET /store/carts/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -40872,7 +41518,27 @@
                       "$ref": "#/components/schemas/CartQuoteConflictResponse"
                     },
                     {
-                      "$ref": "#/components/schemas/ErrorResponse"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "not": {
+                            "type": "object",
+                            "required": [
+                              "code"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "cart_price_changed"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
                   ]
                 }
@@ -42573,7 +43239,7 @@
           "Store API (custom)"
         ],
         "summary": "Initiate a wallet top-up",
-        "description": "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url only on eligible issuance or replay.",
+        "description": "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url on successful issuance.",
         "requestBody": {
           "required": true,
           "content": {
@@ -42634,11 +43300,38 @@
             }
           },
           "409": {
-            "description": "Idempotency key reused with a different method or amount.",
+            "description": "An original SEP attempt is unresolved, or the idempotency key was reused with a different method or amount.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SepPaymentAttemptBlockedResponse"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorResponse"
+                        },
+                        {
+                          "not": {
+                            "type": "object",
+                            "required": [
+                              "code"
+                            ],
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "SEP_PAYMENT_ATTEMPT_BLOCKED"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
                 }
               }
             }
@@ -42658,7 +43351,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/WalletTopUpIssuanceFailedResponse"
                 }
               }
             }
@@ -43650,6 +44343,78 @@
           "current_total",
           "currency_code"
         ]
+      },
+      "SepPaymentAttemptBlockedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "attempt_id",
+          "retry_wait_seconds",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "SEP_PAYMENT_ATTEMPT_BLOCKED"
+            ]
+          },
+          "attempt_id": {
+            "type": "string"
+          },
+          "retry_wait_seconds": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "description": "Rounded-up seconds until the first fallback check, when it is still in the future."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SepPaymentIssuanceFailedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "SEP_PAYMENT_ISSUANCE_FAILED"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "WalletTopUpIssuanceFailedResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "top_up"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "SEP_PAYMENT_ISSUANCE_FAILED"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "top_up": {
+            "$ref": "#/components/schemas/WalletTopUp"
+          }
+        }
       },
       "Wallet": {
         "type": "object",

@@ -558,7 +558,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: "Initiate a wallet top-up",
       description:
-        "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url only on eligible issuance or replay.",
+        "Customer-authenticated wallet top-up initiation. Supports explicit method='sep' with a customer-scoped idempotency_key (and configured Rial bounds), or legacy mock in development/test when mock payments are enabled. Returns an allowlisted top_up DTO without internal gateway links or raw verification metadata, and returns redirect_url on successful issuance.",
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/WalletTopUpInitiateInput",
       }),
@@ -567,9 +567,28 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         "400": createSchemaResponse("Invalid amount, missing idempotency key, or out-of-bounds SEP amount (code='sep_amount_out_of_range').", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Method unavailable or customer ineligible for SEP wallet top-up.", "#/components/schemas/ErrorResponse"),
-        "409": createSchemaResponse("Idempotency key reused with a different method or amount.", "#/components/schemas/ErrorResponse"),
+        "409": {
+          description: "An original SEP attempt is unresolved, or the idempotency key was reused with a different method or amount.",
+          content: { "application/json": { schema: { oneOf: [
+            { $ref: "#/components/schemas/SepPaymentAttemptBlockedResponse" },
+            {
+              allOf: [
+                { $ref: "#/components/schemas/ErrorResponse" },
+                {
+                  not: {
+                    type: "object",
+                    required: ["code"],
+                    properties: {
+                      code: { type: "string", enum: ["SEP_PAYMENT_ATTEMPT_BLOCKED"] },
+                    },
+                  },
+                },
+              ],
+            },
+          ] } } },
+        },
         "429": createSchemaResponse("Wallet top-up initiation rate limit exceeded.", "#/components/schemas/ErrorResponse"),
-        "502": createSchemaResponse("Gateway link issuance failed before a transaction or link was stored.", "#/components/schemas/ErrorResponse"),
+        "502": createSchemaResponse("Gateway link issuance failed before a transaction or link was stored.", "#/components/schemas/WalletTopUpIssuanceFailedResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
@@ -928,6 +947,116 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("Wallet financial adjustment permission required.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("Insufficient balance for debit or conflicting decision replay.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (["/admin/sep-attempts/{id}/original-resolution", "/admin/wallet-top-ups/{id}/original-resolution"].includes(apiPath)) {
+    const isCheckout = apiPath.startsWith("/admin/sep-attempts")
+    const tags = [isCheckout ? "SEP Payments" : "Wallet Top Up"]
+    const latestEvidenceSchema = {
+      type: "object",
+      nullable: true,
+      required: ["call_id", "operation", "completed_at", "outcome", "state", "source"],
+      properties: {
+        call_id: { type: "string" },
+        operation: { type: "string" },
+        completed_at: { type: "string", format: "date-time", nullable: true },
+        outcome: { type: "string", nullable: true },
+        state: { type: "integer", nullable: true },
+        source: { type: "string", nullable: true },
+      },
+    }
+    const postVariants = [
+      {
+        type: "object",
+        required: ["action"],
+        additionalProperties: false,
+        properties: { action: { type: "string", enum: ["recheck"] } },
+      },
+      {
+        type: "object",
+        required: ["action", "decision_id", "evidence_call_id", "reason"],
+        additionalProperties: false,
+        properties: {
+          action: { type: "string", enum: ["approve", "reject"] },
+          decision_id: { type: "string", format: "uuid" },
+          evidence_call_id: { type: "string", minLength: 1, maxLength: 128 },
+          reason: { type: "string", minLength: 1, maxLength: 500 },
+        },
+      },
+      ...(isCheckout ? [{
+        type: "object",
+        required: ["action", "decision_id", "trx", "payable_link", "reason"],
+        additionalProperties: false,
+        properties: {
+          action: { type: "string", enum: ["recover_ownership"] },
+          decision_id: { type: "string", format: "uuid" },
+          trx: { type: "string", minLength: 1, maxLength: 128 },
+          payable_link: { type: "string", minLength: 1, maxLength: 512 },
+          reason: { type: "string", minLength: 1, maxLength: 500 },
+        },
+      }] : []),
+    ]
+    if (method === "get") return {
+      tags,
+      summary: "Check original payment resolution permission",
+      responses: {
+        "200": {
+          description: "Resolution grant and server-authoritative eligibility for this payment purpose.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: [
+                  "can_resolve",
+                  "legacy",
+                  "is_open_review",
+                  "can_recheck",
+                  "can_approve",
+                  "can_mark_unpaid",
+                  "eligible_evidence_call_id",
+                  "latest_evidence",
+                  ...(isCheckout ? ["ownership_review_required", "can_recover_ownership"] : []),
+                ],
+                properties: {
+                  can_resolve: { type: "boolean" },
+                  legacy: { type: "boolean" },
+                  is_open_review: { type: "boolean" },
+                  can_recheck: { type: "boolean" },
+                  can_approve: { type: "boolean" },
+                  can_mark_unpaid: { type: "boolean" },
+                  eligible_evidence_call_id: { type: "string", nullable: true },
+                  latest_evidence: latestEvidenceSchema,
+                  ...(isCheckout
+                    ? {
+                        ownership_review_required: { type: "boolean" },
+                        can_recover_ownership: { type: "boolean" },
+                      }
+                    : {}),
+                },
+              },
+            },
+          },
+        },
+      },
+    } satisfies Partial<OpenApiOperation>
+    if (method === "post") return {
+      tags,
+      summary: "Recheck or resolve an original SEP payment",
+      description: "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+      requestBody: createJsonRequestBody({ oneOf: postVariants }),
+      responses: {
+        "200": { description: "Recorded operator Inquiry.", content: { "application/json": { schema: {
+          type: "object", required: ["evidence_call_id", "outcome", "state"],
+          properties: { evidence_call_id: { type: "string" }, outcome: { type: "string", nullable: true },
+            state: { type: "integer", nullable: true } },
+        } } } },
+        "204": { description: "Decision recorded or an identical decision replayed." },
+        "400": createSchemaResponse("Invalid action body.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Original payment resolution permission required.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Payment attempt not found.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse("The attempt, evidence or Inquiry backoff prevents the action.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -1310,7 +1439,20 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
               schema: {
                 oneOf: [
                   { $ref: "#/components/schemas/CartQuoteConflictResponse" },
-                  { $ref: "#/components/schemas/ErrorResponse" },
+                  {
+                    allOf: [
+                      { $ref: "#/components/schemas/ErrorResponse" },
+                      {
+                        not: {
+                          type: "object",
+                          required: ["code"],
+                          properties: {
+                            code: { type: "string", enum: ["cart_price_changed"] },
+                          },
+                        },
+                      },
+                    ],
+                  },
                 ],
               },
             },
@@ -1412,12 +1554,30 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
               schema: {
                 oneOf: [
                   { $ref: "#/components/schemas/CartQuoteConflictResponse" },
-                  { $ref: "#/components/schemas/ErrorResponse" },
+                  { $ref: "#/components/schemas/SepPaymentAttemptBlockedResponse" },
+                  {
+                    allOf: [
+                      { $ref: "#/components/schemas/ErrorResponse" },
+                      {
+                        not: {
+                          type: "object",
+                          required: ["code"],
+                          properties: {
+                            code: { type: "string", enum: ["cart_price_changed", "SEP_PAYMENT_ATTEMPT_BLOCKED"] },
+                          },
+                        },
+                      },
+                    ],
+                  },
                 ],
               },
             },
           },
         },
+        "502": createSchemaResponse(
+          "Gateway link issuance failed before a usable transaction ID and payable URL were persisted.",
+          "#/components/schemas/SepPaymentIssuanceFailedResponse",
+        ),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -1569,7 +1729,20 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
               schema: {
                 oneOf: [
                   { $ref: "#/components/schemas/CartQuoteConflictResponse" },
-                  { $ref: "#/components/schemas/ErrorResponse" },
+                  {
+                    allOf: [
+                      { $ref: "#/components/schemas/ErrorResponse" },
+                      {
+                        not: {
+                          type: "object",
+                          required: ["code"],
+                          properties: {
+                            code: { type: "string", enum: ["cart_price_changed"] },
+                          },
+                        },
+                      },
+                    ],
+                  },
                 ],
               },
             },
@@ -2255,6 +2428,41 @@ const createComponents = (): OpenApiDocument["components"] => ({
         currency_code: { type: "string", example: "irr" },
       },
       required: ["type", "code", "message", "cart", "quote_revision", "previous_total", "current_total", "currency_code"],
+    },
+    SepPaymentAttemptBlockedResponse: {
+      type: "object",
+      additionalProperties: false,
+      required: ["code", "attempt_id", "retry_wait_seconds", "message"],
+      properties: {
+        code: { type: "string", enum: ["SEP_PAYMENT_ATTEMPT_BLOCKED"] },
+        attempt_id: { type: "string" },
+        retry_wait_seconds: {
+          type: "integer",
+          nullable: true,
+          minimum: 1,
+          description: "Rounded-up seconds until the first fallback check, when it is still in the future.",
+        },
+        message: { type: "string" },
+      },
+    },
+    SepPaymentIssuanceFailedResponse: {
+      type: "object",
+      additionalProperties: false,
+      required: ["code", "message"],
+      properties: {
+        code: { type: "string", enum: ["SEP_PAYMENT_ISSUANCE_FAILED"] },
+        message: { type: "string" },
+      },
+    },
+    WalletTopUpIssuanceFailedResponse: {
+      type: "object",
+      additionalProperties: false,
+      required: ["code", "message", "top_up"],
+      properties: {
+        code: { type: "string", enum: ["SEP_PAYMENT_ISSUANCE_FAILED"] },
+        message: { type: "string" },
+        top_up: { $ref: "#/components/schemas/WalletTopUp" },
+      },
     },
     Wallet: {
       type: "object",

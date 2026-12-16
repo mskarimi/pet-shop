@@ -261,6 +261,17 @@ export function WalletTopUpForm() {
         method: activeMethod,
         ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       })
+      if ("sepIssuanceFailed" in response) {
+        clearSepIdempotencyKey(customerId)
+        setRedirectError(t("paymentResult.sepIssuanceFailed"))
+        return
+      }
+      if ("waitSeconds" in response) {
+        setRedirectError(response.waitSeconds === null
+          ? t("paymentResult.sepRetryUnresolved")
+          : t("paymentResult.sepRetryWait", { seconds: new Intl.NumberFormat("fa-IR").format(response.waitSeconds) }))
+        return
+      }
       const redirectUrl = response.payment?.redirect_url
 
       if (redirectUrl) {
@@ -271,8 +282,18 @@ export function WalletTopUpForm() {
 
       if (response.top_up?.status === "failed") {
         clearSepIdempotencyKey(customerId)
-        setRedirectError(t("wallet.topUp.errorDescription"))
+        setRedirectError(
+          response.top_up.failure_reason === "payment_expired_unpaid"
+            ? t("wallet.result.failed.expiredDescription")
+            : response.top_up.failure_reason === "payment_verify_expired"
+              ? t("wallet.result.failed.verifyExpiredDescription")
+              : t("wallet.topUp.errorDescription"),
+        )
         return
+      }
+
+      if (response.top_up?.status === "cancelled") {
+        clearSepIdempotencyKey(customerId)
       }
 
       if (response.top_up?.id) {
@@ -286,13 +307,11 @@ export function WalletTopUpForm() {
       setRedirectError(t("wallet.topUp.missingRedirect"))
     } catch (error) {
       if (activeMethod === "sep") {
-        // Rotate key only on definitive non-network rejection/issuance failure so
-        // explicit retry starts a fresh attempt, while network timeouts retain
-        // the stored key on page reload or automatic transport retry.
+        // A timeout or server error can occur after issuance committed.
         const errStatus =
           (error as { status?: number; response?: { status?: number } })?.status ??
           (error as { response?: { status?: number } })?.response?.status
-        if (errStatus && errStatus >= 400) {
+        if (errStatus && errStatus >= 400 && errStatus < 500 && errStatus !== 408 && errStatus !== 429) {
           clearSepIdempotencyKey(customerId)
         }
       }

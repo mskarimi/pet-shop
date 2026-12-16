@@ -26,6 +26,7 @@ import {
   createLiveWalletSepAdapter,
   reconcileFixtureWalletSep,
   reconcileWalletSepTopUp,
+  signalWalletSepTopUp,
   WALLET_SEP_RETRY_LIMIT,
   type WalletSepObservation,
 } from "../../src/workflows/wallet/reconcile-sep-top-up"
@@ -130,6 +131,15 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     return app.container.resolve<IStoreCreditModuleService>("store_credit")
   }
 
+  async function awaitCredit(id: string) {
+    for (let poll = 0; poll < 80; poll++) {
+      const current = await topUpService().retrieveWalletTopUp(id)
+      if (current.status === "succeeded") return current
+      await wait(25)
+    }
+    throw new Error(`The wallet callback did not settle ${id}`)
+  }
+
   function assertSafeStoreProjection(topUp: Record<string, unknown>) {
     expect(topUp).not.toHaveProperty("gateway_link")
     expect(topUp).not.toHaveProperty("verification_metadata")
@@ -139,6 +149,29 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     expect(topUp).not.toHaveProperty("gateway_expected_terminal")
     expect(topUp).not.toHaveProperty("gateway_terminal_code")
   }
+
+  it("rejects concurrent ownership claims for the same payable link across payment purposes", async () => {
+    const admissions = admissionService()
+    const link = `https://api.jibimo.com/v2/ipg/redirect/${randomUUID()}`
+    const checkout = {
+      namespace: "live" as const, purpose: "checkout" as const, attempt_id: randomUUID(),
+      gateway_transaction_id: randomUUID(), payable_link: link,
+    }
+    const wallet = {
+      ...checkout, purpose: "wallet_top_up" as const, attempt_id: randomUUID(), gateway_transaction_id: randomUUID(),
+    }
+    const results = await Promise.allSettled([admissions.claimSepTransaction(checkout), admissions.claimSepTransaction(wallet)])
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+    const winner = results[0].status === "fulfilled" ? checkout : wallet
+    const saved = await admissions.claimSepTransaction(winner)
+    expect(saved).toMatchObject({ attempt_id: winner.attempt_id, payable_link_key: expect.stringMatching(/^[a-f0-9]{64}$/) })
+    await expect(admissions.claimSepTransaction({ ...winner, payable_link: link + "Other" })).rejects.toThrow()
+    await expect(admissions.claimSepTransaction({ ...winner, attempt_id: randomUUID() })).rejects.toThrow()
+    await expect(admissions.claimSepTransaction({
+      ...winner, attempt_id: randomUUID(), gateway_transaction_id: randomUUID(),
+      payable_link: link.replace("api.jibimo.com", "API.JIBIMO.COM:443"),
+    })).rejects.toThrow()
+  })
 
   it("enforces concurrent issuance, idempotency conflicts, safe projections, owner reads, and lost-response replay", async () => {
     const owner = await createCustomer()
@@ -184,14 +217,17 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: key2 }),
       }),
     ])
-    expect([r1.status, r2.status, r3.status]).toEqual([200, 200, 200])
-    const [b1, b2, b3] = await Promise.all([r1.json(), r2.json(), r3.json()])
+    const responses = [r1, r2, r3]
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409, 409])
+    const b1 = await responses.find((response) => response.status === 200)!.json()
     const attemptId = b1.top_up.id
-    expect(b2.top_up.id).toBe(attemptId)
-    expect(b3.top_up.id).toBe(attemptId)
-    const links = [b1.payment.redirect_url, b2.payment.redirect_url, b3.payment.redirect_url].filter(Boolean)
-    expect(links.length).toBeGreaterThanOrEqual(1)
-    expect(new Set(links).size).toBe(1)
+    expect(b1.payment.redirect_url).toBeTruthy()
+    expect(await admissionService().findSepTransactionClaim("fixture", b1.payment.trx)).toMatchObject({
+      attempt_id: attemptId, purpose: "wallet_top_up", payable_link_key: expect.stringMatching(/^[a-f0-9]{64}$/),
+    })
+    for (const blocked of responses.filter((response) => response.status === 409)) {
+      expect(await blocked.json()).toMatchObject({ attempt_id: attemptId, code: "SEP_PAYMENT_ATTEMPT_BLOCKED" })
+    }
     assertSafeStoreProjection(b1.top_up)
 
     // Same key with different amount or method returns 409 without creating a link.
@@ -207,15 +243,15 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     })
     expect(conflictMethod.status).toBe(403)
 
-    // Lost browser response replay with same key returns persisted link safely in fixture mode.
+    // A replay of the original key resolves to the same hold.
     const replay = await storeFetch("/store/wallet/top-up/initiate", owner.token, {
       method: "POST",
       body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: key1 }),
     })
-    expect(replay.status).toBe(200)
-    const replayBody = await replay.json()
-    expect(replayBody.top_up.id).toBe(attemptId)
-    expect(replayBody.payment.redirect_url).toBe(links[0])
+    expect(replay.status).toBe(409)
+    expect(await replay.json()).toMatchObject({
+      attempt_id: attemptId, code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: expect.any(Number),
+    })
 
     // Detail and history use safe projection and enforce ownership.
     const detailOwner = await storeFetch(`/store/wallet/top-up/${attemptId}`, owner.token)
@@ -255,7 +291,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       })
       expect(failRes.status).toBe(502)
       const failBody = await failRes.json()
-      expect(failBody.code).toBe("WALLET_TOP_UP_ISSUANCE_FAILED")
+      expect(failBody.code).toBe("SEP_PAYMENT_ISSUANCE_FAILED")
       expect(failBody.top_up.status).toBe("failed")
       expect(failBody.top_up.gateway).toBe("sep")
       assertSafeStoreProjection(failBody.top_up)
@@ -291,10 +327,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       method: "POST",
       body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `fresh_${randomUUID()}` }),
     })
-    expect(heldFresh.status).toBe(200)
-    const heldBody = await heldFresh.json()
-    expect(heldBody.top_up.id).toBe(expiredAttempt.id)
-    expect(heldBody.payment.redirect_url).toBeNull()
+    expect(heldFresh.status).toBe(409)
+    expect(await heldFresh.json()).toMatchObject({ attempt_id: expiredAttempt.id, retry_wait_seconds: null })
 
     await runWalletSepReconciliation(app.container, new Date())
     let abandoned = await topUps.retrieveWalletTopUp(expiredAttempt.id)
@@ -334,11 +368,9 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         method: "POST",
         body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: staleKey }),
       })
-      expect(staleRes.status).toBe(200)
+      expect(staleRes.status).toBe(409)
       const staleBody = await staleRes.json()
-      expect(staleBody.payment.redirect_url).toBeNull()
-      expect(staleBody.payment.trx).toBeNull()
-      const stored = await topUps.retrieveWalletTopUp(staleBody.top_up.id)
+      const stored = await topUps.retrieveWalletTopUp(staleBody.attempt_id)
       expect(stored.gateway_link).toBeNull()
       expect(stored.issuance_state).toBe("claiming")
     } finally {
@@ -388,10 +420,16 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     ).rejects.toThrow()
 
     // Step 1: Interrupt settlement BEFORE wallet credit (simulate creditAccounts failure after verification persists).
-    const origCreditAccounts = storeCredit.creditAccounts.bind(storeCredit)
     const failBeforeCredit = jest
       .spyOn(storeCredit, "creditAccounts")
       .mockRejectedValueOnce(new Error("crash before wallet credit"))
+    const eventBus = app.container.resolve(Modules.EVENT_BUS)
+    const emit = eventBus.emit.bind(eventBus)
+    // Keep callback scheduling real while the test drives the fault-injected worker.
+    const dispatch = jest.spyOn(eventBus, "emit").mockImplementation(async (event, options) => {
+      if (!Array.isArray(event) && event.name === "sep.wallet-top-up.callback-received") return
+      return emit(event, options)
+    })
 
     try {
       const cb1 = await fetch(`${app.baseUrl}${cbLocation}`, { redirect: "manual" })
@@ -399,11 +437,15 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       const redirectUrl = new URL(cb1.headers.get("location")!)
       expect(redirectUrl.searchParams.get("type")).toBe("wallet_top_up")
       expect(redirectUrl.searchParams.get("top_up_id")).toBe(created.id)
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "sep.wallet-top-up.callback-received", data: { id: created.id, fixture: true } }),
+      )
 
       await expect(reconcileFixtureWalletSep(app.container, created.id, new Date())).rejects.toThrow(
         "وضعیت واریز به کیف پول نیازمند بررسی است.",
       )
     } finally {
+      dispatch.mockRestore()
       failBeforeCredit.mockRestore()
     }
 
@@ -418,11 +460,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         method: "POST",
         body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: k }),
       })
-      expect(res.status).toBe(200)
-      const body = await res.json()
-      expect(body.top_up.id).toBe(created.id)
-      expect(body.top_up.status).toBe("processing")
-      expect(body.payment.redirect_url).toBeNull()
+      expect(res.status).toBe(409)
+      expect(await res.json()).toMatchObject({ attempt_id: created.id, retry_wait_seconds: null })
     }
 
     // Step 2: Commit credit and interrupt finalization (updateWalletTopUps throws when setting status=succeeded).
@@ -477,18 +516,20 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       AMOUNT,
     )
 
-    // Replaying key1 after credit returns original success without redirect.
+    // Replaying key1 after matched 100 settlement/closure returns original success without redirect.
+    expect(settled.link_closed_at).not.toBeNull()
+    expect(settled.active_unresolved).toBe(false)
     const replayCredited = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
       method: "POST",
       body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: key1 }),
     })
     expect(replayCredited.status).toBe(200)
-    const replayCreditedBody = await replayCredited.json()
-    expect(replayCreditedBody.top_up.status).toBe("succeeded")
-    expect(replayCreditedBody.payment.redirect_url).toBeNull()
+    expect(await replayCredited.json()).toMatchObject({
+      top_up: { id: created.id, status: "succeeded", store_credit_transaction_id: committedTxId },
+      payment: { redirect_url: null, trx },
+    })
 
-    // Step 3: After gateway confirms prior link is no longer payable (closed_at set), fresh key creates an independent attempt.
-    await admissions.updateSepGatewayFixtures({ id: trx, closed_at: new Date() })
+    // Step 3: After matched 100/101 closed the link, fresh key creates an independent attempt.
     const key2 = `plink2_${randomUUID()}`
     const nextRes = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
       method: "POST",
@@ -548,15 +589,18 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         method: "POST",
         body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: key }),
       })
-      expect(pausedReplay.status).toBe(200)
-      expect((await pausedReplay.json()).payment.redirect_url).toBeNull()
+      expect(pausedReplay.status).toBe(409)
+      expect(await pausedReplay.json()).toMatchObject({ attempt_id: secondTopUp.id, code: "SEP_PAYMENT_ATTEMPT_BLOCKED" })
 
-      await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${secondPayment.trx}`, {
+      const pay = await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${secondPayment.trx}`, {
         method: "POST",
         redirect: "manual",
       })
-      await reconcileFixtureWalletSep(app.container, secondTopUp.id, new Date())
-      expect((await topUpService().retrieveWalletTopUp(secondTopUp.id)).status).toBe("succeeded")
+      expect(pay.status).toBe(303)
+      const callback = await fetch(`${app.baseUrl}${pay.headers.get("location")}`, { redirect: "manual" })
+      expect(callback.status).toBe(302)
+      expect(new URL(callback.headers.get("location")!).searchParams.get("top_up_id")).toBe(secondTopUp.id)
+      await awaitCredit(secondTopUp.id)
     } finally {
       if (oldPaused === undefined) delete process.env.WALLET_TOP_UP_SEP_ADMISSION_PAUSED
       else process.env.WALLET_TOP_UP_SEP_ADMISSION_PAUSED = oldPaused
@@ -607,48 +651,172 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     }
   })
 
-  it("handles exhausted unpaid polls with one extra callback-driven check and terminal unpaid closure", async () => {
+  it("retains the wallet hold after three inconclusive slots and a late callback", async () => {
     const customer = await createCustomer()
     const topUps = topUpService()
-    const admissions = admissionService()
-
     const init = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
       method: "POST",
       body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `unpaid_${randomUUID()}` }),
     })
+    expect(init.status).toBe(200)
     const { top_up: topUp, payment } = await init.json()
-    const trx = payment.trx as string
-
-    // Drive up to retry limit while unpaid -> stops polling at WALLET_SEP_RETRY_LIMIT.
-    let clock = new Date()
+    const issued = await topUps.retrieveWalletTopUp(topUp.id)
+    let clock = issued.next_check_at!
+    expect(issued.link_expires_at!.getTime() - issued.link_issued_at!.getTime()).toBe(600_000)
+    expect(clock.getTime() - issued.link_issued_at!.getTime()).toBe(660_000)
+    await reconcileFixtureWalletSep(app.container, topUp.id, new Date(clock.getTime() - 1))
+    expect(await topUps.listWalletTopUpGatewayCalls({ top_up_id: topUp.id })).toHaveLength(0)
     for (let i = 0; i < WALLET_SEP_RETRY_LIMIT; i++) {
-      await reconcileFixtureWalletSep(app.container, topUp.id, clock)
-      clock = new Date(clock.getTime() + 65_000)
+      const adapter = { inquire: async () => null, verify: async () => null }
+      await Promise.all([
+        reconcileWalletSepTopUp(app.container, topUp.id, clock, adapter),
+        reconcileWalletSepTopUp(app.container, topUp.id, clock, adapter),
+      ])
+      const attempt = await topUps.retrieveWalletTopUp(topUp.id)
+      expect(attempt.inquiry_slots_completed).toBe(i + 1)
+      if (attempt.next_check_at) {
+        const [last] = await topUps.listWalletTopUpGatewayCalls({ top_up_id: topUp.id }, {
+          order: { completed_at: "DESC" }, take: 1,
+        })
+        expect(attempt.next_check_at.getTime() - last.completed_at!.getTime()).toBe(15_000)
+        clock = attempt.next_check_at
+      }
     }
-    const exhausted = await topUps.retrieveWalletTopUp(topUp.id)
-    expect(exhausted.gateway_retry_count).toBe(WALLET_SEP_RETRY_LIMIT)
-    expect(exhausted.unpaid_poll_observed).toBe(true)
-    expect(exhausted.next_check_at).toBeNull()
-
-    // Customer pays and returns via callback -> gets one extra callback-driven check and succeeds!
-    await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${trx}`, { method: "POST", redirect: "manual" })
-    const cb = await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${trx}`, { redirect: "manual" })
+    const cb = await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${payment.trx}`, { redirect: "manual" })
     expect(cb.status).toBe(302)
     await reconcileFixtureWalletSep(app.container, topUp.id, clock)
-    expect((await topUps.retrieveWalletTopUp(topUp.id)).status).toBe("succeeded")
-
-    // Separate attempt closed unpaid -> marks terminal_unpaid (failed).
-    await admissions.updateSepGatewayFixtures({ id: trx, closed_at: new Date() })
-    const closedInit = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
-      method: "POST",
-      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `closed_${randomUUID()}` }),
+    expect(await topUps.retrieveWalletTopUp(topUp.id)).toMatchObject({
+      issuance_state: "review", active_unresolved: true, next_check_at: null,
+      inquiry_slots_completed: WALLET_SEP_RETRY_LIMIT, callback_received_at: expect.any(Date),
     })
-    const { top_up: closedTopUp, payment: closedPayment } = await closedInit.json()
-    await admissions.updateSepGatewayFixtures({ id: closedPayment.trx, closed_at: new Date(Date.now() - 1000) })
-    await reconcileFixtureWalletSep(app.container, closedTopUp.id, new Date())
-    const terminal = await topUps.retrieveWalletTopUp(closedTopUp.id)
-    expect(terminal.status).toBe("failed")
-    expect(terminal.issuance_state).toBe("terminal_unpaid")
+    expect(await topUps.listWalletTopUpGatewayCalls({ top_up_id: topUp.id })).toHaveLength(3)
+  })
+
+  it("allows a new same-amount key after expiry while replaying the old key without issuing a link", async () => {
+    const customer = await createCustomer()
+    const oldKey = `expiry_${randomUUID()}`
+    const submit = (key: string) => storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: key }),
+    })
+    const { top_up: original, payment } = await (await submit(oldKey)).json()
+    const topUps = topUpService()
+    const row = await topUps.retrieveWalletTopUp(original.id)
+    expect((await submit(`blocked_${randomUUID()}`)).status).toBe(409)
+    const eventBus = app.container.resolve(Modules.EVENT_BUS)
+    const emit = eventBus.emit.bind(eventBus)
+    const dispatch = jest.spyOn(eventBus, "emit").mockImplementation(async (event, options) => {
+      if (!Array.isArray(event) && event.name === "sep.wallet-top-up.callback-received") {
+        throw new Error("Fixture event bus unavailable")
+      }
+      return emit(event, options)
+    })
+    try {
+      const callback = await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${payment.trx}`, { redirect: "manual" })
+      expect(callback.status).toBe(302)
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: "sep.wallet-top-up.callback-received" }))
+      expect(await topUps.retrieveWalletTopUp(row.id)).toMatchObject({
+        active_unresolved: true, callback_received_at: expect.any(Date), next_check_at: expect.any(Date),
+      })
+    } finally {
+      dispatch.mockRestore()
+    }
+    await reconcileFixtureWalletSep(app.container, row.id, row.next_check_at!)
+    const replay = await submit(oldKey)
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toMatchObject({
+      top_up: { id: row.id, status: "failed", failure_reason: "payment_expired_unpaid", store_credit_transaction_id: null },
+      payment: { redirect_url: null, trx: payment.trx },
+    })
+    const replacement = await submit(`replacement_${randomUUID()}`)
+    expect(replacement.status).toBe(200)
+    expect(await replacement.json()).toMatchObject({
+      top_up: { id: expect.not.stringMatching(row.id), amount: AMOUNT },
+      payment: { trx: expect.not.stringMatching(payment.trx), redirect_url: expect.any(String) },
+    })
+  })
+
+  it("allows evidence-backed legacy cancellation only through the dedicated wallet grant", async () => {
+    const customer = await createCustomer()
+    const admin = await createAdminUser()
+    const init = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `resolution_${randomUUID()}` }),
+    })
+    expect(init.status).toBe(200)
+    const { top_up: attempt, payment } = await init.json()
+    const topUps = topUpService()
+    await topUps.updateWalletTopUps({ id: attempt.id, issuance_state: "review", next_check_at: null, link_issued_at: null, link_expires_at: null })
+    await admissionService().updateSepGatewayFixtures({ id: payment.trx, closed_at: new Date() })
+    const path = `/admin/wallet-top-ups/${attempt.id}/original-resolution`
+    const action = (body: Record<string, unknown>) => adminFetch(path, admin.token, { method: "POST", body: JSON.stringify(body) })
+    const oldGrant = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+    try {
+      process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = ""
+      expect((await action({ action: "recheck" })).status).toBe(403)
+      process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = admin.id
+      const rejected = {
+        action: "reject", decision_id: randomUUID(), evidence_call_id: "missing", reason: "Fixture closed unpaid",
+      }
+      expect((await action(rejected)).status).toBe(409)
+      const recheck = await action({ action: "recheck" })
+      expect(recheck.status).toBe(200)
+      rejected.evidence_call_id = (await recheck.json()).evidence_call_id
+      const decisions = await Promise.all([action(rejected), action(rejected)])
+      expect(decisions.map((response) => response.status)).toEqual([204, 204])
+      expect(await topUps.retrieveWalletTopUp(attempt.id)).toMatchObject({
+        issuance_state: "terminal_unpaid", active_unresolved: false, store_credit_transaction_id: null,
+        original_resolution: { actor_id: admin.id, ...rejected },
+      })
+      await topUps.updateWalletTopUpGatewayCalls({
+        id: rejected.evidence_call_id, requested_at: new Date(Date.now() - 15_001),
+      })
+      await admissionService().updateSepGatewayFixtures({
+        id: payment.trx, paid_at: new Date(), verified_at: new Date(),
+      })
+      expect((await action({ action: "recheck" })).status).toBe(200)
+      expect(await topUps.retrieveWalletTopUp(attempt.id)).toMatchObject({
+        issuance_state: "terminal_unpaid", active_unresolved: false, store_credit_transaction_id: null,
+        failure_reason: "late_payment_requires_reconciliation",
+        original_resolution: { actor_id: admin.id, ...rejected },
+      })
+    } finally {
+      if (oldGrant === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldGrant
+    }
+  })
+
+  it("re-inquires after a wallet Verify timeout and credits the original top-up once", async () => {
+    const customer = await createCustomer()
+    const init = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `timeout_${randomUUID()}` }),
+    })
+    expect(init.status).toBe(200)
+    const { top_up: topUp, payment } = await init.json()
+    const topUps = topUpService()
+    const original = await topUps.retrieveWalletTopUp(topUp.id)
+    const now = original.next_check_at!
+    await topUps.updateWalletTopUps({ id: topUp.id, callback_received_at: new Date(now.getTime() - 1) })
+    const evidence = { trx: payment.trx, amount: AMOUNT, terminal: null }
+    const inquire = jest.fn()
+      .mockResolvedValueOnce({ ...evidence, status: 0, state: 99 })
+      .mockResolvedValue({ ...evidence, status: 1, state: 101, original_request_closed: true })
+    const verify = jest.fn().mockRejectedValue(new SepGatewayError("unknown", undefined, "timeout"))
+    await reconcileWalletSepTopUp(app.container, topUp.id, now, { inquire, verify })
+    const pending = await topUps.retrieveWalletTopUp(topUp.id)
+    expect(pending.inquiry_slots_completed).toBe(1)
+    await Promise.all([
+      reconcileWalletSepTopUp(app.container, topUp.id, pending.next_check_at!, { inquire, verify }),
+      reconcileWalletSepTopUp(app.container, topUp.id, pending.next_check_at!, { inquire, verify }),
+    ])
+    expect(inquire).toHaveBeenCalledTimes(2)
+    expect(inquire.mock.calls[1][0].gateway_transaction_id).toBe(evidence.trx)
+    expect(verify).toHaveBeenCalledTimes(1)
+    expect(await topUps.retrieveWalletTopUp(topUp.id)).toMatchObject({
+      issuance_state: "credited", active_unresolved: false, inquiry_slots_completed: 2,
+      store_credit_transaction_id: expect.any(String),
+    })
   })
 
   it("enforces wallet-specific manual discrepancy authorization, idempotent credit/debit/no-adjustment, insufficient balance, and crash recovery", async () => {
@@ -671,7 +839,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       })
       const { top_up: topUp, payment } = await init.json()
       await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${payment.trx}`, { method: "POST", redirect: "manual" })
-      await reconcileFixtureWalletSep(app.container, topUp.id, new Date())
+      await signalWalletSepTopUp(app.container, payment.trx, true, new Date())
+      await reconcileFixtureWalletSep(app.container, topUp.id, (await topUps.retrieveWalletTopUp(topUp.id)).next_check_at!)
 
       const settled = await topUps.retrieveWalletTopUp(topUp.id)
       const originalCreditId = settled.store_credit_transaction_id!
@@ -911,6 +1080,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       gateway_transaction_id: liveTrx,
       gateway_link: `https://api.jibimo.com/v2/ipg/redirect/${liveTrx}`,
       gateway_request_started_at: new Date(),
+      link_issued_at: new Date(Date.now() - 660_000),
+      link_expires_at: new Date(Date.now() - 60_000),
       next_check_at: new Date(Date.now() - 1_000),
       active_unresolved: true,
     })
@@ -944,55 +1115,54 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     expect(creditedLive.status).toBe("succeeded")
     expect(creditedLive.issuance_state).toBe("credited")
     expect(creditedLive.store_credit_transaction_id).toMatch(/^sc_trx_/)
-    // Confirmed live payment must NOT auto-close the link without verified closure evidence.
-    expect(creditedLive.link_closed_at).toBeNull()
-    expect(creditedLive.active_unresolved).toBe(true)
+    // TOPUP-12: matched status=1/state_code=100 closes the owned link and releases hold after durable credit settlement.
+    expect(creditedLive.link_closed_at).not.toBeNull()
+    expect(creditedLive.active_unresolved).toBe(false)
+    expect((await admissions.findSepTransactionClaim("live", liveTrx))?.attempt_id).toBe(liveAttempt.id)
 
-    // Subsequent live inquiry (state 101, omitted terminal) persists observation and stays held.
-    const t1 = new Date(t0.getTime() + 65_000)
-    const postCreditTransport = jest.fn(async () =>
-      Response.json({
-        tracking_id: liveTrx,
-        amount: AMOUNT,
-        status: 1,
-        state_code: 101,
-        terminal_code: null,
-      }),
-    )
-    await reconcileWalletSepTopUp(
-      app.container,
-      liveAttempt.id,
-      t1,
-      createLiveWalletSepAdapter(jibimoClient(liveGatewayConfig, postCreditTransport)),
-    )
-    const afterPostCredit = await topUps.retrieveWalletTopUp(liveAttempt.id)
-    expect(afterPostCredit.link_closed_at).toBeNull()
-    expect(afterPostCredit.active_unresolved).toBe(true)
+    // Credited-but-held row without a claim keeps hold until correlated closure evidence arrives.
+    const heldTrx = `held_${randomUUID().replace(/-/g, "").slice(0, 16)}`
+    const heldAttempt = await topUps.createWalletTopUps({
+      customer_id: customer.id,
+      amount: AMOUNT,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "succeeded",
+      payment_reference: `wtu_held_${randomUUID()}`,
+      idempotency_key: `held_key_${randomUUID()}`,
+      issuance_state: "credited",
+      gateway_expected_terminal: "123456",
+      gateway_transaction_id: heldTrx,
+      gateway_link: `https://api.jibimo.com/v2/ipg/redirect/${heldTrx}`,
+      store_credit_transaction_id: `sc_trx_held_${randomUUID()}`,
+      next_check_at: new Date(t0.getTime() + 65_000),
+      active_unresolved: true,
+    })
 
     // Mismatched closure observations (wrong trx, wrong amount, wrong terminal) & missing/error keep held.
     const badObservations: Array<() => Promise<WalletSepObservation | null>> = [
       async () => ({ trx: "wrong_trx", amount: AMOUNT, status: 1, state: 101, terminal: "123456", original_request_closed: true }),
-      async () => ({ trx: liveTrx, amount: AMOUNT + 10_000, status: 1, state: 101, terminal: "123456", original_request_closed: true }),
-      async () => ({ trx: liveTrx, amount: AMOUNT, status: 1, state: 101, terminal: "999999", original_request_closed: true }),
+      async () => ({ trx: heldTrx, amount: AMOUNT + 10_000, status: 1, state: 101, terminal: "123456", original_request_closed: true }),
+      async () => ({ trx: heldTrx, amount: AMOUNT, status: 1, state: 101, terminal: "999999", original_request_closed: true }),
       async () => null,
       async () => { throw new SepGatewayError("unknown", 503, "temporary_outage") },
     ]
-    let clock = new Date(t1.getTime() + 65_000)
+    let clock = new Date(t0.getTime() + 65_000)
     for (const inquire of badObservations) {
-      await reconcileWalletSepTopUp(app.container, liveAttempt.id, clock, {
+      await reconcileWalletSepTopUp(app.container, heldAttempt.id, clock, {
         inquire,
         verify: async () => null,
       })
-      const stillHeld = await topUps.retrieveWalletTopUp(liveAttempt.id)
+      const stillHeld = await topUps.retrieveWalletTopUp(heldAttempt.id)
       expect(stillHeld.link_closed_at).toBeNull()
       expect(stillHeld.active_unresolved).toBe(true)
       clock = new Date(clock.getTime() + 65_000)
     }
 
     // Correlated closure observation persists before releasing active_unresolved.
-    await reconcileWalletSepTopUp(app.container, liveAttempt.id, clock, {
+    await reconcileWalletSepTopUp(app.container, heldAttempt.id, clock, {
       inquire: async () => ({
-        trx: liveTrx,
+        trx: heldTrx,
         amount: AMOUNT,
         status: 1,
         state: 101,
@@ -1001,21 +1171,21 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       }),
       verify: async () => null,
     })
-    const releasedLive = await topUps.retrieveWalletTopUp(liveAttempt.id)
+    const releasedLive = await topUps.retrieveWalletTopUp(heldAttempt.id)
     expect(releasedLive.link_closed_at).not.toBeNull()
     expect(releasedLive.active_unresolved).toBe(false)
     expect(releasedLive.next_check_at).toBeNull()
 
     const liveCalls = await topUps.listWalletTopUpGatewayCalls(
-      { top_up_id: liveAttempt.id },
+      { top_up_id: heldAttempt.id },
       { order: { requested_at: "ASC", id: "ASC" } },
     )
-    expect(liveCalls.length).toBeGreaterThanOrEqual(8)
+    expect(liveCalls.length).toBeGreaterThanOrEqual(6)
     const lastCall = liveCalls[liveCalls.length - 1]
     expect(lastCall.completed_at).not.toBeNull()
     expect(lastCall.observation).toMatchObject({
       operation: "inquire",
-      trx: liveTrx,
+      trx: heldTrx,
       amount: AMOUNT,
       terminal: "123456",
       correlation_matched: true,
@@ -1044,11 +1214,10 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${body1.payment.trx}`, {
       redirect: "manual",
     })
-    await reconcileFixtureWalletSep(app.container, body1.top_up.id, new Date())
-
-    const settled1 = await topUps.retrieveWalletTopUp(body1.top_up.id)
+    const settled1 = await awaitCredit(body1.top_up.id)
     expect(settled1.status).toBe("succeeded")
-    expect(settled1.active_unresolved).toBe(true)
+    expect(settled1.active_unresolved).toBe(false)
+    expect(settled1.link_closed_at).not.toBeNull()
     const tx1 = settled1.store_credit_transaction_id!
 
     // Replay of first successful attempt returns no redirect.
@@ -1057,45 +1226,10 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       body: JSON.stringify({ amount: amount1, method: "sep", idempotency_key: seqKey1 }),
     })
     expect(replay1.status).toBe(200)
-    const replay1Body = await replay1.json()
-    expect(replay1Body.top_up.id).toBe(body1.top_up.id)
-    expect(replay1Body.payment.redirect_url).toBeNull()
-
-    // Fresh request while first attempt's link is not yet proven closed stays held.
-    const heldSeq2 = await storeFetch("/store/wallet/top-up/initiate", seqCustomer.token, {
-      method: "POST",
-      body: JSON.stringify({ amount: amount2, method: "sep", idempotency_key: seqKey2 }),
+    expect(await replay1.json()).toMatchObject({
+      top_up: { id: body1.top_up.id, status: "succeeded" },
+      payment: { redirect_url: null, trx: body1.payment.trx },
     })
-    expect(heldSeq2.status).toBe(200)
-    const heldSeq2Body = await heldSeq2.json()
-    expect(heldSeq2Body.top_up.id).toBe(body1.top_up.id)
-    expect(heldSeq2Body.payment.redirect_url).toBeNull()
-
-    // Mismatched closure observation cannot release attempt 1.
-    await reconcileWalletSepTopUp(app.container, body1.top_up.id, new Date(Date.now() + 65_000), {
-      inquire: async () => ({
-        trx: body1.payment.trx,
-        amount: amount1 + 50_000,
-        status: 1,
-        state: 100,
-        terminal: null,
-        original_request_closed: true,
-      }),
-      verify: async () => null,
-    })
-    expect((await topUps.retrieveWalletTopUp(body1.top_up.id)).active_unresolved).toBe(true)
-
-    // Mark fixture closed and run reconciliation -> persists observation and releases attempt 1.
-    await admissions.updateSepGatewayFixtures({
-      id: body1.payment.trx,
-      closed_at: new Date(Date.now() - 1_000),
-    })
-    await reconcileFixtureWalletSep(app.container, body1.top_up.id, new Date(Date.now() + 130_000))
-    const closed1 = await topUps.retrieveWalletTopUp(body1.top_up.id)
-    expect(closed1.active_unresolved).toBe(false)
-    expect(closed1.link_closed_at).not.toBeNull()
-    const attempt1Calls = await topUps.listWalletTopUpGatewayCalls({ top_up_id: body1.top_up.id })
-    expect(attempt1Calls.some((c) => c.observation?.original_request_closed === true && c.observation?.correlation_matched === true)).toBe(true)
 
     // Second top-up now succeeds with its own attempt and ledger credit.
     const init2 = await storeFetch("/store/wallet/top-up/initiate", seqCustomer.token, {
@@ -1114,9 +1248,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${body2.payment.trx}`, {
       redirect: "manual",
     })
-    await reconcileFixtureWalletSep(app.container, body2.top_up.id, new Date())
-
-    const settled2 = await topUps.retrieveWalletTopUp(body2.top_up.id)
+    const settled2 = await awaitCredit(body2.top_up.id)
     expect(settled2.status).toBe("succeeded")
     expect(settled2.store_credit_transaction_id).toMatch(/^sc_trx_/)
     expect(settled2.store_credit_transaction_id).not.toBe(tx1)
@@ -1127,7 +1259,12 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       currency_code: "irr",
     })
     const seqTxs = await storeCredit.listAccountTransactions({ account_id: seqAccount.id })
-    expect(seqTxs.filter((tx) => tx.reference === "wallet_top_up")).toHaveLength(2)
+    const originalCredits = seqTxs.filter((tx) => tx.reference === "wallet_top_up")
+    expect(originalCredits).toHaveLength(2)
+    expect(originalCredits).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "credit", reference_id: body1.top_up.id, id: tx1 }),
+      expect.objectContaining({ type: "credit", reference_id: body2.top_up.id, id: settled2.store_credit_transaction_id }),
+    ]))
     expect(Number((await storeCredit.retrieveAccountStats({ account_id: seqAccount.id })).balance)).toBe(
       amount1 + amount2,
     )
@@ -1297,10 +1434,567 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     }
   })
 
+  it("applies the bank-error retry policy and full 5-slot sequence with reserved +11 fallback for wallet top-up (TOPUP-9/10)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+
+    // 1. Two bodyless 424s close eligible attempt as unpaid with 0 ledger credits and release customer hold
+    const c1 = await createCustomer()
+    const init1 = await (await storeFetch("/store/wallet/top-up/initiate", c1.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `b424_${randomUUID()}` }),
+    })).json()
+    const w1 = await topUps.retrieveWalletTopUp(init1.top_up.id)
+    const err424 = new SepGatewayError("unknown", 424, "temporary_outage")
+    const inquire424 = jest.fn().mockRejectedValue(err424)
+    const tEarly = new Date(w1.link_issued_at!.getTime() + 60_000)
+    await topUps.updateWalletTopUps({ id: w1.id, next_check_at: tEarly })
+    await reconcileWalletSepTopUp(app.container, w1.id, tEarly, { inquire: inquire424, verify: jest.fn() })
+    const mid1 = await topUps.retrieveWalletTopUp(w1.id)
+    expect(mid1).toMatchObject({ active_unresolved: true, inquiry_slots_completed: 1 })
+    expect(mid1.next_check_at!.getTime()).toBeLessThan(w1.link_issued_at!.getTime() + 660_000)
+    await reconcileWalletSepTopUp(app.container, w1.id, mid1.next_check_at!, { inquire: inquire424, verify: jest.fn() })
+    expect(await topUps.retrieveWalletTopUp(w1.id)).toMatchObject({
+      issuance_state: "terminal_unpaid",
+      status: "failed",
+      active_unresolved: false,
+      store_credit_transaction_id: null,
+      reconciliation_state: { bank_error_count: 2, terminal_outcome: "bank_error_unpaid" },
+    })
+    expect(await storeCredit.listStoreCreditAccounts({ customer_id: c1.id, currency_code: "irr" })).toHaveLength(0)
+
+    // 2. Full 5-slot sequence: 3 ordinary (3rd = -4 with 25s backoff) -> 1 bank_error_retry (< +11, 0/0) -> 1 reserved_fallback (>= +11, 0/0)
+    const c2 = await createCustomer()
+    const init2 = await (await storeFetch("/store/wallet/top-up/initiate", c2.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `seq5_${randomUUID()}` }),
+    })).json()
+    const w2 = await topUps.retrieveWalletTopUp(init2.top_up.id)
+    const trx2 = w2.gateway_transaction_id!
+    const issued2 = w2.link_issued_at!
+    await topUps.updateWalletTopUps({ id: w2.id, next_check_at: new Date(issued2.getTime() + 60_000) })
+
+    const adapter2 = {
+      inquire: jest.fn()
+        .mockRejectedValueOnce(new SepGatewayError("unknown", undefined, "timeout"))
+        .mockRejectedValueOnce(new SepGatewayError("unknown", 503, "temporary_outage"))
+        .mockRejectedValueOnce(new SepGatewayError("unknown", 424, "temporary_outage", false, undefined, 25_000))
+        .mockResolvedValueOnce({ trx: trx2, amount: AMOUNT, terminal: null, status: 0, state: 0 })
+        .mockResolvedValueOnce({ trx: trx2, amount: AMOUNT, terminal: null, status: 0, state: 0 }),
+      verify: jest.fn(),
+    }
+
+    let current = await topUps.retrieveWalletTopUp(w2.id)
+    await reconcileWalletSepTopUp(app.container, w2.id, current.next_check_at!, adapter2)
+    const t2 = new Date(issued2.getTime() + 120_000)
+    await topUps.updateWalletTopUps({ id: w2.id, next_check_at: t2 })
+    await reconcileWalletSepTopUp(app.container, w2.id, t2, adapter2)
+    const t3 = new Date(issued2.getTime() + 180_000)
+    await topUps.updateWalletTopUps({ id: w2.id, next_check_at: t3 })
+    await reconcileWalletSepTopUp(app.container, w2.id, t3, adapter2)
+    current = await topUps.retrieveWalletTopUp(w2.id)
+    expect(current.inquiry_slots_completed).toBe(3)
+    expect(current.next_check_at!.getTime()).toBeLessThan(issued2.getTime() + 660_000)
+    expect(current.reconciliation_state).toMatchObject({
+      bank_error_count: 1,
+      pending_slot: { slot_id: "bank_error_retry:1", kind: "bank_error_retry" },
+    })
+
+    // Callback during bank_error_retry backoff cannot promote or reset deadline
+    await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${trx2}`, { redirect: "manual" })
+    expect((await topUps.retrieveWalletTopUp(w2.id)).next_check_at!.getTime()).toBe(current.next_check_at!.getTime())
+
+    await reconcileWalletSepTopUp(app.container, w2.id, current.next_check_at!, adapter2)
+    current = await topUps.retrieveWalletTopUp(w2.id)
+    expect(current).toMatchObject({
+      active_unresolved: true,
+      inquiry_slots_completed: 3,
+      unpaid_poll_observed: true,
+      reconciliation_state: {
+        bank_error_retry_finalized: true,
+        reserved_fallback_slot_id: "reserved_fallback:1",
+        pending_slot: { slot_id: "reserved_fallback:1", kind: "reserved_fallback" },
+      },
+    })
+    expect(current.next_check_at!.getTime()).toBe(issued2.getTime() + 660_000)
+
+    await reconcileWalletSepTopUp(app.container, w2.id, current.next_check_at!, adapter2)
+    const closed2 = await topUps.retrieveWalletTopUp(w2.id)
+    expect(closed2).toMatchObject({
+      issuance_state: "terminal_unpaid",
+      status: "failed",
+      active_unresolved: false,
+      next_check_at: null,
+      reconciliation_state: { reserved_fallback_finalized: true, terminal_outcome: "expired_unpaid" },
+    })
+    expect((closed2.reconciliation_state as { slots: unknown[] }).slots).toHaveLength(5)
+    expect(adapter2.inquire).toHaveBeenCalledTimes(5)
+
+    // 3. Conflicting 424 and existing financial credit preserve hold in review
+    const c3 = await createCustomer()
+    const init3 = await (await storeFetch("/store/wallet/top-up/initiate", c3.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `conf424_${randomUUID()}` }),
+    })).json()
+    const w3 = await topUps.retrieveWalletTopUp(init3.top_up.id)
+    await reconcileWalletSepTopUp(app.container, w3.id, w3.next_check_at!, {
+      inquire: jest.fn().mockRejectedValue(
+        new SepGatewayError("unknown", 424, "temporary_outage", false, undefined, 0, { trx: "wrong_trx" }),
+      ),
+      verify: jest.fn(),
+    })
+    expect(await topUps.retrieveWalletTopUp(w3.id)).toMatchObject({
+      issuance_state: "review",
+      active_unresolved: true,
+    })
+  })
+
+  it("handles 502 SEP_PAYMENT_ISSUANCE_FAILED on timeout/invalid issuance, same-key replay, and fresh replacement (TOPUP-11)", async () => {
+    const customer = await createCustomer()
+    const admissions = admissionService()
+    const topUps = topUpService()
+    const timeoutKey = `to_${randomUUID()}`
+
+    const timeoutSpy = jest.spyOn(admissions, "createSepGatewayFixtures")
+      .mockRejectedValueOnce(new SepGatewayError("unknown", undefined, "timeout"))
+    try {
+      const res = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+        method: "POST",
+        body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: timeoutKey }),
+      })
+      expect(res.status).toBe(502)
+      const body = await res.json()
+      expect(body.code).toBe("SEP_PAYMENT_ISSUANCE_FAILED")
+      expect(body.payment?.redirect_url).toBeUndefined()
+      expect(body.top_up.status).toBe("failed")
+    } finally {
+      timeoutSpy.mockRestore()
+    }
+
+    // Same-key replay returns 502 without issuing a new link
+    const replay = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: timeoutKey }),
+    })
+    expect(replay.status).toBe(502)
+    expect((await replay.json()).code).toBe("SEP_PAYMENT_ISSUANCE_FAILED")
+
+    // Deliberate fresh key for the same amount succeeds
+    const freshKey = `fresh_${randomUUID()}`
+    const freshRes = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: freshKey }),
+    })
+    expect(freshRes.status).toBe(200)
+    const freshBody = await freshRes.json()
+    expect(freshBody.payment.redirect_url).toBeTruthy()
+    expect(await topUps.retrieveWalletTopUp(freshBody.top_up.id)).toMatchObject({ active_unresolved: true })
+
+    // Lost Store response replay with same key returns 409 SEP_PAYMENT_ATTEMPT_BLOCKED without issuing a 2nd link
+    const lostReplay = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: freshKey }),
+    })
+    expect(lostReplay.status).toBe(409)
+    expect(await lostReplay.json()).toMatchObject({
+      code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+      attempt_id: freshBody.top_up.id,
+      retry_wait_seconds: expect.any(Number),
+    })
+  })
+
+  it("maps -3/-7/102 negative outcomes, reversal conflicts on credited top-ups, and Admin recheck/Mark as unpaid eligibility (TOPUP-12/13)", async () => {
+    const topUps = topUpService()
+    const admissions = admissionService()
+    const admin = await createAdminUser()
+    const oldGrant = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+    process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = admin.id
+
+    try {
+      for (const [state, expectedStatus, expectedReason] of [
+        [-3, "cancelled", "payment_cancelled"],
+        [-7, "failed", "payment_verify_expired"],
+        [102, "failed", "payment_unpaid_closed"],
+      ] as const) {
+        const customer = await createCustomer()
+        const init = await (await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+          method: "POST",
+          body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `neg_${state}_${randomUUID()}` }),
+        })).json()
+        const attempt = await topUps.retrieveWalletTopUp(init.top_up.id)
+        const trx = attempt.gateway_transaction_id!
+        await reconcileWalletSepTopUp(app.container, attempt.id, attempt.next_check_at!, {
+          inquire: async () => ({ trx, amount: AMOUNT, terminal: null, status: 0, state }),
+          verify: jest.fn(),
+        })
+        expect(await topUps.retrieveWalletTopUp(attempt.id)).toMatchObject({
+          status: expectedStatus,
+          issuance_state: "terminal_unpaid",
+          failure_reason: expectedReason,
+          active_unresolved: false,
+          gateway_evidence: { state },
+        })
+      }
+
+      // Admin Recheck Inquiry-only (no Verify, keeps 99 in review) and Mark as unpaid eligibility on open vs closed
+      const revCustomer = await createCustomer()
+      const revInit = await (await storeFetch("/store/wallet/top-up/initiate", revCustomer.token, {
+        method: "POST",
+        body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `rev_${randomUUID()}` }),
+      })).json()
+      const revId = revInit.top_up.id
+      const revTrx = revInit.payment.trx as string
+      await admissions.updateSepGatewayFixtures({ id: revTrx, paid_at: new Date() })
+      await topUps.updateWalletTopUps({ id: revId, issuance_state: "review", status: "processing", next_check_at: null })
+
+      const verifySpy = jest.spyOn(admissions, "updateSepGatewayFixtures")
+      const recheckRes = await adminFetch(`/admin/wallet-top-ups/${revId}/original-resolution`, admin.token, {
+        method: "POST",
+        body: JSON.stringify({ action: "recheck" }),
+      })
+      expect(recheckRes.status).toBe(200)
+      expect(await recheckRes.json()).toMatchObject({ outcome: "response", state: 99 })
+      expect(verifySpy).not.toHaveBeenCalled()
+      verifySpy.mockRestore()
+      expect(await topUps.retrieveWalletTopUp(revId)).toMatchObject({ issuance_state: "review", active_unresolved: true })
+
+      const elig99 = await adminFetch(`/admin/wallet-top-ups/${revId}/original-resolution`, admin.token)
+      expect(await elig99.json()).toMatchObject({
+        is_open_review: true,
+        can_recheck: true,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: null,
+      })
+
+      await topUps.updateWalletTopUps({ id: revId, issuance_state: "terminal_unpaid", status: "failed", active_unresolved: false })
+      const eligClosed = await adminFetch(`/admin/wallet-top-ups/${revId}/original-resolution`, admin.token)
+      expect(await eligClosed.json()).toMatchObject({
+        is_open_review: false,
+        can_recheck: true,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: null,
+      })
+    } finally {
+      if (oldGrant === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldGrant
+    }
+  })
+
+  it("enforces wallet callback replay, altered query fields, cross-flow denial, and job overlap safety (TOPUP-14)", async () => {
+    const customer = await createCustomer()
+    const admissions = admissionService()
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+
+    // Cross-flow checkout trx on wallet callback returns 404
+    const checkoutTrx = `sepfx_CK${randomUUID().replace(/-/g, "").slice(0, 8)}`
+    await admissions.claimSepTransaction({
+      namespace: "fixture",
+      gateway_transaction_id: checkoutTrx,
+      purpose: "checkout",
+      attempt_id: `ckad_${randomUUID()}`,
+    })
+    expect((await fetch(`${app.baseUrl}/payment/wallet/sep/callback?trx=${checkoutTrx}`, { redirect: "manual" })).status).toBe(404)
+
+    const init = await (await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `cb_${randomUUID()}` }),
+    })).json()
+    const topUpId = init.top_up.id
+    const trx = init.payment.trx as string
+    await admissions.updateSepGatewayFixtures({ id: trx, paid_at: new Date(), verified_at: new Date() })
+
+    const eventBus = app.container.resolve(Modules.EVENT_BUS)
+    const emitSpy = jest.spyOn(eventBus, "emit")
+    const cb1 = `${app.baseUrl}/payment/wallet/sep/callback?trx=${trx}&status=0&state_code=-3&tampered=1`
+    const cb2 = `${app.baseUrl}/payment/wallet/sep/callback?trx=${trx}&amount=1`
+    const [r1, r2] = await Promise.all([
+      fetch(cb1, { redirect: "manual" }),
+      fetch(cb2, { redirect: "manual" }),
+      reconcileFixtureWalletSep(app.container, topUpId, new Date(Date.now() + 1_000)),
+    ])
+    expect([r1.status, r2.status]).toEqual([302, 302])
+    const cbEvents = emitSpy.mock.calls.filter(([e]) => !Array.isArray(e) && e.name === "sep.wallet-top-up.callback-received")
+    expect(cbEvents).toHaveLength(1)
+    emitSpy.mockRestore()
+
+    const settled = await awaitCredit(topUpId)
+    expect(settled).toMatchObject({ status: "succeeded", issuance_state: "credited", inquiry_slots_completed: 1 })
+    const [account] = await storeCredit.listStoreCreditAccounts({ customer_id: customer.id, currency_code: "irr" })
+    expect(await storeCredit.listAccountTransactions({ account_id: account.id })).toHaveLength(1)
+
+    // Duplicate event delivery and post-settlement replay cannot reopen or double-credit
+    expect(await signalWalletSepTopUp(app.container, trx, true, new Date())).toMatchObject({ id: topUpId, dispatch: false })
+    expect((await fetch(cb1, { redirect: "manual" })).status).toBe(302)
+    expect(await topUps.retrieveWalletTopUp(topUpId)).toMatchObject({ status: "succeeded", inquiry_slots_completed: 1 })
+    expect(await storeCredit.listAccountTransactions({ account_id: account.id })).toHaveLength(1)
+  })
+
+  it("enforces the callback-based 30-minute Verify window, suppression-to-Inquiry, missing callback review, replay immutability, and exact call order (TOPUP-7)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+
+    const createAttempt = async () => {
+      const customer = await createCustomer()
+      const init = await (await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+        method: "POST",
+        body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `topup7_${randomUUID()}` }),
+      })).json()
+      const row = await topUps.retrieveWalletTopUp(init.top_up.id)
+      return { customer, row, id: row.id, trx: row.gateway_transaction_id! }
+    }
+
+    // 1. Before callback + 30m (-1ms) without paid_at -> Inquiry -> Verify in one slot -> credited (1 credit, hold released)
+    const beforeCase = await createAttempt()
+    const cb1 = new Date(beforeCase.row.link_issued_at!.getTime() + 30_000)
+    const tBefore = new Date(cb1.getTime() + 30 * 60_000 - 1)
+    await topUps.updateWalletTopUps({ id: beforeCase.id, callback_received_at: cb1, next_check_at: tBefore })
+    const calls1: string[] = []
+    await reconcileWalletSepTopUp(app.container, beforeCase.id, tBefore, {
+      inquire: async () => {
+        calls1.push(`inquire:${beforeCase.trx}`)
+        return { trx: beforeCase.trx, amount: AMOUNT, terminal: null, status: 0, state: 99 }
+      },
+      verify: async (trx) => {
+        calls1.push(`verify:${trx}`)
+        return { trx, amount: AMOUNT, terminal: null, status: 1, state: 100 }
+      },
+    }, () => tBefore)
+    expect(calls1).toEqual([`inquire:${beforeCase.trx}`, `verify:${beforeCase.trx}`])
+    expect(await topUps.retrieveWalletTopUp(beforeCase.id)).toMatchObject({
+      issuance_state: "credited", status: "succeeded", active_unresolved: false, inquiry_slots_completed: 1,
+      store_credit_transaction_id: expect.any(String),
+    })
+    const [acc1] = await storeCredit.listStoreCreditAccounts({ customer_id: beforeCase.customer.id, currency_code: "irr" })
+    expect(await storeCredit.listAccountTransactions({ account_id: acc1.id })).toHaveLength(1)
+
+    // 2. Duplicate callbacks (sequential + concurrent) do NOT reset callback_received_at or extend 30m deadline;
+    //    at exactly cb + 30m and after cb + 30m, Verify is suppressed and post-deadline -7 / 100 outcomes apply.
+    for (const [offsetMs, postState] of [[0, -7], [1, 100]] as const) {
+      const caseRow = await createAttempt()
+      const firstCbAt = new Date(caseRow.row.link_issued_at!.getTime() + 20_000)
+      await signalWalletSepTopUp(app.container, caseRow.trx, true, firstCbAt)
+      const cbPath = `${app.baseUrl}/payment/wallet/sep/callback?trx=${caseRow.trx}`
+      const replays = await Promise.all([
+        fetch(cbPath, { redirect: "manual" }),
+        fetch(cbPath, { redirect: "manual" }),
+      ])
+      expect(replays.map((r) => r.status)).toEqual([302, 302])
+      expect((await topUps.retrieveWalletTopUp(caseRow.id)).callback_received_at).toEqual(firstCbAt)
+
+      const boundaryNow = new Date(firstCbAt.getTime() + 30 * 60_000 + offsetMs)
+      await topUps.updateWalletTopUps({ id: caseRow.id, next_check_at: boundaryNow })
+      const seq: string[] = []
+      const adapter = {
+        inquire: jest.fn(async () => {
+          seq.push(`inquire:${caseRow.trx}`)
+          if (seq.length === 1) return { trx: caseRow.trx, amount: AMOUNT, terminal: null, status: 0, state: 99 }
+          return postState === -7
+            ? { trx: caseRow.trx, amount: AMOUNT, terminal: null, status: 0, state: -7 }
+            : { trx: caseRow.trx, amount: AMOUNT, terminal: null, status: 1, state: 100 }
+        }),
+        verify: jest.fn(async (trx: string) => {
+          seq.push(`verify:${trx}`)
+          return { trx, amount: AMOUNT, terminal: null, status: 1, state: 100 }
+        }),
+      }
+      await reconcileWalletSepTopUp(app.container, caseRow.id, boundaryNow, adapter, () => boundaryNow)
+      expect(seq).toEqual([`inquire:${caseRow.trx}`])
+      expect(adapter.verify).not.toHaveBeenCalled()
+      const mid = await topUps.retrieveWalletTopUp(caseRow.id)
+      expect(mid).toMatchObject({
+        issuance_state: "issued",
+        status: "pending",
+        active_unresolved: true,
+        inquiry_slots_completed: 1,
+        next_check_at: new Date(boundaryNow.getTime() + 15_000),
+      })
+      expect(await storeCredit.listStoreCreditAccounts({ customer_id: caseRow.customer.id, currency_code: "irr" })).toHaveLength(0)
+
+      await reconcileWalletSepTopUp(app.container, caseRow.id, mid.next_check_at!, adapter, () => mid.next_check_at!)
+      expect(seq).toEqual([`inquire:${caseRow.trx}`, `inquire:${caseRow.trx}`])
+      expect(adapter.verify).not.toHaveBeenCalled()
+      const done = await topUps.retrieveWalletTopUp(caseRow.id)
+      if (postState === -7) {
+        expect(done).toMatchObject({
+          issuance_state: "terminal_unpaid", status: "failed", failure_reason: "payment_verify_expired",
+          active_unresolved: false, inquiry_slots_completed: 2, store_credit_transaction_id: null,
+        })
+        expect(await storeCredit.listStoreCreditAccounts({ customer_id: caseRow.customer.id, currency_code: "irr" })).toHaveLength(0)
+      } else {
+        expect(done).toMatchObject({
+          issuance_state: "credited", status: "succeeded", active_unresolved: false,
+          inquiry_slots_completed: 2, store_credit_transaction_id: expect.any(String),
+        })
+        const [acc] = await storeCredit.listStoreCreditAccounts({ customer_id: caseRow.customer.id, currency_code: "irr" })
+        expect(await storeCredit.listAccountTransactions({ account_id: acc.id })).toHaveLength(1)
+      }
+    }
+
+    // 3. Missing callback_received_at: state 99 goes to review without Verify; conclusive 100/101 and -7 still apply
+    const missingCb99 = await createAttempt()
+    const verifyMissingSpy = jest.fn()
+    await reconcileWalletSepTopUp(app.container, missingCb99.id, missingCb99.row.next_check_at!, {
+      inquire: async () => ({ trx: missingCb99.trx, amount: AMOUNT, terminal: null, status: 0, state: 99, paid_at: new Date() }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await topUps.retrieveWalletTopUp(missingCb99.id)).toMatchObject({
+      issuance_state: "review", status: "processing", active_unresolved: true,
+      callback_received_at: null, next_check_at: null, store_credit_transaction_id: null,
+    })
+
+    const missingCbPaid = await createAttempt()
+    await reconcileWalletSepTopUp(app.container, missingCbPaid.id, missingCbPaid.row.next_check_at!, {
+      inquire: async () => ({ trx: missingCbPaid.trx, amount: AMOUNT, terminal: null, status: 1, state: 101 }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await topUps.retrieveWalletTopUp(missingCbPaid.id)).toMatchObject({
+      issuance_state: "credited", status: "succeeded", active_unresolved: false, store_credit_transaction_id: expect.any(String),
+    })
+
+    const missingCbExpired = await createAttempt()
+    await reconcileWalletSepTopUp(app.container, missingCbExpired.id, missingCbExpired.row.next_check_at!, {
+      inquire: async () => ({ trx: missingCbExpired.trx, amount: AMOUNT, terminal: null, status: 0, state: -7 }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await topUps.retrieveWalletTopUp(missingCbExpired.id)).toMatchObject({
+      issuance_state: "terminal_unpaid", status: "failed", failure_reason: "payment_verify_expired",
+      active_unresolved: false, store_credit_transaction_id: null,
+    })
+
+    // 4. Deadline crossed BETWEEN Inquiry returning 99 and Verify dispatch:
+    //    (a) Remaining slot budget (slot 1): suppresses Verify, no immediate Inquiry, preserves backoff, next Inquiry (101)
+    const crossRem = await createAttempt()
+    const cbRem = new Date(crossRem.row.link_issued_at!.getTime() + 10_000)
+    const boundaryRem = new Date(cbRem.getTime() + 30 * 60_000)
+    await topUps.updateWalletTopUps({
+      id: crossRem.id,
+      callback_received_at: cbRem,
+      next_check_at: new Date(boundaryRem.getTime() - 1),
+      reconciliation_state: { backoff_until: new Date(boundaryRem.getTime() + 25_000).toISOString() },
+    })
+    let tickRem = 0
+    const remClock = () => {
+      tickRem += 1
+      return tickRem <= 2 ? new Date(boundaryRem.getTime() - 1) : boundaryRem
+    }
+    const remSeq: string[] = []
+    const remAdapter = {
+      inquire: jest.fn(async () => {
+        remSeq.push(`inquire:${crossRem.trx}`)
+        if (remSeq.length === 1) return { trx: crossRem.trx, amount: AMOUNT, terminal: null, status: 0, state: 99 }
+        return { trx: crossRem.trx, amount: AMOUNT, terminal: null, status: 1, state: 101 }
+      }),
+      verify: jest.fn(async (trx: string) => {
+        remSeq.push(`verify:${trx}`)
+        return { trx, amount: AMOUNT, terminal: null, status: 1, state: 100 }
+      }),
+    }
+    await reconcileWalletSepTopUp(app.container, crossRem.id, new Date(boundaryRem.getTime() - 1), remAdapter, remClock)
+    expect(remSeq).toEqual([`inquire:${crossRem.trx}`])
+    expect(remAdapter.verify).not.toHaveBeenCalled()
+    const afterCrossRem = await topUps.retrieveWalletTopUp(crossRem.id)
+    expect(afterCrossRem).toMatchObject({
+      issuance_state: "issued",
+      status: "pending",
+      active_unresolved: true,
+      inquiry_slots_completed: 1,
+      next_check_at: new Date(boundaryRem.getTime() + 25_000),
+    })
+    expect(await topUps.listWalletTopUpDiscrepancyReviews({ top_up_id: crossRem.id })).toHaveLength(0)
+
+    await reconcileWalletSepTopUp(app.container, crossRem.id, afterCrossRem.next_check_at!, remAdapter, () => afterCrossRem.next_check_at!)
+    expect(remSeq).toEqual([`inquire:${crossRem.trx}`, `inquire:${crossRem.trx}`])
+    expect(remAdapter.verify).not.toHaveBeenCalled()
+    expect(await topUps.retrieveWalletTopUp(crossRem.id)).toMatchObject({
+      issuance_state: "credited", status: "succeeded", active_unresolved: false, inquiry_slots_completed: 2,
+      store_credit_transaction_id: expect.any(String),
+    })
+    const [remAcc] = await storeCredit.listStoreCreditAccounts({ customer_id: crossRem.customer.id, currency_code: "irr" })
+    expect(await storeCredit.listAccountTransactions({ account_id: remAcc.id })).toHaveLength(1)
+
+    //    (b) Exhausted slot budget (slot 3): suppresses Verify, no immediate Inquiry, routes to review with hold retained
+    const crossExh = await createAttempt()
+    const cbExh = new Date(crossExh.row.link_issued_at!.getTime() + 10_000)
+    const boundaryExh = new Date(cbExh.getTime() + 30 * 60_000)
+    await topUps.updateWalletTopUps({
+      id: crossExh.id,
+      callback_received_at: cbExh,
+      inquiry_slots_completed: 2,
+      next_check_at: new Date(boundaryExh.getTime() - 1),
+    })
+    let tickExh = 0
+    const exhClock = () => {
+      tickExh += 1
+      return tickExh <= 2 ? new Date(boundaryExh.getTime() - 1) : boundaryExh
+    }
+    const exhAdapter = {
+      inquire: jest.fn(async () => ({ trx: crossExh.trx, amount: AMOUNT, terminal: null, status: 0, state: 99 })),
+      verify: jest.fn(),
+    }
+    await reconcileWalletSepTopUp(app.container, crossExh.id, new Date(boundaryExh.getTime() - 1), exhAdapter, exhClock)
+    expect(exhAdapter.inquire).toHaveBeenCalledTimes(1)
+    expect(exhAdapter.verify).not.toHaveBeenCalled()
+    expect(await topUps.retrieveWalletTopUp(crossExh.id)).toMatchObject({
+      issuance_state: "review",
+      status: "processing",
+      active_unresolved: true,
+      inquiry_slots_completed: 3,
+      next_check_at: null,
+      store_credit_transaction_id: null,
+    })
+    expect(await topUps.listWalletTopUpDiscrepancyReviews({ top_up_id: crossExh.id })).toHaveLength(1)
+
+    // 5. Ambiguous Verify (connection loss) inside window -> next slot at +15s re-inquires same trx -> repeat 99 triggers Verify
+    const ambigCase = await createAttempt()
+    const cbAmbig = new Date(ambigCase.row.link_issued_at!.getTime() + 15_000)
+    const tSlot1 = new Date(cbAmbig.getTime() + 60_000)
+    await topUps.updateWalletTopUps({ id: ambigCase.id, callback_received_at: cbAmbig, next_check_at: tSlot1 })
+    const ambigSeq: string[] = []
+    const ambigAdapter = {
+      inquire: jest.fn(async (row: { gateway_transaction_id: string | null }) => {
+        ambigSeq.push(`inquire:${row.gateway_transaction_id}`)
+        return { trx: ambigCase.trx, amount: AMOUNT, terminal: null, status: 0, state: 99 }
+      }),
+      verify: jest.fn(async (trx: string) => {
+        ambigSeq.push(`verify:${trx}`)
+        if (ambigSeq.filter((s) => s.startsWith("verify:")).length === 1) {
+          throw new SepGatewayError("unknown", undefined, "connection")
+        }
+        return { trx, amount: AMOUNT, terminal: null, status: 1, state: 100 }
+      }),
+    }
+    await reconcileWalletSepTopUp(app.container, ambigCase.id, tSlot1, ambigAdapter, () => tSlot1)
+    const afterSlot1 = await topUps.retrieveWalletTopUp(ambigCase.id)
+    expect(afterSlot1.inquiry_slots_completed).toBe(1)
+    expect(afterSlot1.next_check_at!.getTime() - tSlot1.getTime()).toBe(Math.max(15_000, ambigCase.row.link_expires_at!.getTime() + 60_000 - tSlot1.getTime()))
+    await reconcileWalletSepTopUp(app.container, ambigCase.id, afterSlot1.next_check_at!, ambigAdapter, () => afterSlot1.next_check_at!)
+    expect(ambigSeq).toEqual([
+      `inquire:${ambigCase.trx}`,
+      `verify:${ambigCase.trx}`,
+      `inquire:${ambigCase.trx}`,
+      `verify:${ambigCase.trx}`,
+    ])
+    expect(await topUps.retrieveWalletTopUp(ambigCase.id)).toMatchObject({
+      issuance_state: "credited", status: "succeeded", active_unresolved: false, inquiry_slots_completed: 2,
+      store_credit_transaction_id: expect.any(String),
+    })
+  })
+
   const storefrontBrowser = process.env.SEP_STOREFRONT_PLAYWRIGHT_MODULE
   const browserTest = storefrontBrowser ? it : it.skip
   browserTest("completes authenticated wallet SEP top-up through the real Storefront and refreshes balance/history", async () => {
     const customer = await createCustomer()
+    const initial = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `browser_blocked_${randomUUID()}` }),
+    })
+    expect(initial.status).toBe(200)
+    const { top_up: prior } = await initial.json()
+    const original = await topUpService().retrieveWalletTopUp(prior.id)
     const probe = createServer()
     await new Promise<void>((resolve, reject) => {
       probe.once("error", reject)
@@ -1378,6 +2072,12 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           undefined,
           { timeout: 20_000 },
         )
+        await submitButton.click()
+        await page.getByText(/پرداخت قبلی تا .* ثانیه دیگر بررسی می‌شود/).waitFor()
+        expect(new URL(page.url()).pathname).toBe("/account/wallet")
+        expect(await amountInput.inputValue()).toBe("15,000")
+
+        await reconcileFixtureWalletSep(app.container, original.id, original.next_check_at!)
         await submitButton.click()
         try {
           await page.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, { timeout: 20_000 })

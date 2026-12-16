@@ -1,0 +1,155 @@
+import { createOpenApiDocument } from "../../../api/openapi"
+
+type JsonSchema = Record<string, unknown>
+
+function matchesSchema(
+  value: unknown,
+  schema: JsonSchema,
+  components: Record<string, JsonSchema>,
+): boolean {
+  if ("$ref" in schema && typeof schema.$ref === "string") {
+    const name = schema.$ref.replace("#/components/schemas/", "")
+    return matchesSchema(value, components[name] ?? {}, components)
+  }
+  if ("not" in schema && schema.not && typeof schema.not === "object") {
+    if (matchesSchema(value, schema.not as JsonSchema, components)) return false
+  }
+  if ("allOf" in schema && Array.isArray(schema.allOf)) {
+    return schema.allOf.every((branch) => matchesSchema(value, branch as JsonSchema, components))
+  }
+  if ("oneOf" in schema && Array.isArray(schema.oneOf)) {
+    const count = schema.oneOf.filter((branch) => matchesSchema(value, branch as JsonSchema, components)).length
+    return count === 1
+  }
+  if (schema.nullable === true && value === null) return true
+  if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false
+  if (schema.type === "string") return typeof value === "string"
+  if (schema.type === "boolean") return typeof value === "boolean"
+  if (schema.type === "integer") {
+    if (typeof value !== "number" || !Number.isInteger(value)) return false
+    if (typeof schema.minimum === "number" && value < schema.minimum) return false
+    return true
+  }
+  if (schema.type === "object") {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false
+    const record = value as Record<string, unknown>
+    if (Array.isArray(schema.required)) {
+      for (const req of schema.required) {
+        if (typeof req === "string" && !(req in record)) return false
+      }
+    }
+    const props = (schema.properties ?? {}) as Record<string, JsonSchema>
+    for (const [key, propSchema] of Object.entries(props)) {
+      if (key in record && !matchesSchema(record[key], propSchema, components)) return false
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(record)) {
+        if (!(key in props)) return false
+      }
+    }
+    return true
+  }
+  return true
+}
+
+describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
+  const doc = createOpenApiDocument() as unknown as {
+    paths: Record<string, Record<string, { responses: Record<string, { content?: Record<string, { schema: JsonSchema }> }> }>>
+    components: { schemas: Record<string, JsonSchema> }
+  }
+  const components = doc.components.schemas
+
+  it("matches every checkout 409 payload against exactly one oneOf branch", () => {
+    const schema409 = doc.paths["/store/carts/{cart_id}/sep-payment"].post.responses["409"].content!["application/json"].schema
+    const branches = schema409.oneOf as JsonSchema[]
+    expect(branches).toHaveLength(3)
+
+    const blockedWithWait = {
+      code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+      attempt_id: "ckad_123",
+      retry_wait_seconds: 42,
+      message: "پرداخت قبلی تا ۴۲ ثانیه دیگر بررسی می‌شود.",
+    }
+    const blockedNullWait = {
+      code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+      attempt_id: "ckad_123",
+      retry_wait_seconds: null,
+      message: "نتیجه پرداخت قبلی هنوز مشخص نیست. لطفاً کمی بعد دوباره تلاش کنید.",
+    }
+    const quoteConflict = {
+      type: "conflict",
+      code: "cart_price_changed",
+      message: "قیمت یا مبلغ نهایی سبد خرید تغییر کرده است.",
+      cart: { id: "cart_123" },
+      quote_revision: "cqv1_abc",
+      previous_total: 100000,
+      current_total: 120000,
+      currency_code: "irr",
+    }
+    const genericConflict = {
+      type: "conflict",
+      message: "پرداخت این سبد خرید در حال بررسی است.",
+    }
+
+    for (const payload of [blockedWithWait, blockedNullWait, quoteConflict, genericConflict]) {
+      const matched = branches.filter((branch) => matchesSchema(payload, branch, components))
+      expect(matched).toHaveLength(1)
+    }
+
+    // Explicit regression assertion: blocked response with message is excluded from the generic ErrorResponse branch.
+    expect(matchesSchema(blockedWithWait, branches[2], components)).toBe(false)
+    expect(matchesSchema(blockedNullWait, branches[2], components)).toBe(false)
+    expect(matchesSchema(quoteConflict, branches[2], components)).toBe(false)
+  })
+
+  it("matches every wallet top-up 409 payload against exactly one oneOf branch", () => {
+    const schema409 = doc.paths["/store/wallet/top-up/initiate"].post.responses["409"].content!["application/json"].schema
+    const branches = schema409.oneOf as JsonSchema[]
+    expect(branches).toHaveLength(2)
+
+    const blockedWithMessage = {
+      code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+      attempt_id: "wtu_123",
+      retry_wait_seconds: 15,
+      message: "پرداخت قبلی تا ۱۵ ثانیه دیگر بررسی می‌شود.",
+    }
+    const idempotencyConflict = {
+      type: "conflict",
+      message: "کلید یکتای درخواست قبلاً با روش یا مبلغ متفاوت ثبت شده است.",
+    }
+
+    expect(branches.filter((branch) => matchesSchema(blockedWithMessage, branch, components))).toHaveLength(1)
+    expect(branches.filter((branch) => matchesSchema(idempotencyConflict, branch, components))).toHaveLength(1)
+    expect(matchesSchema(blockedWithMessage, branches[1], components)).toBe(false)
+  })
+
+  it("documents 502 SEP_PAYMENT_ISSUANCE_FAILED on both checkout and wallet initiation", () => {
+    const checkout502 = doc.paths["/store/carts/{cart_id}/sep-payment"].post.responses["502"].content!["application/json"].schema
+    const wallet502 = doc.paths["/store/wallet/top-up/initiate"].post.responses["502"].content!["application/json"].schema
+
+    expect(matchesSchema({
+      code: "SEP_PAYMENT_ISSUANCE_FAILED",
+      message: "امکان انتقال به درگاه پرداخت بانکی وجود نداشت. لطفاً دوباره تلاش کنید.",
+    }, checkout502, components)).toBe(true)
+
+    expect(matchesSchema({
+      code: "SEP_PAYMENT_ISSUANCE_FAILED",
+      message: "امکان انتقال به درگاه پرداخت بانکی وجود نداشت. لطفاً دوباره تلاش کنید.",
+      top_up: {
+        id: "wtu_1",
+        customer_id: "cus_1",
+        amount: 50000,
+        currency_code: "irr",
+        gateway: "sep",
+        status: "failed",
+        payment_reference: "ref_1",
+        gateway_transaction_id: null,
+        bank_tracking_code: null,
+        store_credit_account_id: null,
+        store_credit_transaction_id: null,
+        failure_reason: "gateway_issuance_failed",
+        processed_at: null,
+      },
+    }, wallet502, components)).toBe(true)
+  })
+})

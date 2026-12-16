@@ -610,6 +610,16 @@ export function TwoStepCheckout({ cart, customer }: TwoStepCheckoutProps) {
           submittedRevision,
           CHECKOUT_CART_FIELDS,
         )
+        if (result.status === "sep_issuance_failed") {
+          throw new Error(t("paymentResult.sepIssuanceFailed"))
+        }
+        if (result.status === "sep_blocked") {
+          throw new Error(
+            result.waitSeconds === null
+              ? t("paymentResult.sepRetryUnresolved")
+              : t("paymentResult.sepRetryWait", { seconds: new Intl.NumberFormat("fa-IR").format(result.waitSeconds) }),
+          )
+        }
         if (result.status === "quote_changed") {
           return {
             kind: "quote_changed",

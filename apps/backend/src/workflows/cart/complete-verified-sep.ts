@@ -128,7 +128,12 @@ const completeVerifiedSepStep = createStep("complete-verified-sep-step", async (
       transaction.reference_id !== captureId || transaction.currency_code !== "irr" ||
       !MathBN.eq(transaction.amount, amount)) return await review(orderId)
 
-    await admissions.updateCheckoutAdmissions({ id: attempt.id, status: "applied", active: false, next_check_at: attempt.follow_up_due_at })
+    await admissions.updateCheckoutAdmissions({
+      id: attempt.id, status: "applied", active: false, next_check_at: attempt.follow_up_due_at,
+      ...(attempt.original_resolution ? {
+        original_resolution: { ...attempt.original_resolution, order_id: orderId, capture_id: captureId },
+      } : {}),
+    })
     return new StepResponse({ status: "applied", order_id: orderId })
   }, { timeout: 30 })
 })

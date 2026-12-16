@@ -1,5 +1,10 @@
 "use server"
 
+import {
+  isSepIssuanceFailedError,
+  parseSepBlockedRetry,
+  type SepBlockedRetry,
+} from "@lib/api/services/sep-retry"
 import { ApiError } from "@lib/api"
 import {
   isCartQuoteConflictPayload,
@@ -41,6 +46,7 @@ export async function clearConfirmedPaymentCart(resultId: string) {
 }
 
 export type InitiateSepCheckoutResult =
+  | SepBlockedRetry
   | ({
       status: "ready" | "pending" | "completed"
       result_id: string | null
@@ -53,6 +59,9 @@ export type InitiateSepCheckoutResult =
     }
   | {
       status: "amount_out_of_range"
+    }
+  | {
+      status: "sep_issuance_failed"
     }
 
 export async function initiateSepCheckout(
@@ -76,6 +85,11 @@ export async function initiateSepCheckout(
     }
     return response
   } catch (error: unknown) {
+    if (isSepIssuanceFailedError(error)) {
+      return { status: "sep_issuance_failed" }
+    }
+    const blocked = parseSepBlockedRetry(error)
+    if (blocked) return blocked
     if (
       error instanceof ApiError &&
       error.status === 409 &&

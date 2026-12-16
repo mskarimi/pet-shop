@@ -1,3 +1,11 @@
+import {
+  isDefinitiveSepIssuanceFailure,
+  SEP_PAYMENT_ISSUANCE_FAILED_CODE,
+  SEP_PAYMENT_ISSUANCE_FAILED_MESSAGE_FA,
+} from "../../modules/payment-sep/issuance-policy"
+import { claimSepPayableLink } from "../claim-sep-payable-link"
+import { sepPaymentAttemptBlocked } from "../../modules/payment-sep/retry-blocked"
+import { sepIssuanceTiming } from "../../modules/payment-sep/reconciliation-timing"
 import { randomUUID } from "node:crypto"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MathBN, MedusaError } from "@medusajs/framework/utils"
@@ -24,6 +32,7 @@ import {
   liveSepWalletTopUpConfig,
   SepGatewayError,
 } from "../../modules/payment-sep/jibimo-client"
+import { resolveSepTerminalLimiter } from "../../modules/payment-sep/terminal-limiter"
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
 import {
   isWalletTopUpSepAdmissionOpen,
@@ -187,40 +196,8 @@ async function initiateSepTopUp(
         return { kind: "inline_failure" as const, topUp: dto }
       }
 
-      if (existing.issuance_state === "issued" && existing.gateway_transaction_id && existing.gateway_link) {
-        if (!isWalletTopUpSepAdmissionOpen()) {
-          return {
-            kind: "return" as const,
-            response: {
-              top_up: dto,
-              payment: { redirect_url: null, trx: existing.gateway_transaction_id },
-            },
-          }
-        }
-        if (fixture) {
-          const tx = await fixtureGateway(admissions).inquire(existing.gateway_transaction_id)
-          const safeReuse = Boolean(tx && !tx.paid_at && !tx.verified_at && !tx.closed_at)
-          return {
-            kind: "return" as const,
-            response: {
-              top_up: dto,
-              payment: {
-                redirect_url: safeReuse ? existing.gateway_link : null,
-                trx: existing.gateway_transaction_id,
-              },
-            },
-          }
-        }
-        return {
-          kind: "return" as const,
-          response: {
-            top_up: dto,
-            payment: { redirect_url: null, trx: existing.gateway_transaction_id },
-          },
-        }
-      }
-
-      if (!existing.next_check_at && (!existing.issuance_claim_expires_at || existing.issuance_claim_expires_at <= now)) {
+      const legacyUnscheduled = existing.issuance_state === "issued" && !existing.link_issued_at && Boolean(existing.gateway_expected_terminal)
+      if (!legacyUnscheduled && !existing.next_check_at && (!existing.issuance_claim_expires_at || existing.issuance_claim_expires_at <= now)) {
         await topUps.updateWalletTopUps({ id: existing.id, next_check_at: now })
       }
       return {
@@ -241,65 +218,12 @@ async function initiateSepTopUp(
       { take: 1 },
     )
     if (unresolved) {
-      let stillUnresolved = true
-      if (
-        fixture &&
-        unresolved.issuance_state === "credited" &&
-        !unresolved.link_closed_at &&
-        unresolved.gateway_transaction_id
-      ) {
-        const tx = await fixtureGateway(admissions).inquire(unresolved.gateway_transaction_id)
-        if (
-          tx &&
-          tx.id === unresolved.gateway_transaction_id &&
-          tx.attempt_id === unresolved.id &&
-          MathBN.eq(tx.amount, unresolved.amount) &&
-          tx.closed_at &&
-          tx.closed_at <= now
-        ) {
-          const call = await topUps.startGatewayCall(
-            { top_up_id: unresolved.id, operation: "inquire", requested_at: now },
-          )
-          await topUps.finishGatewayCall(
-            call.id,
-            {
-              trx: tx.id,
-              amount: MathBN.convert(tx.amount).toNumber(),
-              status: tx.verified_at ? 1 : 0,
-              state: tx.verified_at ? 100 : tx.paid_at ? 99 : 0,
-              terminal: null,
-              http_status: 200,
-              outcome: "response",
-              correlation_matched: true,
-              original_request_closed: true,
-            },
-            now,
-            {
-              link_closed_at: now,
-              active_unresolved: false,
-              next_check_at: null,
-            },
-          )
-          stillUnresolved = false
-        }
-      }
-
-      if (stillUnresolved) {
-        if (
-          unresolved.issuance_state === "claiming" &&
-          !unresolved.gateway_transaction_id &&
-          !unresolved.gateway_link &&
-          (!unresolved.next_check_at || unresolved.next_check_at > now)
-        ) {
-          await topUps.updateWalletTopUps({ id: unresolved.id, next_check_at: now })
-        }
-        return {
-          kind: "return" as const,
-          response: {
-            top_up: projectStoreWalletTopUp(unresolved),
-            payment: { redirect_url: null, trx: unresolved.gateway_transaction_id ?? null },
-          },
-        }
+      return {
+        kind: "return" as const,
+        response: {
+          top_up: projectStoreWalletTopUp(unresolved),
+          payment: { redirect_url: null, trx: unresolved.gateway_transaction_id ?? null },
+        },
       }
     }
 
@@ -350,8 +274,8 @@ async function initiateSepTopUp(
   if (plan.kind === "inline_failure") {
     throw new WalletTopUpHttpError(
       502,
-      "صدور لینک پرداخت سپ انجام نشد. لطفاً دوباره تلاش کنید.",
-      { code: "WALLET_TOP_UP_ISSUANCE_FAILED", top_up: plan.topUp },
+      SEP_PAYMENT_ISSUANCE_FAILED_MESSAGE_FA,
+      { code: SEP_PAYMENT_ISSUANCE_FAILED_CODE, top_up: plan.topUp },
     )
   }
 
@@ -360,7 +284,10 @@ async function initiateSepTopUp(
     let trx: string
     let link: string
     if (live) {
-      const issued = await jibimoClient(live).request(input.amount)
+      const issued = await jibimoClient(live, fetch, resolveSepTerminalLimiter(container)).request(
+        input.amount,
+        { priority: "request", purpose: "wallet_top_up", deadlineAt: startedAt },
+      )
       trx = issued.trx
       link = issued.link
     } else {
@@ -368,13 +295,6 @@ async function initiateSepTopUp(
       trx = issued.id
       link = walletFixturePaymentLink(issued.id)
     }
-
-    await admissions.claimSepTransaction({
-      namespace,
-      gateway_transaction_id: trx,
-      purpose: "wallet_top_up",
-      attempt_id: topUpId,
-    })
 
     return await withWalletTopUpAttempt(container, topUpId, async () => {
       const current = await topUps.retrieveWalletTopUp(topUpId)
@@ -401,6 +321,14 @@ async function initiateSepTopUp(
         }
       }
 
+      await claimSepPayableLink(container, {
+        namespace,
+        gateway_transaction_id: trx,
+        payable_link: link,
+        purpose: "wallet_top_up",
+        attempt_id: topUpId,
+      })
+
       const updated = entity(await topUps.updateWalletTopUps({
         id: topUpId,
         gateway_transaction_id: trx,
@@ -408,7 +336,7 @@ async function initiateSepTopUp(
         issuance_state: "issued",
         issuance_claim_token: null,
         issuance_claim_expires_at: null,
-        next_check_at: now,
+        ...sepIssuanceTiming(now),
         gateway_evidence: recordSepGatewayEvidence(current.gateway_evidence, {
           operation: "request",
           state: 0,
@@ -427,14 +355,7 @@ async function initiateSepTopUp(
     })
   } catch (error) {
     const gatewayError = error instanceof SepGatewayError ? error : null
-    const definitiveFailure = Boolean(
-      gatewayError && (
-        gatewayError.requestNotSent ||
-        gatewayError.outcome === "rejected" ||
-        gatewayError.status === 400 ||
-        gatewayError.status === 422
-      ),
-    )
+    const definitiveFailure = isDefinitiveSepIssuanceFailure(gatewayError)
 
     const outcome = await withWalletTopUpAttempt(container, topUpId, async () => {
       const current = await topUps.retrieveWalletTopUp(topUpId)
@@ -476,9 +397,13 @@ async function initiateSepTopUp(
         return { kind: "inline_failure" as const, topUp: projectStoreWalletTopUp(failed) }
       }
 
+      const claimConflict = error instanceof MedusaError && error.type === MedusaError.Types.CONFLICT
       const pending = entity(await topUps.updateWalletTopUps({
         id: topUpId,
-        next_check_at: now,
+        ...(claimConflict ? {
+          issuance_state: "review", status: "processing", failure_reason: "transaction_claim_conflict",
+          issuance_claim_token: null, issuance_claim_expires_at: null, next_check_at: null,
+        } : { next_check_at: now }),
         gateway_evidence: recordSepGatewayEvidence(current.gateway_evidence, observation),
       }))
       return {
@@ -493,8 +418,8 @@ async function initiateSepTopUp(
     if (outcome.kind === "inline_failure") {
       throw new WalletTopUpHttpError(
         502,
-        "صدور لینک پرداخت سپ انجام نشد. لطفاً دوباره تلاش کنید.",
-        { code: "WALLET_TOP_UP_ISSUANCE_FAILED", top_up: outcome.topUp },
+        SEP_PAYMENT_ISSUANCE_FAILED_MESSAGE_FA,
+        { code: SEP_PAYMENT_ISSUANCE_FAILED_CODE, top_up: outcome.topUp },
       )
     }
     return outcome.response
@@ -520,6 +445,15 @@ const initiateWalletTopUpStep = createStep(
   async (input: InitiateWalletTopUpInput, { container }) => {
     try {
       const result = await initiateWalletTopUp(container, input)
+      if (input.method === "sep" && !result.payment.redirect_url) {
+        const topUps = container.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
+        const attempt = await topUps.retrieveWalletTopUp(result.top_up.id)
+        if (attempt.active_unresolved) {
+          const body = sepPaymentAttemptBlocked(attempt.id,
+            attempt.issuance_state === "issued" && attempt.next_check_at ? attempt.link_expires_at : null)
+          return new StepResponse<InitiateWalletTopUpWorkflowOutput>({ ok: false, status: 409, body })
+        }
+      }
       return new StepResponse<InitiateWalletTopUpWorkflowOutput>({
         ok: true,
         status: 200,

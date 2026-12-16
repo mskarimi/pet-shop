@@ -4,7 +4,12 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { PAYMENT_RESULT_MODULE } from "../../../../../modules/payment-result"
 import PaymentResultService from "../../../../../modules/payment-result/service"
-import { PAYMENT_RESULT_MESSAGES_FA, type PaymentResultStatus } from "../../../../../modules/payment-result/status"
+import { readSepReconciliationState } from "../../../../../modules/payment-sep/reconciliation-policy"
+import {
+  PAYMENT_RESULT_EXPIRED_UNPAID_MESSAGE_FA,
+  PAYMENT_RESULT_MESSAGES_FA,
+  type PaymentResultStatus,
+} from "../../../../../modules/payment-result/status"
 
 import { checkoutAdmissions } from "../../../../../workflows/cart/admission"
 
@@ -23,9 +28,24 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       return
     }
     const success = attempt.status === "applied" && Boolean(attempt.order_id)
+    const recState = readSepReconciliationState(attempt.reconciliation_state)
+    const evidenceState = typeof attempt.gateway_evidence?.state === "number" ? attempt.gateway_evidence.state : null
+    const canceled = !success && attempt.status === "released" && !attempt.wallet_credit_transaction_id &&
+      (recState.terminal_outcome === "canceled" || evidenceState === -3)
+    const verifyExpired = !success && attempt.status === "released" && !attempt.wallet_credit_transaction_id &&
+      (recState.terminal_outcome === "verify_expired" || evidenceState === -7)
     const status: PaymentResultStatus = success ? "success" : attempt.wallet_credit_transaction_id ? "wallet_credited" :
-      attempt.status === "review" || attempt.local_recovery_held ? "review" : attempt.status === "released" ? "failed" : "pending"
-    const message = PAYMENT_RESULT_MESSAGES_FA[status]
+      attempt.status === "review" || attempt.local_recovery_held ? "review" :
+      canceled ? "canceled" :
+      attempt.status === "released" ? "failed" : "pending"
+    const expiredUnpaid = recState.terminal_outcome === "expired_unpaid" ||
+      attempt.gateway_evidence?.expired_unpaid === true ||
+      attempt.original_resolution?.expired_unpaid === true
+    const message = status === "failed" && verifyExpired
+      ? PAYMENT_RESULT_MESSAGES_FA.expired
+      : status === "failed" && expiredUnpaid
+        ? PAYMENT_RESULT_EXPIRED_UNPAID_MESSAGE_FA
+        : PAYMENT_RESULT_MESSAGES_FA[status]
     res.json({
       success, status, message, tracking_id: attempt.store_tracking_code ?? attempt.id,
       bank_tracking_id: attempt.bank_tracking_code,

@@ -347,7 +347,7 @@ describe("SEP amount limits across checkout, provider discovery, wallet top-up, 
     const firstBody = await validResp.json()
     expect(firstBody.status).toBe("ready")
 
-    // Existing active attempt resumes via stored evidence even when admission is paused.
+    // Existing active attempt returns 409 SEP_PAYMENT_ATTEMPT_BLOCKED without issuing a second link, even when admission is paused.
     const previousPaused = process.env.SEP_ADMISSION_PAUSED
     process.env.SEP_ADMISSION_PAUSED = "true"
     try {
@@ -355,11 +355,15 @@ describe("SEP amount limits across checkout, provider discovery, wallet top-up, 
         method: "POST",
         body: JSON.stringify({ quote_revision: paidRev }),
       }, customer.token)
-      expect(resumeResp.status).toBe(200)
+      expect(resumeResp.status).toBe(409)
       const resumeBody = await resumeResp.json()
-      expect(resumeBody.status).toBe("ready")
-      expect(resumeBody.result_id).toBe(firstBody.result_id)
-      expect(resumeBody.payment_url).toBe(firstBody.payment_url)
+      expect(resumeBody).toMatchObject({
+        code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+        attempt_id: firstBody.result_id,
+      })
+      expect(resumeBody.code).not.toBe(SEP_AMOUNT_OUT_OF_RANGE_CODE)
+      expect(typeof resumeBody.retry_wait_seconds).toBe("number")
+      expect(resumeBody.payment_url).toBeUndefined()
     } finally {
       if (previousPaused === undefined) delete process.env.SEP_ADMISSION_PAUSED
       else process.env.SEP_ADMISSION_PAUSED = previousPaused

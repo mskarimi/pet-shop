@@ -27,14 +27,30 @@ const unknownCreation = {
   gateway_evidence: { operation: "request", outcome: "unknown", http_status: null },
 }
 
-it.each([null, 200, 503])("releases an unpublished link after creation failure with HTTP status %s", async (http_status) => {
+it.each([
+  { request_not_sent: true, http_status: null },
+  { failure_category: "timeout", http_status: null },
+  { failure_category: "invalid_response", http_status: 200 },
+  { http_status: 400 },
+  { http_status: 422 },
+])("releases an unpublished link after definitive creation failure %j", async (fields) => {
   const { container, updateCheckoutAdmissions } = mockContainer({
-    ...unknownCreation, gateway_evidence: { ...unknownCreation.gateway_evidence, http_status },
+    ...unknownCreation, gateway_evidence: { ...unknownCreation.gateway_evidence, ...fields },
   })
   await expect(activeCheckoutForMutation(container, "cart_test")).resolves.toBeUndefined()
   expect(updateCheckoutAdmissions).toHaveBeenCalledWith(
     expect.objectContaining({ status: "released", active: false }),
   )
+})
+
+it.each([null, 503])("preserves an unknown creation hold without definitive failure for HTTP status %s", async (http_status) => {
+  const attempt = {
+    ...unknownCreation,
+    gateway_evidence: { ...unknownCreation.gateway_evidence, http_status },
+  }
+  const { container, updateCheckoutAdmissions } = mockContainer(attempt)
+  await expect(activeCheckoutForMutation(container, "cart_test")).resolves.toBe(attempt)
+  expect(updateCheckoutAdmissions).not.toHaveBeenCalled()
 })
 
 it.each([

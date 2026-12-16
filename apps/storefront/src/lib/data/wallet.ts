@@ -1,5 +1,7 @@
 "use server"
 
+import { isSepIssuanceFailedError, parseSepBlockedRetry } from "@lib/api/services/sep-retry"
+
 import { clearActiveCartIfMatching } from "./cart"
 
 import { ApiError } from "@lib/api"
@@ -67,7 +69,12 @@ export const initiateWalletTopUp = async (
 
   return customerWalletService
     .initiateTopUp(body, { headers })
-    .catch((err) => medusaError(err))
+    .catch((err: unknown) => {
+      if (isSepIssuanceFailedError(err)) {
+        return { sepIssuanceFailed: true as const }
+      }
+      return parseSepBlockedRetry(err) ?? medusaError(err)
+    })
 }
 
 export const retrieveWalletTopUp = async (id: string) => {

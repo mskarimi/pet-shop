@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+import { validateSepPayableLink } from "../payment-sep/jibimo-client"
 import type { Context, InferTypeOf } from "@medusajs/framework/types"
 import { InjectTransactionManager, MedusaContext, MedusaError, MedusaService } from "@medusajs/framework/utils"
 import { recordSepGatewayEvidence } from "../payment-sep/gateway-evidence"
@@ -32,10 +34,31 @@ export default class CheckoutAdmissionService extends MedusaService({
     gateway_transaction_id: string
     purpose: SepTransactionPurpose
     attempt_id: string
+    payable_link?: string
   }) {
+    const { payable_link, ...claim } = input
+    const payableLinkKey = payable_link === undefined ? undefined : createHash("sha256")
+      .update(input.namespace === "live" ? validateSepPayableLink(payable_link).href : payable_link)
+      .digest("hex")
+    const matches = (existing: Awaited<ReturnType<CheckoutAdmissionService["findSepTransactionClaim"]>>) =>
+      existing && existing.purpose === input.purpose && existing.attempt_id === input.attempt_id &&
+      (payableLinkKey === undefined || existing.payable_link_key === payableLinkKey)
     const existing = await this.findSepTransactionClaim(input.namespace, input.gateway_transaction_id)
     if (existing) {
-      if (existing.purpose === input.purpose && existing.attempt_id === input.attempt_id) {
+      if (payableLinkKey && existing.payable_link_key === null &&
+        existing.purpose === input.purpose && existing.attempt_id === input.attempt_id) {
+        try {
+          await this.updateSepTransactionClaims({
+            selector: { id: existing.id, payable_link_key: null },
+            data: { payable_link_key: payableLinkKey },
+          })
+        } catch {
+          throw new MedusaError(MedusaError.Types.CONFLICT, "SEP payable link ownership conflict")
+        }
+        const updated = await this.findSepTransactionClaim(input.namespace, input.gateway_transaction_id)
+        if (matches(updated)) return updated
+      }
+      if (matches(existing)) {
         return existing
       }
       throw new MedusaError(
@@ -45,11 +68,11 @@ export default class CheckoutAdmissionService extends MedusaService({
     }
 
     try {
-      const created = await this.createSepTransactionClaims(input)
+      const created = await this.createSepTransactionClaims({ ...claim, ...(payableLinkKey === undefined ? {} : { payable_link_key: payableLinkKey }) })
       return Array.isArray(created) ? created[0] : created
     } catch {
       const raced = await this.findSepTransactionClaim(input.namespace, input.gateway_transaction_id)
-      if (raced && raced.purpose === input.purpose && raced.attempt_id === input.attempt_id) {
+      if (matches(raced)) {
         return raced
       }
       throw new MedusaError(

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const SWAGGER_URL = "http://localhost:9000/api-docs"
+const SWAGGER_URL = process.env.STOREFRONT_OPENAPI_URL ?? "http://localhost:9000/api-docs"
 const OUTPUT_FILE = join(__dirname, '..', 'openapidoc.json');
 
 async function fetchOpenApiDoc() {

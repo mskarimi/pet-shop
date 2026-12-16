@@ -43,6 +43,19 @@ export async function runWalletSepReconciliation(container: MedusaContainer, clo
     runQueue(["claiming", "issued", "verified"]),
     runQueue(["credited"], { link_closed_at: null }),
   ])
+  if (!fixture) {
+    const legacy = await topUps.listWalletTopUps({
+      gateway: "sep", gateway_expected_terminal: { $ne: null }, issuance_state: "issued",
+      active_unresolved: true, link_issued_at: null, next_check_at: null,
+    }, { take: 10, order: { id: "ASC" } })
+    for (const attempt of legacy) {
+      try {
+        await reconcile(container, attempt.id, clock ?? new Date())
+      } catch {
+        logger.warn(`Legacy wallet SEP reconciliation failed for ${attempt.id}`)
+      }
+    }
+  }
 }
 
 export default async function reconcileWalletSepJob(container: MedusaContainer) {

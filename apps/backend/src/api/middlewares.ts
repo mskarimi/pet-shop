@@ -8,6 +8,7 @@ import { retrieveTransformQueryConfig } from "@medusajs/medusa/api/store/carts/q
 import { StoreGetCartsCart } from "@medusajs/medusa/api/store/carts/validators";
 import swaggerUi from "swagger-ui-express";
 
+import { sepCheckoutResolutionInput, sepResolutionInput } from "../modules/payment-sep/operator-resolution";
 import { createOpenApiDocument, isApiDocsEnabled } from "./openapi";
 import { StoreCancelOrderToWallet } from "./store/orders/[id]/cancel-to-wallet/validators";
 import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/complete-with-store-credit/validators";
@@ -21,6 +22,26 @@ import { StoreGetWalletTransactions } from "./store/customers/me/wallet/transact
 // Docs are disabled outside development/local/test unless ENABLE_API_DOCS=true.
 export default defineMiddlewares({
   routes: [
+    {
+      method: ["GET"],
+      matcher: "/admin/sep-attempts/:id/original-resolution",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/sep-attempts/:id/original-resolution",
+      middlewares: [authenticate("user", ["session", "bearer"]), validateAndTransformBody(sepCheckoutResolutionInput)],
+    },
+    {
+      method: ["GET"],
+      matcher: "/admin/wallet-top-ups/:id/original-resolution",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/wallet-top-ups/:id/original-resolution",
+      middlewares: [authenticate("user", ["session", "bearer"]), validateAndTransformBody(sepResolutionInput)],
+    },
     {
       method: ["GET"],
       matcher: "/admin/sep-shipment-worklist",

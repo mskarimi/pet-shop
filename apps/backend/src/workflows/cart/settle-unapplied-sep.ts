@@ -57,6 +57,9 @@ export async function settleUnappliedSep(container: MedusaContainer, attempt: At
     if (!credit) return false
     await admissions.updateCheckoutAdmissions({
       id: attempt.id, status: "released", active: false, next_check_at: null, wallet_credit_transaction_id: credit.id,
+      ...(attempt.original_resolution ? {
+        original_resolution: { ...attempt.original_resolution, wallet_credit_transaction_id: credit.id },
+      } : {}),
     })
     return true
   })

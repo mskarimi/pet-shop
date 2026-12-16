@@ -1,5 +1,6 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
+import { sepIssuanceTiming } from "./reconciliation-timing"
 import type CheckoutAdmissionService from "../checkout-admission/service"
 import {
   formatSepAmountOutOfRangeMessage,
@@ -50,8 +51,12 @@ export function fixtureGateway(service: CheckoutAdmissionService) {
     async pay(transactionId: string) {
       const transaction = await this.inquire(transactionId)
       if (!transaction) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP transaction was not found")
-      if (transaction.closed_at) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "SEP transaction is closed")
-      if (!transaction.paid_at) await service.updateSepGatewayFixtures({ id: transaction.id, paid_at: new Date() })
+      if (transaction.paid_at) return
+      const now = new Date()
+      if (transaction.closed_at || now >= sepIssuanceTiming(transaction.created_at).link_expires_at) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "SEP transaction is closed")
+      }
+      await service.updateSepGatewayFixtures({ id: transaction.id, paid_at: now })
     },
   }
 }

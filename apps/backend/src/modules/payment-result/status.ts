@@ -8,6 +8,8 @@ export type PaymentResultStatus =
   | "wallet_credited"
   | "review"
 
+export const PAYMENT_RESULT_EXPIRED_UNPAID_MESSAGE_FA = "مهلت پرداخت به پایان رسید و سفارشی ثبت نشد."
+
 export const PAYMENT_RESULT_MESSAGES_FA: Record<PaymentResultStatus, string> = {
   success: "پرداخت با موفقیت انجام شد.",
   failed: "پرداخت ناموفق بود.",

@@ -76,7 +76,7 @@ describe("Jibimo IPG transport", () => {
     }
   })
 
-  it.each([[401, "authentication"], [403, "authentication"], [424, "invalid_response"], [503, "temporary_outage"]])(
+  it.each([[401, "authentication"], [403, "authentication"], [424, "temporary_outage"], [503, "temporary_outage"]])(
     "classifies Inquiry HTTP %i by its qualification", async (status, category) => {
       const transport = async () => new Response(null, { status: Number(status) })
       await expect(jibimoClient(config, transport).inquire(trx, 10_000)).rejects.toMatchObject({ category, status })
@@ -120,10 +120,34 @@ describe("Jibimo IPG transport", () => {
 
   it.each([
     { trx: 9007199254740992, link },
+    { link },
+    { trx: "", link },
     { trx, link: "https://foreign.example/v2/ipg/redirect/ABC" },
     { trx, link, amount: amount + 100 },
   ])("holds invalid creation evidence as indeterminate", async (data) => {
     await expect(jibimoClient(config, async () => Response.json(data)).request(amount))
-      .rejects.toMatchObject({ outcome: "unknown" })
+      .rejects.toMatchObject({ outcome: "unknown", category: "invalid_response" })
+  })
+
+  it("extracts bodyless and partial 424 evidence on Inquiry and Verify", async () => {
+    const empty424 = async () => new Response(null, { status: 424 })
+    await expect(jibimoClient(config, empty424).inquire(trx)).rejects.toMatchObject({
+      status: 424,
+      category: "temporary_outage",
+      partialEvidence: undefined,
+    })
+
+    const mismatch424 = async () => Response.json({ tracking_id: "other_trx", amount: amount + 1 }, { status: 424 })
+    await expect(jibimoClient(config, mismatch424).verify(trx)).rejects.toMatchObject({
+      status: 424,
+      category: "temporary_outage",
+      partialEvidence: { trx: "other_trx", amount: amount + 1 },
+    })
+
+    const malformed424 = async () => new Response("not-json", { status: 424 })
+    await expect(jibimoClient(config, malformed424).inquire(trx)).rejects.toMatchObject({
+      status: 424,
+      partialEvidence: { invalid_supplied_field: true },
+    })
   })
 })

@@ -14,12 +14,20 @@ export function canRetrySepLinkRequest(evidence: {
   operation?: unknown
   outcome?: unknown
   http_status?: unknown
+  failure_category?: unknown
+  request_not_sent?: unknown
 }) {
   if (evidence.operation !== "request") return false
   if (evidence.outcome === "rejected") {
     return evidence.http_status === 401 || evidence.http_status === 403
   }
-  return evidence.outcome === "unknown"
+  return (
+    evidence.request_not_sent === true ||
+    evidence.failure_category === "timeout" ||
+    evidence.failure_category === "invalid_response" ||
+    evidence.http_status === 400 ||
+    evidence.http_status === 422
+  )
 }
 
 // Call under the cart admission lock. A completed creation failure can release

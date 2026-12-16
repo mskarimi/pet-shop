@@ -3,6 +3,7 @@ import { MathBN, Modules } from "@medusajs/framework/utils"
 import { ORDER_CANCELLATION_MODULE } from "../../modules/order-cancellation"
 import type OrderCancellationService from "../../modules/order-cancellation/service"
 import { type GatewayEvidence, SepGatewayError } from "../../modules/payment-sep/jibimo-client"
+import { SepTerminalDeferredError } from "../../modules/payment-sep/terminal-limiter"
 import { checkoutAdmissions } from "../cart/admission"
 import { withSepAttempt } from "../cart/start-fixture-sep"
 import { withOrderSettlement } from "./shipment-permission"
@@ -107,6 +108,25 @@ export async function reconcileSepFollowUp(container: MedusaContainer, id: strin
     const callId = claimed.call.id
     // A replacement worker may already have finalized a stale call as abandoned.
     if (state.active?.call_id !== callId || trx !== claimed.trx) return
+    if (failure instanceof SepTerminalDeferredError) {
+      const hadOperator = Boolean(state.operator)
+      const deferUntil = new Date(completedAt.getTime() + Math.max(1_000, failure.retryAfterMs))
+      const nextState: SepFollowUpState = {
+        ...state,
+        active: undefined,
+        automatic: state.automatic.filter((slot) => slot.call_id !== callId),
+      }
+      await admissions.finishSepGatewayCall(
+        callId,
+        { outcome: "deferred", defer_reason: failure.deferReason, request_not_sent: true, retry_after_ms: failure.retryAfterMs },
+        completedAt,
+        {
+          follow_up_control: nextState,
+          next_check_at: hadOperator ? deferUntil : new Date(Math.max(deferUntil.getTime(), automaticFollowUpAt(nextState, due)?.getTime() ?? 0)),
+        },
+      )
+      return
+    }
     const result = Date.parse(state.active.expires_at) <= completedAt.getTime()
       ? "abandoned" : failure?.category ?? interpret(attempt, evidence)
     const hadOperator = Boolean(state.operator)

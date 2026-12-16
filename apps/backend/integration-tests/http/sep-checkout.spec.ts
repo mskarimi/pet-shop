@@ -1,3 +1,4 @@
+import { reconcileSepPayment, signalSep } from "../../src/workflows/cart/reconcile-sep"
 import { SepGatewayError } from "../../src/modules/payment-sep/jibimo-client"
 import { reconcileFixtureSep, SEP_RETRY_LIMIT } from "../../src/workflows/cart/reconcile-fixture-sep"
 import { runSepReconciliation } from "../../src/jobs/reconcile-sep"
@@ -377,19 +378,23 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     })
   })
 
-  it("reuses a fixture SEP link and restricts the pending result to its owner", async () => {
+  it("issues one fixture SEP link and restricts the pending result to its owner", async () => {
     const owner = await customerFixture()
     const other = await customerFixture()
     const cart = await cartFixture(owner)
     const path = `/store/carts/${cart.id}/sep-payment`
     const quote_revision = await refreshQuote(cart.id, owner.token)
     const responses = await Promise.all([post(path, { quote_revision }, owner.token), post(path, { quote_revision }, owner.token)])
-    const [first, second] = await Promise.all(responses.map((response) => response.json()))
-    expect(responses.map(({ status }) => status)).toEqual([200, 200])
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409])
+    const first = await responses.find((response) => response.status === 200)!.json()
+    const second = await responses.find((response) => response.status === 409)!.json()
     expect(first).toMatchObject({ status: "ready", result_id: expect.any(String), payment_url: expect.any(String) })
-    expect(second).toEqual(first)
+    expect(second).toMatchObject({ attempt_id: first.result_id, code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: expect.any(Number) })
     const admissions = checkoutAdmissions(app.container)
-    expect(await admissions.listSepGatewayFixtures({ attempt_id: first.result_id })).toHaveLength(1)
+    const [issued] = await admissions.listSepGatewayFixtures({ attempt_id: first.result_id })
+    expect(await admissions.findSepTransactionClaim("fixture", issued.id)).toMatchObject({
+      attempt_id: first.result_id, purpose: "checkout", payable_link_key: expect.stringMatching(/^[a-f0-9]{64}$/),
+    })
 
     const resultUrl = `${app.baseUrl}/store/payment/results/${first.result_id}`
     const read = (token?: string) => fetch(resultUrl, {
@@ -408,13 +413,60 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     }
     const trx = new URL(first.payment_url).pathname.split("/").at(-1)
     const callback = `${app.baseUrl}/payment/gateways/sep/callback?trx=${trx}`
-    expect((await fetch(callback, { redirect: "manual" })).status).toBe(302)
+    const eventBus = app.container.resolve(Modules.EVENT_BUS)
+    const emit = eventBus.emit.bind(eventBus)
+    const dispatch = jest.spyOn(eventBus, "emit").mockImplementation(async (event, options) => {
+      if (!Array.isArray(event) && event.name === "sep.checkout.callback-received") {
+        throw new Error("Fixture event bus unavailable")
+      }
+      return emit(event, options)
+    })
+    try {
+      expect((await fetch(callback, { redirect: "manual" })).status).toBe(302)
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: "sep.checkout.callback-received" }))
+    } finally {
+      dispatch.mockRestore()
+    }
     const now = new Date()
     await reconcileFixtureSep(app.container, first.result_id, now)
     const deferred = await admissions.retrieveCheckoutAdmission(first.result_id)
     expect(deferred.next_check_at?.getTime()).toBeGreaterThan(now.getTime())
     expect((await fetch(callback, { redirect: "manual" })).status).toBe(302)
     expect((await admissions.retrieveCheckoutAdmission(first.result_id)).next_check_at).toEqual(deferred.next_check_at)
+    const otherCart = await cartFixture(other)
+    const otherQuote = await refreshQuote(otherCart.id, other.token)
+    const collision = jest.spyOn(admissions, "createSepGatewayFixtures")
+      .mockResolvedValueOnce(issued)
+      .mockResolvedValueOnce(issued)
+    try {
+      const otherCheckout = await post(`/store/carts/${otherCart.id}/sep-payment`, { quote_revision: otherQuote }, other.token)
+      expect(otherCheckout.status).toBe(409)
+      const blocked = await otherCheckout.json()
+      expect(blocked).toMatchObject({ code: "SEP_PAYMENT_ATTEMPT_BLOCKED" })
+      expect(blocked).not.toHaveProperty("payment_url")
+      expect(await admissions.retrieveCheckoutAdmission(blocked.attempt_id)).toMatchObject({
+        active: true, status: "review", gateway_transaction_id: null,
+      })
+
+      const wallet = await post("/store/wallet/top-up/initiate", {
+        amount, method: "sep", idempotency_key: `checkout_collision_${randomUUID()}`,
+      }, other.token)
+      expect(wallet.status).toBe(409)
+      const heldTopUp = await wallet.json()
+      expect(heldTopUp).toMatchObject({ code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: null })
+      expect(heldTopUp).not.toHaveProperty("payment")
+      const readTopUp = await fetch(`${app.baseUrl}/store/wallet/top-up/${heldTopUp.attempt_id}`, {
+        headers: { "x-publishable-api-key": publishableKey, Authorization: `Bearer ${other.token}` },
+      })
+      expect(await readTopUp.json()).toMatchObject({
+        top_up: { status: "processing", failure_reason: "transaction_claim_conflict", gateway_transaction_id: null },
+      })
+      expect(await admissions.findSepTransactionClaim("fixture", issued.id)).toMatchObject({
+        attempt_id: first.result_id, purpose: "checkout",
+      })
+    } finally {
+      collision.mockRestore()
+    }
     expect(await ordersFor(cart.id)).toHaveLength(0)
   })
 
@@ -484,8 +536,11 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const start1 = await post(`/store/carts/${cart1.id}/sep-payment`, { quote_revision: quote1 }, customer.token)
     expect(start1.status).toBe(200)
     const { result_id: settledId, payment_url: link1 } = await start1.json()
-    expect((await fetch(app.baseUrl + new URL(link1).pathname, { method: "POST", redirect: "manual" })).status).toBe(303)
-    await reconcileFixtureSep(app.container, settledId, new Date())
+    const pay1 = await fetch(app.baseUrl + new URL(link1).pathname, { method: "POST", redirect: "manual" })
+    expect(pay1.status).toBe(303)
+    const preSettled = await admissions.retrieveCheckoutAdmission(settledId)
+    await signalSep(app.container, preSettled.gateway_transaction_id!, true, preSettled.next_check_at ?? new Date())
+    await reconcileFixtureSep(app.container, settledId, (await admissions.retrieveCheckoutAdmission(settledId)).next_check_at ?? new Date())
     const settled = await admissions.retrieveCheckoutAdmission(settledId)
     expect(settled.order_id).toBeTruthy()
 
@@ -598,7 +653,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     try {
       const storePath = `/store/carts/${cart.id}/sep-payment`
       const quote_revision = await refreshQuote(cart.id, customer.token)
-      expect(await (await post(storePath, { quote_revision }, customer.token)).json()).toMatchObject({ status: "pending", payment_url: null })
+      expect(await (await post(storePath, { quote_revision }, customer.token)).json()).toMatchObject({ code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: null })
       const attempt = (await admissions.activeForCart(cart.id))!
       let checkAt = attempt.next_check_at!
       for (let poll = 0; poll <= SEP_RETRY_LIMIT; poll++) {
@@ -661,7 +716,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     try {
       expect((await providerList()).payment_providers).toEqual([expect.objectContaining({ id: SEP_PROVIDER_ID })])
       const quote_revision = await refreshQuote(cart.id, customer.token)
-      expect(await (await post(path, { quote_revision }, customer.token)).json()).toMatchObject({ status: "pending", payment_url: null })
+      expect(await (await post(path, { quote_revision }, customer.token)).json()).toMatchObject({ code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: null })
       const attempt = (await admissions.activeForCart(cart.id))!
       expect(attempt.gateway_request_started_at).not.toBeNull()
       expect(attempt.gateway_transaction_id).toBeNull()
@@ -672,17 +727,17 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       await reconcileFixtureSep(app.container, attempt.id, new Date())
       const recovered = await admissions.retrieveCheckoutAdmission(attempt.id)
       expect(recovered).toMatchObject({
-        gateway_transaction_id: expect.any(String), payment_session_id: expect.any(String), gateway_retry_count: 1,
+        gateway_transaction_id: expect.any(String), payment_session_id: expect.any(String), inquiry_slots_completed: 1,
       })
       const response = await post(path, {}, customer.token)
-      expect(response.status).toBe(200)
-      const resumed = await response.json()
-      expect(resumed).toMatchObject({ status: "ready", result_id: attempt.id })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toMatchObject({ code: "SEP_PAYMENT_ATTEMPT_BLOCKED", attempt_id: attempt.id })
       expect(fault).toHaveBeenCalledTimes(1)
       expect(await ordersFor(cart.id)).toHaveLength(0)
-      const paid = await fetch(app.baseUrl + new URL(resumed.payment_url).pathname, { method: "POST", redirect: "manual" })
-      expect((await fetch(app.baseUrl + paid.headers.get("location"), { redirect: "manual" })).status).toBe(302)
-      await reconcileFixtureSep(app.container, attempt.id, recovered.next_check_at!)
+      const paid = await fetch(app.baseUrl + new URL(recovered.gateway_link!).pathname, { method: "POST", redirect: "manual" })
+      expect(paid.status).toBe(303)
+      await signalSep(app.container, recovered.gateway_transaction_id!, true, recovered.next_check_at!)
+      await reconcileFixtureSep(app.container, attempt.id, (await admissions.retrieveCheckoutAdmission(attempt.id)).next_check_at!)
       const applied = await admissions.retrieveCheckoutAdmission(attempt.id)
       expect(applied).toMatchObject({ status: "applied", order_id: expect.any(String) })
       await reconcileFixtureSep(app.container, attempt.id, applied.follow_up_due_at!)
@@ -723,13 +778,106 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     expect(collection.payment_sessions).toHaveLength(1)
     const [session] = collection.payment_sessions!
     const retried = await post(path, {}, customer.token)
-    expect(retried.status).toBe(200)
-    expect(await retried.json()).toMatchObject({ result_id: attempt.id, status: "ready" })
+    expect(retried.status).toBe(409)
+    expect(await retried.json()).toMatchObject({ attempt_id: attempt.id, code: "SEP_PAYMENT_ATTEMPT_BLOCKED" })
     expect(await admissions.retrieveCheckoutAdmission(attempt.id)).toMatchObject({
       payment_session_id: session.id, gateway_transaction_id: attempt.gateway_transaction_id,
     })
     expect(await admissions.listSepGatewayFixtures({ attempt_id: attempt.id })).toHaveLength(1)
     expect(await ordersFor(cart.id)).toHaveLength(0)
+  })
+
+  it("allows evidence-backed legacy cancellation only through the dedicated checkout grant", async () => {
+    const customer = await customerFixture()
+    const cart = await cartFixture(customer)
+    const path = `/store/carts/${cart.id}/sep-payment`
+    const quote_revision = await refreshQuote(cart.id, customer.token)
+    const { result_id: id } = await (await post(path, { quote_revision }, customer.token)).json()
+    const admissions = checkoutAdmissions(app.container)
+    const attempt = await admissions.retrieveCheckoutAdmission(id)
+    await admissions.updateCheckoutAdmissions({ id, status: "review", next_check_at: null, link_issued_at: null, link_expires_at: null })
+    await admissions.updateSepGatewayFixtures({ id: attempt.gateway_transaction_id!, closed_at: new Date() })
+    const actor = await app.container.resolve(Modules.USER).createUsers({ email: `original-checkout-${randomUUID()}@example.test` })
+    const token = generateJwtToken({ actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture" },
+      { secret: "sep-test-jwt", expiresIn: "10m" })
+    const adminPath = `/admin/sep-attempts/${id}/original-resolution`
+    const oldGrant = process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
+    try {
+      process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS = ""
+      expect((await post(adminPath, { action: "recheck" }, token)).status).toBe(403)
+      process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS = actor.id
+      const rejected = {
+        action: "reject", decision_id: randomUUID(), evidence_call_id: "missing", reason: "Fixture closed unpaid",
+      }
+      expect((await post(adminPath, rejected, token)).status).toBe(409)
+      const recheck = await post(adminPath, { action: "recheck" }, token)
+      expect(recheck.status).toBe(200)
+      rejected.evidence_call_id = (await recheck.json()).evidence_call_id
+      const decisions = await Promise.all([post(adminPath, rejected, token), post(adminPath, rejected, token)])
+      expect(decisions.map((response) => response.status)).toEqual([204, 204])
+      expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({
+        status: "released", active: false, original_resolution: { actor_id: actor.id, ...rejected },
+      })
+      await admissions.updateSepGatewayCalls({
+        id: rejected.evidence_call_id, requested_at: new Date(Date.now() - 15_001),
+      })
+      await admissions.updateSepGatewayFixtures({
+        id: attempt.gateway_transaction_id!, paid_at: new Date(), verified_at: new Date(),
+      })
+      expect((await post(adminPath, { action: "recheck" }, token)).status).toBe(200)
+      expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({
+        status: "released", active: false, gateway_disputed_at: expect.any(Date),
+        original_resolution: { actor_id: actor.id, ...rejected },
+      })
+      expect(await ordersFor(cart.id)).toHaveLength(0)
+    } finally {
+      if (oldGrant === undefined) delete process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS = oldGrant
+    }
+  })
+
+  it.each([false, true])("re-inquires on the original checkout transaction after a failed Verify (worker loss=%s)", async (workerLoss) => {
+    const customer = await customerFixture()
+    const cart = await cartFixture(customer)
+    const quote_revision = await refreshQuote(cart.id, customer.token)
+    const response = await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision }, customer.token)
+    expect(response.status).toBe(200)
+    const { result_id: id } = await response.json()
+    const admissions = checkoutAdmissions(app.container)
+    const original = await admissions.retrieveCheckoutAdmission(id)
+    const now = original.next_check_at!
+    await admissions.updateCheckoutAdmissions({ id, callback_received_at: new Date(now.getTime() - 1) })
+    const evidence = { trx: original.gateway_transaction_id!, amount, terminal: null }
+    const inquire = jest.fn()
+      .mockResolvedValueOnce({ ...evidence, status: 0, state: 99 })
+      .mockResolvedValue({ ...evidence, status: 1, state: 100 })
+    const verify = jest.fn().mockRejectedValue(new SepGatewayError("unknown", 424, "temporary_outage"))
+    const finish = admissions.finishSepGatewayCall.bind(admissions)
+    if (workerLoss) {
+      const checkpoint = jest.spyOn(admissions, "finishSepGatewayCall").mockImplementation(async (...args) => {
+        if (args[1].http_status === 424) throw new Error("Worker interrupted before persisting Verify")
+        return finish(...args)
+      })
+      try {
+        await expect(reconcileSepPayment(app.container, id, now, { inquire, verify }))
+          .rejects.toThrow("Worker interrupted before persisting Verify")
+      } finally {
+        checkpoint.mockRestore()
+      }
+    } else {
+      await reconcileSepPayment(app.container, id, now, { inquire, verify })
+    }
+    const pending = await admissions.retrieveCheckoutAdmission(id)
+    expect(pending).toMatchObject({ inquiry_slots_completed: workerLoss ? 0 : 1, status: "reserved" })
+    await Promise.all([
+      reconcileSepPayment(app.container, id, pending.next_check_at!, { inquire, verify }),
+      reconcileSepPayment(app.container, id, pending.next_check_at!, { inquire, verify }),
+    ])
+    expect(inquire).toHaveBeenCalledTimes(2)
+    expect(inquire.mock.calls[1][0].gateway_transaction_id).toBe(evidence.trx)
+    expect(verify).toHaveBeenCalledTimes(1)
+    expect(await ordersFor(cart.id)).toHaveLength(1)
+    expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({ status: "applied", inquiry_slots_completed: workerLoss ? 1 : 2 })
   })
 
   it("persists retry backoff and exhausts the budget after gateway failures", async () => {
@@ -742,16 +890,22 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const admissions = checkoutAdmissions(app.container)
     const fault = jest.spyOn(admissions, "listSepGatewayFixtures").mockRejectedValue(new Error("fixture inquiry unavailable"))
     try {
-      let now = new Date()
+      const initial = await admissions.retrieveCheckoutAdmission(id)
+      let now = initial.next_check_at!
+      expect(initial.link_expires_at!.getTime() - initial.link_issued_at!.getTime()).toBe(600_000)
+      expect(now.getTime() - initial.link_issued_at!.getTime()).toBe(660_000)
+      await reconcileFixtureSep(app.container, id, new Date(now.getTime() - 1))
+      expect(fault).not.toHaveBeenCalled()
       for (let retry = 1; retry <= SEP_RETRY_LIMIT; retry++) {
-        await reconcileFixtureSep(app.container, id, now)
+        await Promise.all([reconcileFixtureSep(app.container, id, now), reconcileFixtureSep(app.container, id, now)])
         const attempt = await admissions.retrieveCheckoutAdmission(id)
-        expect(attempt).toMatchObject({ gateway_retry_count: retry, status: "reserved", active: true })
-        expect(attempt.next_check_at!.getTime()).toBe(now.getTime() + 60_000)
-        await reconcileFixtureSep(app.container, id, now)
-        now = attempt.next_check_at!
+        expect(attempt.inquiry_slots_completed).toBe(retry)
+        if (retry < SEP_RETRY_LIMIT) {
+          const [last] = await admissions.listSepGatewayCalls({ attempt_id: id }, { order: { completed_at: "DESC" }, take: 1 })
+          expect(attempt.next_check_at!.getTime() - last.completed_at!.getTime()).toBe(15_000)
+          now = attempt.next_check_at!
+        }
       }
-      await reconcileFixtureSep(app.container, id, now)
       expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({ status: "review", active: true, next_check_at: null })
       expect(fault).toHaveBeenCalledTimes(SEP_RETRY_LIMIT)
       expect(await ordersFor(cart.id)).toHaveLength(0)
@@ -761,36 +915,36 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     }
   })
 
-  it("keeps an unpaid link reserved after polling exhaustion and processes one late callback", async () => {
+  it("holds checkout for review after exhaustion and never opens a fourth slot on callback replay", async () => {
     const customer = await customerFixture()
     const cart = await cartFixture(customer)
     const path = `/store/carts/${cart.id}/sep-payment`
     const quote_revision = await refreshQuote(cart.id, customer.token)
-    const { result_id: id, payment_url: link } = await (await post(path, { quote_revision }, customer.token)).json()
+    const { result_id: id } = await (await post(path, { quote_revision }, customer.token)).json()
     const admissions = checkoutAdmissions(app.container)
-    let now = new Date()
     for (let slot = 0; slot < SEP_RETRY_LIMIT; slot++) {
-      await reconcileFixtureSep(app.container, id, now)
-      now = new Date(now.getTime() + 60_000)
+      const current = await admissions.retrieveCheckoutAdmission(id)
+      await reconcileSepPayment(app.container, id, current.next_check_at!, {
+        inquire: async () => null, verify: async () => null,
+      })
     }
     const before = await admissions.retrieveCheckoutAdmission(id)
-    expect(before).toMatchObject({ active: true, status: "reserved", next_check_at: null, gateway_disputed_at: null })
-    expect(await (await post(path, {}, customer.token)).json()).toMatchObject({ result_id: id, payment_url: link })
+    expect(before).toMatchObject({ active: true, status: "review", next_check_at: null })
+    expect(await (await post(path, {}, customer.token)).json()).toMatchObject({
+      attempt_id: id, code: "SEP_PAYMENT_ATTEMPT_BLOCKED", retry_wait_seconds: null,
+    })
     expect((await post(`/store/carts/${cart.id}/complete-with-store-credit`, {}, customer.token)).status).toBe(409)
-    const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
-    const callback = app.baseUrl + payment.headers.get("location")
-    await Promise.all(Array.from({ length: 5 }, () => fetch(callback, { redirect: "manual" })))
-    const callbackTime = new Date()
-    await Promise.all([reconcileFixtureSep(app.container, id, callbackTime), reconcileFixtureSep(app.container, id, callbackTime)])
-    expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({ status: "applied", gateway_retry_count: SEP_RETRY_LIMIT + 2 })
-    expect(await admissions.listSepGatewayCalls({ attempt_id: id, operation: "verify" })).toHaveLength(1)
-    expect(await admissions.listSepGatewayFixtures({ attempt_id: id })).toHaveLength(1)
-    expect(await ordersFor(cart.id)).toHaveLength(1)
-    expect(await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id })).toHaveLength(1)
+    const callback = app.baseUrl + `/payment/gateways/sep/callback?trx=${before.gateway_transaction_id}`
+    const callbacks = await Promise.all(Array.from({ length: 5 }, () => fetch(callback, { redirect: "manual" })))
+    expect(callbacks.every((response) => response.status === 302)).toBe(true)
+    expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({
+      status: "review", inquiry_slots_completed: 3, callback_received_at: expect.any(Date),
+    })
+    expect(await admissions.listSepGatewayCalls({ attempt_id: id })).toHaveLength(3)
+    expect(await ordersFor(cart.id)).toHaveLength(0)
   })
 
-
-  it("releases the reservation only on closure and no payment for the original fixture request", async () => {
+  it("releases an expired unpaid reservation and reprices the replacement", async () => {
     const customer = await customerFixture()
     const cart = await cartFixture(customer)
     const path = `/store/carts/${cart.id}/sep-payment`
@@ -798,20 +952,23 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const { result_id: id } = await (await post(path, { quote_revision: quote1 }, customer.token)).json()
     const admissions = checkoutAdmissions(app.container)
     const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
-    const now = new Date()
-    await reconcileFixtureSep(app.container, id, now)
+    const now = (await admissions.retrieveCheckoutAdmission(id)).next_check_at!
+    await reconcileFixtureSep(app.container, id, new Date(now.getTime() - 1))
     expect(await admissions.activeForCart(cart.id)).toMatchObject({ id })
-    await admissions.updateSepGatewayFixtures({ id: fixture.id, closed_at: now })
-    expect(await (await post(path, {}, customer.token)).json()).toMatchObject({ result_id: id, payment_url: null })
-    await reconcileFixtureSep(app.container, id, new Date(now.getTime() + 60_000))
+    expect(await (await post(path, {}, customer.token)).json()).toMatchObject({ attempt_id: id, code: "SEP_PAYMENT_ATTEMPT_BLOCKED" })
+    await reconcileFixtureSep(app.container, id, (await admissions.retrieveCheckoutAdmission(id)).next_check_at!)
     expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({
       active: false, status: "released", gateway_evidence: {
-        trx: fixture.id, original_request_closed: true, no_outstanding_payment: true,
+        trx: fixture.id, expired_unpaid: true, no_outstanding_payment: true,
       },
     })
     const quote2 = await refreshQuote(cart.id, customer.token)
     expect(await (await post(path, { quote_revision: quote2 }, customer.token)).json()).toMatchObject({ status: "ready", result_id: expect.not.stringMatching(id) })
     expect(await admissions.listSepGatewayFixtures({ attempt_id: id })).toHaveLength(1)
+    const read = await fetch(`${app.baseUrl}/store/payment/results/${id}`, {
+      headers: { "x-publishable-api-key": publishableKey, Authorization: `Bearer ${customer.token}` },
+    })
+    expect(await read.json()).toMatchObject({ status: "failed", message: expect.stringContaining("پایان رسید") })
     expect(await ordersFor(cart.id)).toHaveLength(0)
   })
 
@@ -914,7 +1071,8 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       const attempt = (await admissions.activeForCart(cart.id))!
       id = attempt.id
       const payment = await fetch(app.baseUrl + new URL(attempt.gateway_link!).pathname, { method: "POST", redirect: "manual" })
-      await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })
+      expect(payment.status).toBe(303)
+      await signalSep(app.container, attempt.gateway_transaction_id!, true, new Date())
       for (let failure = 0; failure < failures; failure++) {
         const current = await admissions.retrieveCheckoutAdmission(id)
         await expect(reconcileFixtureSep(app.container, id, new Date(Math.max(Date.now(), current.next_check_at!.getTime())))).rejects.toThrow("Binding interrupted")
@@ -923,7 +1081,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       fault.mockRestore()
     }
     const before = await admissions.retrieveCheckoutAdmission(id!)
-    expect(before).toMatchObject({ status: "verified", gateway_retry_count: 2, local_retry_count: failures,
+    expect(before).toMatchObject({ status: "verified", inquiry_slots_completed: 1, local_retry_count: failures,
       local_recovery_held: failures === 5, gateway_disputed_at: null, payment_session_id: null, confirmation_call_id: expect.any(String) })
     expect(await admissions.retrieveSepGatewayCall(before.confirmation_call_id!)).toMatchObject({
       operation: "verify", completed_at: before.verified_at, observation: { trx: before.gateway_transaction_id, state: 100 },
@@ -942,7 +1100,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     }
     await restartSepWorker(id!)
     const after = await admissions.retrieveCheckoutAdmission(id!)
-    expect(after).toMatchObject({ status: "applied", gateway_retry_count: 2, local_retry_count: failures, follow_up_due_at: before.follow_up_due_at })
+    expect(after).toMatchObject({ status: "applied", inquiry_slots_completed: 1, local_retry_count: failures, follow_up_due_at: before.follow_up_due_at })
     const payment = await app.container.resolve(Modules.PAYMENT).retrievePayment(after.payment_id!, { relations: ["captures"] })
     expect(payment.captures).toHaveLength(1)
     expect(await ordersFor(cart.id)).toHaveLength(1)
@@ -1057,8 +1215,11 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       const browser = await chromium.launch({ channel: "chrome" })
       try {
         const context = await browser.newContext()
-        await context.route("**/*", (route: { request(): { url(): string }; continue(): Promise<void>; abort(): Promise<void> }) =>
-          new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+        await context.route("**/*", (route: { request(): { url(): string }; continue(): Promise<void>; abort(): Promise<void> }) => {
+          const url = new URL(route.request().url())
+          const fixtureRedirect = url.origin === app.baseUrl && url.pathname.startsWith("/payment/gateways/sep/fixture/")
+          return url.origin === origin || fixtureRedirect ? route.continue() : route.abort()
+        })
         const page = await context.newPage()
         const url = `${origin}/payment-result?result_id=${encodeURIComponent(id)}`
         const useCart = (token: string, cartId: string) => context.addCookies([
@@ -1155,8 +1316,20 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         const prepared = await loadSepCart(app.container, staleCart.id)
         if (!prepared?.shipping_methods.length) await app.container.resolve(Modules.CART)
           .addShippingMethods(staleCart.id, [{ name: "Fixture shipping", shipping_option_id: freeShippingOptionId, amount: 0 }])
-        await page.getByRole("button", { name: "پرداخت و ثبت سفارش" }).click()
         const admissions = checkoutAdmissions(app.container)
+        const revision = await refreshQuote(staleCart.id, owner.token)
+        const issued = await post(`/store/carts/${staleCart.id}/sep-payment`, { quote_revision: revision }, owner.token)
+        expect(issued.status).toBe(200)
+        const { result_id: priorId } = await issued.json()
+        const prior = await admissions.retrieveCheckoutAdmission(priorId)
+
+        await pay.click()
+        await page.getByText(/پرداخت قبلی تا .* ثانیه دیگر بررسی می‌شود/).waitFor()
+        expect(new URL(page.url()).pathname).toBe("/account/checkout")
+        expect((await admissions.activeForCart(staleCart.id))?.id).toBe(priorId)
+
+        await reconcileFixtureSep(app.container, priorId, prior.next_check_at!)
+        await pay.click()
         for (let i = 0; i < 100; i++) {
           const attempt = await admissions.activeForCart(staleCart.id)
           if (attempt?.payment_session_id) break
@@ -1165,8 +1338,10 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         const attempt = await admissions.activeForCart(staleCart.id)
         if (!attempt) throw new Error(`Storefront did not initiate SEP: ${(await page.locator("main").innerText()).slice(-800)}`)
         expect(attempt).toMatchObject({
-          method: "sep", status: "reserved", gateway_transaction_id: expect.any(String), payment_session_id: expect.any(String),
+          id: expect.not.stringMatching(priorId), method: "sep", status: "reserved",
+          gateway_transaction_id: expect.any(String), payment_session_id: expect.any(String),
         })
+        await page.waitForURL(/\/payment\/gateways\/sep\/fixture\/sepfx_/)
         expect(await ordersFor(staleCart.id)).toHaveLength(0)
       } finally {
         await browser.close()
@@ -1178,7 +1353,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     }
   }, 120_000)
 
-  it.each([29, 30])("processes the fixture callback at %i minutes after payment", async (minutes) => {
+  it.each([29, 30])("processes the fixture callback at %i minutes after callback receipt", async (minutes) => {
     const customer = await customerFixture()
     const cart = await cartFixture(customer, minutes === 29 ? 3 : 1)
     const quote_revision = await refreshQuote(cart.id, customer.token)
@@ -1187,21 +1362,28 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const { result_id: id, payment_url: link } = await response.json()
     const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
     expect(payment.status).toBe(303)
+    const admissions = checkoutAdmissions(app.container)
+    const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
+    // Backdate only the fixture and callback clocks. The production-shaped gateway and
+    // callback routes above still create and pay the transaction.
+    const cbAt = new Date(Date.now() - 25 * 60 * 60_000)
+    await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: cbAt })
+    const now = new Date(cbAt.getTime() + minutes * 60_000)
+    await admissions.updateCheckoutAdmissions({ id, callback_received_at: cbAt, next_check_at: now })
+    await Promise.all([reconcileFixtureSep(app.container, id, now), reconcileFixtureSep(app.container, id, now)])
+    if (minutes === 30) {
+      const slot1 = await admissions.retrieveCheckoutAdmission(id)
+      expect(slot1).toMatchObject({ status: "reserved", inquiry_slots_completed: 1 })
+      await reconcileFixtureSep(app.container, id, slot1.next_check_at!)
+      const slot2 = await admissions.retrieveCheckoutAdmission(id)
+      await reconcileFixtureSep(app.container, id, slot2.next_check_at!)
+    }
     const callback = app.baseUrl + payment.headers.get("location")
     const callbacks = await Promise.all(Array.from({ length: 3 }, () => fetch(callback, { redirect: "manual" })))
     expect(callbacks.map(({ status }) => status)).toEqual([302, 302, 302])
     expect(new URL(callbacks[0].headers.get("location")!).searchParams.get("result_id")).toBe(id)
-    expect(await ordersFor(cart.id)).toHaveLength(0)
-    const admissions = checkoutAdmissions(app.container)
-    const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
-    // Backdate only the fixture clock. The production-shaped gateway and
-    // callback routes above still create and pay the transaction.
-    const paidAt = new Date(Date.now() - 25 * 60 * 60_000)
-    await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: paidAt })
-    const now = new Date(paidAt.getTime() + minutes * 60_000)
-    await admissions.updateCheckoutAdmissions({ id, next_check_at: now })
-    await Promise.all([reconcileFixtureSep(app.container, id, now), reconcileFixtureSep(app.container, id, now)])
     const attempt = await admissions.retrieveCheckoutAdmission(id)
+    expect(attempt.callback_received_at).toEqual(cbAt)
     expect(attempt.status).toBe(minutes === 29 ? "applied" : "review")
     expect(await ordersFor(cart.id)).toHaveLength(minutes === 29 ? 1 : 0)
     if (minutes === 29) {
@@ -1513,12 +1695,12 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const quote_revision = await refreshQuote(cart.id, customer.token)
     const { result_id: id, payment_url: link } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision }, customer.token)).json()
     const paid = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
-    await fetch(app.baseUrl + paid.headers.get("location"), { redirect: "manual" })
+    expect(paid.status).toBe(303)
     const admissions = checkoutAdmissions(app.container)
     const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
     const backdated = new Date(Date.now() - 25 * 60 * 60_000)
     await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: backdated })
-    await admissions.updateCheckoutAdmissions({ id, next_check_at: backdated })
+    await admissions.updateCheckoutAdmissions({ id, callback_received_at: backdated, next_check_at: backdated })
     await reconcileFixtureSep(app.container, id, backdated)
     const before = await admissions.retrieveCheckoutAdmission(id)
     const due = before.follow_up_due_at!
@@ -1650,11 +1832,11 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       const quote_revision = await refreshQuote(cart.id, customer.token)
       const { result_id: id, payment_url: link } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision }, customer.token)).json()
       const paid = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
-      await fetch(app.baseUrl + paid.headers.get("location"), { redirect: "manual" })
+      expect(paid.status).toBe(303)
       const [gateway] = await admissions.listSepGatewayFixtures({ attempt_id: id })
       const at = new Date(backdated + delay)
       await admissions.updateSepGatewayFixtures({ id: gateway.id, paid_at: at })
-      await admissions.updateCheckoutAdmissions({ id, next_check_at: at })
+      await admissions.updateCheckoutAdmissions({ id, callback_received_at: at, next_check_at: at })
       await reconcileFixtureSep(app.container, id, at)
       overdue.push(await admissions.retrieveCheckoutAdmission(id))
     }
@@ -1697,12 +1879,11 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const { result_id: id, payment_url: link } = await start.json()
     const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
     expect(payment.status).toBe(303)
-    expect((await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })).status).toBe(302)
     const admissions = checkoutAdmissions(app.container)
     const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
     const paidAt = new Date(Date.now() - 25 * 60 * 60_000)
     await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: paidAt })
-    await admissions.updateCheckoutAdmissions({ id, next_check_at: paidAt })
+    await admissions.updateCheckoutAdmissions({ id, callback_received_at: paidAt, next_check_at: paidAt })
     await reconcileFixtureSep(app.container, id, paidAt)
     const attempt = await admissions.retrieveCheckoutAdmission(id)
     expect(attempt.status).toBe("applied")
@@ -1759,7 +1940,11 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       expect((await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })).status).toBe(302)
       await reconcileFixtureSep(app.container, id, new Date())
       const admissions = checkoutAdmissions(app.container)
-      const attempt = await admissions.retrieveCheckoutAdmission(id)
+      let attempt = await admissions.retrieveCheckoutAdmission(id)
+      for (let retry = 0; attempt.status === "verified" && retry < 80; retry++) {
+        await wait(25)
+        attempt = await admissions.retrieveCheckoutAdmission(id)
+      }
       expect(attempt.status).toBe("applied")
       const [transaction] = await admissions.listSepGatewayFixtures({ attempt_id: id })
       const evidence = scenario === "missing" ? [] :
@@ -1876,7 +2061,6 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const { result_id: id, payment_url: link } = await start.json()
     const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
     expect(payment.status).toBe(303)
-    expect((await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })).status).toBe(302)
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-prepayment-${randomUUID()}@example.test` })
     const token = generateJwtToken(
       { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
@@ -1895,7 +2079,9 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     })
     const fulfillment = app.container.resolve(Modules.FULFILLMENT)
     const dispatch = jest.spyOn(fulfillment, "createFulfillment")
-    const completion = reconcileFixtureSep(app.container, id, new Date())
+    const startAttempt = await checkoutAdmissions(app.container).retrieveCheckoutAdmission(id)
+    await signalSep(app.container, startAttempt.gateway_transaction_id!, true, startAttempt.next_check_at ?? new Date())
+    const completion = reconcileFixtureSep(app.container, id, (await checkoutAdmissions(app.container).retrieveCheckoutAdmission(id)).next_check_at ?? new Date())
     try {
       await Promise.race([authorization, completion.then(() => { throw new Error("Checkout finished before authorization") })])
       const [link] = await ordersFor(cart.id)
@@ -2164,5 +2350,672 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const after = await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id })
     expect(after.filter(({ reference }) => reference === "order_cancellation")).toHaveLength(1)
     expect(Number((await customer.storeCredit.retrieveAccountStats({ account_id: customer.wallet.id })).balance)).toBe(amount)
+  })
+
+  it("applies the bank-error retry policy for 424/-4/-6, mixed errors, prior 99, conflicts, and existing financial effects (ORDER-9)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+
+    // 1. Two bodyless HTTP 424 responses on authenticated Inquiry for stored trx close eligible attempt as unpaid
+    const c1 = await customerFixture()
+    const cart1 = await cartFixture(c1)
+    const q1 = await refreshQuote(cart1.id, c1.token)
+    const { result_id: id1 } = await (await post(`/store/carts/${cart1.id}/sep-payment`, { quote_revision: q1 }, c1.token)).json()
+    const a1 = await admissions.retrieveCheckoutAdmission(id1)
+    const tStart1 = new Date(a1.link_issued_at!.getTime() + 60_000)
+    await admissions.updateCheckoutAdmissions({ id: id1, next_check_at: tStart1 })
+    const err424 = new SepGatewayError("unknown", 424, "temporary_outage")
+    const inquire424 = jest.fn().mockRejectedValue(err424)
+    await reconcileSepPayment(app.container, id1, tStart1, { inquire: inquire424, verify: jest.fn() })
+    const mid1 = await admissions.retrieveCheckoutAdmission(id1)
+    expect(mid1).toMatchObject({ active: true, status: "reserved", inquiry_slots_completed: 1 })
+    expect(mid1.next_check_at!.getTime()).toBeLessThan(a1.link_issued_at!.getTime() + 660_000)
+    await reconcileSepPayment(app.container, id1, mid1.next_check_at!, { inquire: inquire424, verify: jest.fn() })
+    expect(await admissions.retrieveCheckoutAdmission(id1)).toMatchObject({
+      active: false,
+      status: "released",
+      reconciliation_state: { bank_error_count: 2, terminal_outcome: "bank_error_unpaid" },
+    })
+    expect(await ordersFor(cart1.id)).toHaveLength(0)
+
+    // 2. Mixed qualifying errors (-4 then -6) close unpaid; conflicting 424 retains hold in review
+    const c2 = await customerFixture()
+    const cart2 = await cartFixture(c2)
+    const q2 = await refreshQuote(cart2.id, c2.token)
+    const { result_id: id2 } = await (await post(`/store/carts/${cart2.id}/sep-payment`, { quote_revision: q2 }, c2.token)).json()
+    const a2 = await admissions.retrieveCheckoutAdmission(id2)
+    const trx2 = a2.gateway_transaction_id!
+    const t2 = new Date(a2.link_issued_at!.getTime() + 60_000)
+    await admissions.updateCheckoutAdmissions({ id: id2, next_check_at: t2 })
+    const mixedAdapter = {
+      inquire: jest.fn()
+        .mockResolvedValueOnce({ trx: trx2, amount, terminal: null, status: 0, state: -4 })
+        .mockResolvedValueOnce({ trx: trx2, amount, terminal: null, status: 0, state: -6 }),
+      verify: jest.fn(),
+    }
+    await reconcileSepPayment(app.container, id2, t2, mixedAdapter)
+    const mid2 = await admissions.retrieveCheckoutAdmission(id2)
+    expect(mid2).toMatchObject({ active: true, status: "reserved", reconciliation_state: { bank_error_count: 1 } })
+    await reconcileSepPayment(app.container, id2, mid2.next_check_at!, mixedAdapter)
+    expect(await admissions.retrieveCheckoutAdmission(id2)).toMatchObject({
+      active: false, status: "released", reconciliation_state: { bank_error_count: 2, terminal_outcome: "bank_error_unpaid" },
+    })
+
+    // Conflicting 424 partial evidence retains hold in review
+    const cConflict = await customerFixture()
+    const cartConflict = await cartFixture(cConflict)
+    const qC = await refreshQuote(cartConflict.id, cConflict.token)
+    const { result_id: idC } = await (await post(`/store/carts/${cartConflict.id}/sep-payment`, { quote_revision: qC }, cConflict.token)).json()
+    const aC = await admissions.retrieveCheckoutAdmission(idC)
+    await reconcileSepPayment(app.container, idC, aC.next_check_at!, {
+      inquire: jest.fn().mockRejectedValue(
+        new SepGatewayError("unknown", 424, "temporary_outage", false, undefined, 0, { trx: "other_trx", amount }),
+      ),
+      verify: jest.fn(),
+    })
+    expect(await admissions.retrieveCheckoutAdmission(idC)).toMatchObject({
+      active: true, status: "review", gateway_disputed_at: expect.any(Date),
+    })
+
+    // 3. Prior 99 -> Verify bank error -> fresh Inquiry 99 -> 2nd Verify bank error closes unpaid
+    const c3 = await customerFixture()
+    const cart3 = await cartFixture(c3)
+    const q3 = await refreshQuote(cart3.id, c3.token)
+    const { result_id: id3 } = await (await post(`/store/carts/${cart3.id}/sep-payment`, { quote_revision: q3 }, c3.token)).json()
+    const a3 = await admissions.retrieveCheckoutAdmission(id3)
+    const trx3 = a3.gateway_transaction_id!
+    const t3 = new Date(a3.link_issued_at!.getTime() + 60_000)
+    const cbAt3 = new Date(t3.getTime() - 10_000)
+    await admissions.updateCheckoutAdmissions({ id: id3, callback_received_at: cbAt3, next_check_at: t3 })
+    const adapter3 = {
+      inquire: jest.fn().mockResolvedValue({ trx: trx3, amount, terminal: null, status: 0, state: 99 }),
+      verify: jest.fn()
+        .mockRejectedValueOnce(err424)
+        .mockResolvedValueOnce({ trx: trx3, amount, terminal: null, status: 0, state: -6 }),
+    }
+    await reconcileSepPayment(app.container, id3, t3, adapter3)
+    const mid3 = await admissions.retrieveCheckoutAdmission(id3)
+    expect(mid3).toMatchObject({ active: true, status: "reserved", reconciliation_state: { bank_error_count: 1 } })
+    await reconcileSepPayment(app.container, id3, mid3.next_check_at!, adapter3)
+    expect(adapter3.inquire).toHaveBeenCalledTimes(2)
+    expect(adapter3.verify).toHaveBeenCalledTimes(2)
+    expect(await admissions.retrieveCheckoutAdmission(id3)).toMatchObject({
+      active: false, status: "released", reconciliation_state: { bank_error_count: 2, terminal_outcome: "bank_error_unpaid" },
+    })
+
+    // 4. Existing financial effect blocks release on 2nd bank error and enters review
+    const c4 = await customerFixture()
+    const cart4 = await cartFixture(c4)
+    const q4 = await refreshQuote(cart4.id, c4.token)
+    const { result_id: id4 } = await (await post(`/store/carts/${cart4.id}/sep-payment`, { quote_revision: q4 }, c4.token)).json()
+    const a4 = await admissions.retrieveCheckoutAdmission(id4)
+    await admissions.updateCheckoutAdmissions({ id: id4, wallet_credit_transaction_id: "sc_existing_guard" })
+    await reconcileSepPayment(app.container, id4, a4.next_check_at!, { inquire: inquire424, verify: jest.fn() })
+    const mid4 = await admissions.retrieveCheckoutAdmission(id4)
+    await reconcileSepPayment(app.container, id4, mid4.next_check_at!, { inquire: inquire424, verify: jest.fn() })
+    expect(await admissions.retrieveCheckoutAdmission(id4)).toMatchObject({
+      active: true, status: "review", wallet_credit_transaction_id: "sc_existing_guard", gateway_disputed_at: expect.any(Date),
+    })
+  })
+
+  it("executes the full 5-slot sequence (3 ordinary with 3rd bank error, 1 bank retry < +11 0/0, 1 reserved fallback >= +11) and blocks replay/reopen (ORDER-10)", async () => {
+    const customer = await customerFixture()
+    const cart = await cartFixture(customer)
+    const quote_revision = await refreshQuote(cart.id, customer.token)
+    const { result_id: id } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision }, customer.token)).json()
+    const admissions = checkoutAdmissions(app.container)
+    const initial = await admissions.retrieveCheckoutAdmission(id)
+    const trx = initial.gateway_transaction_id!
+    const issuedAt = initial.link_issued_at!
+    const t1 = new Date(issuedAt.getTime() + 60_000)
+    await admissions.updateCheckoutAdmissions({ id, next_check_at: t1 })
+
+    const adapter = {
+      inquire: jest.fn()
+        // Slot 1: inconclusive timeout -> ordinary:2
+        .mockRejectedValueOnce(new SepGatewayError("unknown", undefined, "timeout"))
+        // Slot 2: inconclusive 503 -> ordinary:3
+        .mockRejectedValueOnce(new SepGatewayError("unknown", 503, "temporary_outage"))
+        // Slot 3: qualifying 424 with 25s Retry-After -> bank_error_retry:1
+        .mockRejectedValueOnce(new SepGatewayError("unknown", 424, "temporary_outage", false, undefined, 25_000))
+        // Slot 4 (bank_error_retry:1) before +11: matching 0/0 -> reserved_fallback:1 at +11
+        .mockResolvedValueOnce({ trx, amount, terminal: null, status: 0, state: 0 })
+        // Slot 5 (reserved_fallback:1) at +11: matching 0/0 -> expired_unpaid closure
+        .mockResolvedValueOnce({ trx, amount, terminal: null, status: 0, state: 0 }),
+      verify: jest.fn(),
+    }
+
+    await reconcileSepPayment(app.container, id, t1, adapter)
+    const after1 = await admissions.retrieveCheckoutAdmission(id)
+    expect(after1.inquiry_slots_completed).toBe(1)
+
+    const t2 = new Date(issuedAt.getTime() + 120_000)
+    await admissions.updateCheckoutAdmissions({ id, next_check_at: t2 })
+    await reconcileSepPayment(app.container, id, t2, adapter)
+    const after2 = await admissions.retrieveCheckoutAdmission(id)
+    expect(after2.inquiry_slots_completed).toBe(2)
+
+    const t3 = new Date(issuedAt.getTime() + 180_000)
+    await admissions.updateCheckoutAdmissions({ id, next_check_at: t3 })
+    await reconcileSepPayment(app.container, id, t3, adapter)
+    const after3 = await admissions.retrieveCheckoutAdmission(id)
+    expect(after3.inquiry_slots_completed).toBe(3)
+    expect(after3.next_check_at!.getTime()).toBeLessThan(issuedAt.getTime() + 660_000)
+    expect(after3.reconciliation_state).toMatchObject({
+      bank_error_count: 1,
+      pending_slot: { slot_id: "bank_error_retry:1", kind: "bank_error_retry" },
+    })
+
+    // Callback during bank_error_retry backoff cannot promote or reset deadline
+    const cbDuringBackoff = await fetch(`${app.baseUrl}/payment/gateways/sep/callback?trx=${trx}`, { redirect: "manual" })
+    expect(cbDuringBackoff.status).toBe(302)
+    expect((await admissions.retrieveCheckoutAdmission(id)).next_check_at!.getTime()).toBe(after3.next_check_at!.getTime())
+
+    // Run bank_error_retry:1 before +11 -> 0/0 retains hold and schedules single reserved_fallback:1 at +11
+    await reconcileSepPayment(app.container, id, after3.next_check_at!, adapter)
+    const after4 = await admissions.retrieveCheckoutAdmission(id)
+    expect(after4).toMatchObject({
+      active: true,
+      status: "reserved",
+      inquiry_slots_completed: 3,
+      unpaid_poll_observed: true,
+      reconciliation_state: {
+        bank_error_retry_finalized: true,
+        reserved_fallback_slot_id: "reserved_fallback:1",
+        pending_slot: { slot_id: "reserved_fallback:1", kind: "reserved_fallback" },
+      },
+    })
+    expect(after4.next_check_at!.getTime()).toBe(issuedAt.getTime() + 660_000)
+
+    // Simulate worker interruption on reserved_fallback:1 and reclaim once under the lock
+    await admissions.updateCheckoutAdmissions({
+      id,
+      inquiry_slot_started_at: after4.next_check_at!,
+      reconciliation_state: {
+        ...(after4.reconciliation_state as Record<string, unknown>),
+        active_slot: { slot_id: "reserved_fallback:1", kind: "reserved_fallback", started_at: after4.next_check_at!.toISOString(), reclaimed: false },
+      },
+    })
+    await Promise.all([
+      reconcileSepPayment(app.container, id, after4.next_check_at!, adapter),
+      reconcileSepPayment(app.container, id, after4.next_check_at!, adapter),
+    ])
+    const finalAttempt = await admissions.retrieveCheckoutAdmission(id)
+    expect(finalAttempt).toMatchObject({
+      active: false,
+      status: "released",
+      next_check_at: null,
+      inquiry_slots_completed: 3,
+      reconciliation_state: {
+        reserved_fallback_finalized: true,
+        terminal_outcome: "expired_unpaid",
+      },
+    })
+    expect((finalAttempt.reconciliation_state as { slots: unknown[] }).slots).toHaveLength(5)
+    expect(adapter.inquire).toHaveBeenCalledTimes(5)
+
+    // Subsequent callbacks / job calls cannot schedule another slot or reopen
+    await fetch(`${app.baseUrl}/payment/gateways/sep/callback?trx=${trx}`, { redirect: "manual" })
+    await reconcileSepPayment(app.container, id, new Date(issuedAt.getTime() + 720_000), adapter)
+    expect(adapter.inquire).toHaveBeenCalledTimes(5)
+    expect((await admissions.retrieveCheckoutAdmission(id)).status).toBe("released")
+  })
+
+  it("handles 502 SEP_PAYMENT_ISSUANCE_FAILED, open-attempt 409 blocked replay, and quote conflict 409 (ORDER-11)", async () => {
+    const customer = await customerFixture()
+    const cart = await cartFixture(customer)
+    const admissions = checkoutAdmissions(app.container)
+    const path = `/store/carts/${cart.id}/sep-payment`
+    const quote1 = await refreshQuote(cart.id, customer.token)
+
+    // 1. Fresh Request timeout -> 502 SEP_PAYMENT_ISSUANCE_FAILED, no payable URL, released hold
+    const timeoutSpy = jest.spyOn(admissions, "createSepGatewayFixtures")
+      .mockRejectedValueOnce(new SepGatewayError("unknown", undefined, "timeout"))
+    try {
+      const resTimeout = await post(path, { quote_revision: quote1 }, customer.token)
+      expect(resTimeout.status).toBe(502)
+      const bodyTimeout = await resTimeout.json()
+      expect(bodyTimeout.code).toBe("SEP_PAYMENT_ISSUANCE_FAILED")
+      expect(bodyTimeout.payment_url).toBeUndefined()
+      expect(await admissions.activeForCart(cart.id)).toBeUndefined()
+    } finally {
+      timeoutSpy.mockRestore()
+    }
+
+    // 2. Response missing usable trx -> 502 SEP_PAYMENT_ISSUANCE_FAILED, deliberate new submission succeeds
+    const invalidSpy = jest.spyOn(admissions, "createSepGatewayFixtures")
+      .mockRejectedValueOnce(new SepGatewayError("unknown", 200, "invalid_response"))
+    try {
+      const resInvalid = await post(path, { quote_revision: quote1 }, customer.token)
+      expect(resInvalid.status).toBe(502)
+      expect(await resInvalid.json()).toMatchObject({ code: "SEP_PAYMENT_ISSUANCE_FAILED" })
+      expect(await admissions.activeForCart(cart.id)).toBeUndefined()
+    } finally {
+      invalidSpy.mockRestore()
+    }
+
+    // 3. Quote conflict -> 409 CartQuoteConflictResponse with refreshed cart & quote_revision -> resubmit succeeds
+    const loadedCart = await loadSepCart(app.container, cart.id)
+    await app.container.resolve(Modules.CART).updateLineItems(loadedCart!.items![0].id, { unit_price: amount + 10_000 })
+    const resQuote = await post(path, { quote_revision: quote1 }, customer.token)
+    expect(resQuote.status).toBe(409)
+    const quoteConflict = await resQuote.json()
+    expect(quoteConflict).toMatchObject({
+      code: "cart_price_changed",
+      cart: expect.objectContaining({ id: cart.id, total: amount + 10_000 }),
+      current_total: amount + 10_000,
+      quote_revision: expect.any(String),
+    })
+
+    const resReady = await post(path, { quote_revision: quoteConflict.quote_revision }, customer.token)
+    expect(resReady.status).toBe(200)
+    const readyBody = await resReady.json()
+    expect(readyBody.status).toBe("ready")
+    expect(readyBody.payment_url).toBeTruthy()
+
+    // 4. Lost Store response / open attempt replay -> 409 SEP_PAYMENT_ATTEMPT_BLOCKED with original attempt_id, no second link
+    const resBlocked = await post(path, { quote_revision: quoteConflict.quote_revision }, customer.token)
+    expect(resBlocked.status).toBe(409)
+    const blockedBody = await resBlocked.json()
+    expect(blockedBody).toMatchObject({
+      code: "SEP_PAYMENT_ATTEMPT_BLOCKED",
+      attempt_id: readyBody.result_id,
+      retry_wait_seconds: expect.any(Number),
+    })
+    expect(await admissions.listSepGatewayFixtures({ attempt_id: readyBody.result_id })).toHaveLength(1)
+  })
+
+  it("maps 100/101 closure, -3/-7/102 negative outcomes, financial conflicts, and Admin recheck/Mark as unpaid eligibility (ORDER-12/13)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+    const actor = await app.container.resolve(Modules.USER).createUsers({ email: `order13-${randomUUID()}@example.test` })
+    const adminToken = generateJwtToken(
+      { actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture" },
+      { secret: "sep-test-jwt", expiresIn: "10m" },
+    )
+    const oldGrant = process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
+    process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS = actor.id
+
+    try {
+      // 1. -3 -> canceled, -7 -> failed with Verify-expiry message, 102 -> standard unpaid preserving state 102, each allows replacement
+      for (const [state, expectedResultStatus, msgPart] of [
+        [-3, "canceled", "لغو"],
+        [-7, "failed", "منقضی"],
+        [102, "failed", "ناموفق"],
+      ] as const) {
+        const customer = await customerFixture()
+        const cart = await cartFixture(customer)
+        const q = await refreshQuote(cart.id, customer.token)
+        const { result_id: id } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision: q }, customer.token)).json()
+        const attempt = await admissions.retrieveCheckoutAdmission(id)
+        const trx = attempt.gateway_transaction_id!
+        await reconcileSepPayment(app.container, id, attempt.next_check_at!, {
+          inquire: async () => ({ trx, amount, terminal: null, status: 0, state }),
+          verify: jest.fn(),
+        })
+        const closed = await admissions.retrieveCheckoutAdmission(id)
+        expect(closed).toMatchObject({ active: false, status: "released", gateway_evidence: { state } })
+        const resultRes = await fetch(`${app.baseUrl}/store/payment/results/${id}`, {
+          headers: { "x-publishable-api-key": publishableKey, Authorization: `Bearer ${customer.token}` },
+        })
+        expect(await resultRes.json()).toMatchObject({ status: expectedResultStatus, message: expect.stringContaining(msgPart) })
+        // Replacement succeeds on same cart
+        const q2 = await refreshQuote(cart.id, customer.token)
+        const replacement = await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision: q2 }, customer.token)
+        expect(replacement.status).toBe(200)
+        expect((await replacement.json()).result_id).not.toBe(id)
+      }
+
+      // 2. Matched 100/101 completes once with preserved claim; replay creates no duplicate order/capture
+      const cPaid = await customerFixture()
+      const cartPaid = await cartFixture(cPaid)
+      const qPaid = await refreshQuote(cartPaid.id, cPaid.token)
+      const { result_id: paidId } = await (await post(`/store/carts/${cartPaid.id}/sep-payment`, { quote_revision: qPaid }, cPaid.token)).json()
+      const paidAttempt = await admissions.retrieveCheckoutAdmission(paidId)
+      const paidTrx = paidAttempt.gateway_transaction_id!
+      await reconcileSepPayment(app.container, paidId, paidAttempt.next_check_at!, {
+        inquire: async () => ({ trx: paidTrx, amount, terminal: null, status: 1, state: 101 }),
+        verify: jest.fn(),
+      })
+      expect(await admissions.retrieveCheckoutAdmission(paidId)).toMatchObject({
+        status: "applied",
+        active: false,
+        order_id: expect.any(String),
+      })
+      expect((await admissions.findSepTransactionClaim("fixture", paidTrx))?.attempt_id).toBe(paidId)
+      expect(await ordersFor(cartPaid.id)).toHaveLength(1)
+
+      // 3. Admin Recheck makes Inquiry only (no Verify, keeps 99 in review) & Mark as unpaid eligibility disabled when closed
+      const cRev = await customerFixture()
+      const cartRev = await cartFixture(cRev)
+      const qRev = await refreshQuote(cartRev.id, cRev.token)
+      const { result_id: revId } = await (await post(`/store/carts/${cartRev.id}/sep-payment`, { quote_revision: qRev }, cRev.token)).json()
+      const revAttempt = await admissions.retrieveCheckoutAdmission(revId)
+      const revTrx = revAttempt.gateway_transaction_id!
+      await admissions.updateSepGatewayFixtures({ id: revTrx, paid_at: new Date() })
+      await admissions.updateCheckoutAdmissions({ id: revId, status: "review", next_check_at: null })
+
+      const verifySpy = jest.spyOn(admissions, "updateSepGatewayFixtures")
+      const recheckRes = await post(`/admin/sep-attempts/${revId}/original-resolution`, { action: "recheck" }, adminToken)
+      expect(recheckRes.status).toBe(200)
+      expect(await recheckRes.json()).toMatchObject({ outcome: "response", state: 99 })
+      expect(verifySpy).not.toHaveBeenCalled()
+      verifySpy.mockRestore()
+      expect(await admissions.retrieveCheckoutAdmission(revId)).toMatchObject({ status: "review", active: true })
+
+      const elig99 = await fetch(`${app.baseUrl}/admin/sep-attempts/${revId}/original-resolution`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+      expect(await elig99.json()).toMatchObject({
+        is_open_review: true,
+        can_recheck: true,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: null,
+      })
+
+      // Close attempt and verify recheck can stay available while can_mark_unpaid remains false
+      await admissions.updateCheckoutAdmissions({ id: revId, status: "released", active: false })
+      const eligClosed = await fetch(`${app.baseUrl}/admin/sep-attempts/${revId}/original-resolution`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      })
+      expect(await eligClosed.json()).toMatchObject({
+        is_open_review: false,
+        can_recheck: true,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: null,
+      })
+    } finally {
+      if (oldGrant === undefined) delete process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS = oldGrant
+    }
+  })
+
+  it("enforces checkout callback ownership claim (404 on missing/cross-flow), concurrent replay, altered query fields, and job overlap (ORDER-14)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+    const customer = await customerFixture()
+    const cart = await cartFixture(customer)
+    const q = await refreshQuote(cart.id, customer.token)
+    const { result_id: id } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision: q }, customer.token)).json()
+    const attempt = await admissions.retrieveCheckoutAdmission(id)
+    const trx = attempt.gateway_transaction_id!
+
+    // 1. Missing claim returns 404 before recording or dispatching
+    const noClaimRes = await fetch(`${app.baseUrl}/payment/gateways/sep/callback?trx=sepfx_MISSINGCLAIM`, { redirect: "manual" })
+    expect(noClaimRes.status).toBe(404)
+
+    // 2. Cross-flow wallet_top_up claim on checkout callback returns 404
+    const walletTrx = `sepfx_WTU${randomUUID().replace(/-/g, "").slice(0, 8)}`
+    await admissions.claimSepTransaction({
+      namespace: "fixture",
+      gateway_transaction_id: walletTrx,
+      purpose: "wallet_top_up",
+      attempt_id: `wtu_${randomUUID()}`,
+    })
+    const crossFlowRes = await fetch(`${app.baseUrl}/payment/gateways/sep/callback?trx=${walletTrx}`, { redirect: "manual" })
+    expect(crossFlowRes.status).toBe(404)
+
+    // 3. Race concurrent callbacks (with altered query fields) + scheduled job + duplicate event delivery
+    await admissions.updateSepGatewayFixtures({ id: trx, paid_at: new Date(), verified_at: new Date() })
+    const eventBus = app.container.resolve(Modules.EVENT_BUS)
+    const emitSpy = jest.spyOn(eventBus, "emit")
+    const cbUrl1 = `${app.baseUrl}/payment/gateways/sep/callback?trx=${trx}&status=0&state_code=-3&extra=tampered`
+    const cbUrl2 = `${app.baseUrl}/payment/gateways/sep/callback?trx=${trx}&amount=1`
+    const results = await Promise.all([
+      fetch(cbUrl1, { redirect: "manual" }),
+      fetch(cbUrl2, { redirect: "manual" }),
+      reconcileFixtureSep(app.container, id, new Date(Date.now() + 1_000)),
+    ])
+    expect([results[0].status, results[1].status]).toEqual([302, 302])
+    const callbackEvents = emitSpy.mock.calls.filter(([e]) => !Array.isArray(e) && e.name === "sep.checkout.callback-received")
+    expect(callbackEvents).toHaveLength(1)
+    emitSpy.mockRestore()
+
+    // Wait for completion and verify at most 1 order, 1 capture, no second slot or link
+    for (let i = 0; i < 40; i++) {
+      const current = await admissions.retrieveCheckoutAdmission(id)
+      if (current.status === "applied") break
+      await wait(50)
+    }
+    const applied = await admissions.retrieveCheckoutAdmission(id)
+    expect(applied).toMatchObject({ status: "applied", active: false, inquiry_slots_completed: 1 })
+    expect(await ordersFor(cart.id)).toHaveLength(1)
+    expect(await admissions.listSepGatewayFixtures({ attempt_id: id })).toHaveLength(1)
+
+    // Duplicate event signal and post-completion sequential replay cannot reopen or add slots
+    expect(await signalSep(app.container, trx, true, new Date())).toMatchObject({ id, dispatch: false })
+    const afterCb = await fetch(cbUrl1, { redirect: "manual" })
+    expect(afterCb.status).toBe(302)
+    expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({ status: "applied", inquiry_slots_completed: 1 })
+  })
+
+  it("enforces the callback-based 30-minute Verify window, suppression-to-Inquiry, missing callback review, replay immutability, and exact call order (ORDER-7)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+    const createAttempt = async () => {
+      const customer = await customerFixture()
+      const cart = await cartFixture(customer)
+      const q = await refreshQuote(cart.id, customer.token)
+      const { result_id: id } = await (await post(`/store/carts/${cart.id}/sep-payment`, { quote_revision: q }, customer.token)).json()
+      const attempt = await admissions.retrieveCheckoutAdmission(id)
+      return { customer, cart, attempt, id, trx: attempt.gateway_transaction_id! }
+    }
+
+    // 1. Before callback + 30m (-1ms) without paid_at -> Inquiry -> Verify in one slot -> applied (1 order, 1 capture)
+    const beforeCase = await createAttempt()
+    const cb1 = new Date(beforeCase.attempt.link_issued_at!.getTime() + 30_000)
+    await admissions.updateCheckoutAdmissions({ id: beforeCase.id, callback_received_at: cb1, next_check_at: cb1 })
+    const calls1: string[] = []
+    const tBefore = new Date(cb1.getTime() + 30 * 60_000 - 1)
+    await admissions.updateCheckoutAdmissions({ id: beforeCase.id, next_check_at: tBefore })
+    await reconcileSepPayment(app.container, beforeCase.id, tBefore, {
+      inquire: async () => {
+        calls1.push(`inquire:${beforeCase.trx}`)
+        return { trx: beforeCase.trx, amount, terminal: null, status: 0, state: 99 }
+      },
+      verify: async (trx) => {
+        calls1.push(`verify:${trx}`)
+        return { trx, amount, terminal: null, status: 1, state: 100 }
+      },
+    }, () => tBefore)
+    expect(calls1).toEqual([`inquire:${beforeCase.trx}`, `verify:${beforeCase.trx}`])
+    const appliedBefore = await admissions.retrieveCheckoutAdmission(beforeCase.id)
+    expect(appliedBefore).toMatchObject({ status: "applied", active: false, inquiry_slots_completed: 1 })
+    expect(await ordersFor(beforeCase.cart.id)).toHaveLength(1)
+    const beforePayment = await app.container.resolve(Modules.PAYMENT).retrievePayment(appliedBefore.payment_id!, { relations: ["captures"] })
+    expect(beforePayment.captures).toHaveLength(1)
+
+    // 2. Duplicate callbacks (sequential + concurrent) do NOT reset callback_received_at or extend 30m deadline;
+    //    at exactly cb + 30m and after cb + 30m, Verify is suppressed and post-deadline -7 / 100 outcomes apply.
+    for (const [offsetMs, postState] of [[0, -7], [1, 100]] as const) {
+      const caseRow = await createAttempt()
+      const firstCbAt = new Date(caseRow.attempt.link_issued_at!.getTime() + 20_000)
+      await signalSep(app.container, caseRow.trx, true, firstCbAt)
+      // Replay callbacks sequentially & concurrently 10m later via HTTP route
+      const cbPath = `${app.baseUrl}/payment/gateways/sep/callback?trx=${caseRow.trx}`
+      const replays = await Promise.all([
+        fetch(cbPath, { redirect: "manual" }),
+        fetch(cbPath, { redirect: "manual" }),
+      ])
+      expect(replays.map((r) => r.status)).toEqual([302, 302])
+      expect((await admissions.retrieveCheckoutAdmission(caseRow.id)).callback_received_at).toEqual(firstCbAt)
+
+      const boundaryNow = new Date(firstCbAt.getTime() + 30 * 60_000 + offsetMs)
+      await admissions.updateCheckoutAdmissions({ id: caseRow.id, next_check_at: boundaryNow })
+      const seq: string[] = []
+      const adapter = {
+        inquire: jest.fn(async () => {
+          seq.push(`inquire:${caseRow.trx}`)
+          if (seq.length === 1) return { trx: caseRow.trx, amount, terminal: null, status: 0, state: 99 }
+          return postState === -7
+            ? { trx: caseRow.trx, amount, terminal: null, status: 0, state: -7 }
+            : { trx: caseRow.trx, amount, terminal: null, status: 1, state: 100 }
+        }),
+        verify: jest.fn(async (trx: string) => {
+          seq.push(`verify:${trx}`)
+          return { trx, amount, terminal: null, status: 1, state: 100 }
+        }),
+      }
+      await reconcileSepPayment(app.container, caseRow.id, boundaryNow, adapter, () => boundaryNow)
+      expect(seq).toEqual([`inquire:${caseRow.trx}`])
+      expect(adapter.verify).not.toHaveBeenCalled()
+      const mid = await admissions.retrieveCheckoutAdmission(caseRow.id)
+      expect(mid).toMatchObject({
+        status: "reserved",
+        active: true,
+        inquiry_slots_completed: 1,
+        next_check_at: new Date(boundaryNow.getTime() + 15_000),
+      })
+      expect(await ordersFor(caseRow.cart.id)).toHaveLength(0)
+
+      await reconcileSepPayment(app.container, caseRow.id, mid.next_check_at!, adapter, () => mid.next_check_at!)
+      expect(seq).toEqual([`inquire:${caseRow.trx}`, `inquire:${caseRow.trx}`])
+      expect(adapter.verify).not.toHaveBeenCalled()
+      const done = await admissions.retrieveCheckoutAdmission(caseRow.id)
+      if (postState === -7) {
+        expect(done).toMatchObject({ status: "released", active: false, inquiry_slots_completed: 2 })
+        expect(await ordersFor(caseRow.cart.id)).toHaveLength(0)
+      } else {
+        expect(done).toMatchObject({ status: "applied", active: false, inquiry_slots_completed: 2 })
+        expect(await ordersFor(caseRow.cart.id)).toHaveLength(1)
+        const p = await app.container.resolve(Modules.PAYMENT).retrievePayment(done.payment_id!, { relations: ["captures"] })
+        expect(p.captures).toHaveLength(1)
+      }
+    }
+
+    // 3. Missing callback_received_at: state 99 goes to review without Verify; conclusive 100/101 and -7 still apply
+    const missingCb99 = await createAttempt()
+    const verifyMissingSpy = jest.fn()
+    await reconcileSepPayment(app.container, missingCb99.id, missingCb99.attempt.next_check_at!, {
+      inquire: async () => ({ trx: missingCb99.trx, amount, terminal: null, status: 0, state: 99, paid_at: new Date() }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await admissions.retrieveCheckoutAdmission(missingCb99.id)).toMatchObject({
+      status: "review", active: true, callback_received_at: null, next_check_at: null,
+    })
+    expect(await ordersFor(missingCb99.cart.id)).toHaveLength(0)
+
+    const missingCbPaid = await createAttempt()
+    await reconcileSepPayment(app.container, missingCbPaid.id, missingCbPaid.attempt.next_check_at!, {
+      inquire: async () => ({ trx: missingCbPaid.trx, amount, terminal: null, status: 1, state: 101 }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await admissions.retrieveCheckoutAdmission(missingCbPaid.id)).toMatchObject({ status: "applied", active: false })
+    expect(await ordersFor(missingCbPaid.cart.id)).toHaveLength(1)
+
+    const missingCbExpired = await createAttempt()
+    await reconcileSepPayment(app.container, missingCbExpired.id, missingCbExpired.attempt.next_check_at!, {
+      inquire: async () => ({ trx: missingCbExpired.trx, amount, terminal: null, status: 0, state: -7 }),
+      verify: verifyMissingSpy,
+    })
+    expect(verifyMissingSpy).not.toHaveBeenCalled()
+    expect(await admissions.retrieveCheckoutAdmission(missingCbExpired.id)).toMatchObject({ status: "released", active: false })
+    expect(await ordersFor(missingCbExpired.cart.id)).toHaveLength(0)
+
+    // 4. Deadline crossed BETWEEN Inquiry returning 99 and Verify dispatch:
+    //    (a) Remaining slot budget (slot 1): suppresses Verify, no immediate Inquiry, preserves backoff, next Inquiry (-7 & 101)
+    const crossRem = await createAttempt()
+    const cbRem = new Date(crossRem.attempt.link_issued_at!.getTime() + 10_000)
+    const boundaryRem = new Date(cbRem.getTime() + 30 * 60_000)
+    await admissions.updateCheckoutAdmissions({
+      id: crossRem.id,
+      callback_received_at: cbRem,
+      next_check_at: new Date(boundaryRem.getTime() - 1),
+      reconciliation_state: { backoff_until: new Date(boundaryRem.getTime() + 25_000).toISOString() },
+    })
+    let tickRem = 0
+    const remClock = () => {
+      tickRem += 1
+      return tickRem <= 2 ? new Date(boundaryRem.getTime() - 1) : boundaryRem
+    }
+    const remSeq: string[] = []
+    const remAdapter = {
+      inquire: jest.fn(async () => {
+        remSeq.push(`inquire:${crossRem.trx}`)
+        if (remSeq.length === 1) return { trx: crossRem.trx, amount, terminal: null, status: 0, state: 99 }
+        return { trx: crossRem.trx, amount, terminal: null, status: 1, state: 101 }
+      }),
+      verify: jest.fn(async (trx: string) => {
+        remSeq.push(`verify:${trx}`)
+        return { trx, amount, terminal: null, status: 1, state: 100 }
+      }),
+    }
+    await reconcileSepPayment(app.container, crossRem.id, new Date(boundaryRem.getTime() - 1), remAdapter, remClock)
+    expect(remSeq).toEqual([`inquire:${crossRem.trx}`])
+    expect(remAdapter.verify).not.toHaveBeenCalled()
+    const afterCrossRem = await admissions.retrieveCheckoutAdmission(crossRem.id)
+    expect(afterCrossRem).toMatchObject({
+      status: "reserved",
+      active: true,
+      inquiry_slots_completed: 1,
+      next_check_at: new Date(boundaryRem.getTime() + 25_000),
+    })
+    await reconcileSepPayment(app.container, crossRem.id, afterCrossRem.next_check_at!, remAdapter, () => afterCrossRem.next_check_at!)
+    expect(remSeq).toEqual([`inquire:${crossRem.trx}`, `inquire:${crossRem.trx}`])
+    expect(remAdapter.verify).not.toHaveBeenCalled()
+    expect(await admissions.retrieveCheckoutAdmission(crossRem.id)).toMatchObject({ status: "applied", inquiry_slots_completed: 2 })
+    expect(await ordersFor(crossRem.cart.id)).toHaveLength(1)
+
+    //    (b) Exhausted slot budget (slot 3): suppresses Verify, no immediate Inquiry, routes to review with hold retained
+    const crossExh = await createAttempt()
+    const cbExh = new Date(crossExh.attempt.link_issued_at!.getTime() + 10_000)
+    const boundaryExh = new Date(cbExh.getTime() + 30 * 60_000)
+    await admissions.updateCheckoutAdmissions({
+      id: crossExh.id,
+      callback_received_at: cbExh,
+      inquiry_slots_completed: 2,
+      next_check_at: new Date(boundaryExh.getTime() - 1),
+    })
+    let tickExh = 0
+    const exhClock = () => {
+      tickExh += 1
+      return tickExh <= 2 ? new Date(boundaryExh.getTime() - 1) : boundaryExh
+    }
+    const exhAdapter = {
+      inquire: jest.fn(async () => ({ trx: crossExh.trx, amount, terminal: null, status: 0, state: 99 })),
+      verify: jest.fn(),
+    }
+    await reconcileSepPayment(app.container, crossExh.id, new Date(boundaryExh.getTime() - 1), exhAdapter, exhClock)
+    expect(exhAdapter.inquire).toHaveBeenCalledTimes(1)
+    expect(exhAdapter.verify).not.toHaveBeenCalled()
+    expect(await admissions.retrieveCheckoutAdmission(crossExh.id)).toMatchObject({
+      status: "review",
+      active: true,
+      inquiry_slots_completed: 3,
+      next_check_at: null,
+    })
+    expect(await ordersFor(crossExh.cart.id)).toHaveLength(0)
+
+    // 5. Ambiguous Verify (connection loss) inside window -> next slot at +15s re-inquires same trx -> repeat 99 triggers Verify
+    const ambigCase = await createAttempt()
+    const cbAmbig = new Date(ambigCase.attempt.link_issued_at!.getTime() + 15_000)
+    await admissions.updateCheckoutAdmissions({ id: ambigCase.id, callback_received_at: cbAmbig, next_check_at: cbAmbig })
+    const ambigSeq: string[] = []
+    const ambigAdapter = {
+      inquire: jest.fn(async (row: { gateway_transaction_id: string | null }) => {
+        ambigSeq.push(`inquire:${row.gateway_transaction_id}`)
+        return { trx: ambigCase.trx, amount, terminal: null, status: 0, state: 99 }
+      }),
+      verify: jest.fn(async (trx: string) => {
+        ambigSeq.push(`verify:${trx}`)
+        if (ambigSeq.filter((s) => s.startsWith("verify:")).length === 1) {
+          throw new SepGatewayError("unknown", undefined, "connection")
+        }
+        return { trx, amount, terminal: null, status: 1, state: 100 }
+      }),
+    }
+    const tSlot1 = new Date(cbAmbig.getTime() + 60_000)
+    await admissions.updateCheckoutAdmissions({ id: ambigCase.id, next_check_at: tSlot1 })
+    await reconcileSepPayment(app.container, ambigCase.id, tSlot1, ambigAdapter, () => tSlot1)
+    const afterSlot1 = await admissions.retrieveCheckoutAdmission(ambigCase.id)
+    expect(afterSlot1.inquiry_slots_completed).toBe(1)
+    expect(afterSlot1.next_check_at!.getTime() - tSlot1.getTime()).toBe(Math.max(15_000, ambigCase.attempt.link_expires_at!.getTime() + 60_000 - tSlot1.getTime()))
+    await reconcileSepPayment(app.container, ambigCase.id, afterSlot1.next_check_at!, ambigAdapter, () => afterSlot1.next_check_at!)
+    expect(ambigSeq).toEqual([
+      `inquire:${ambigCase.trx}`,
+      `verify:${ambigCase.trx}`,
+      `inquire:${ambigCase.trx}`,
+      `verify:${ambigCase.trx}`,
+    ])
+    expect(await admissions.retrieveCheckoutAdmission(ambigCase.id)).toMatchObject({ status: "applied", inquiry_slots_completed: 2 })
+    expect(await ordersFor(ambigCase.cart.id)).toHaveLength(1)
   })
 })

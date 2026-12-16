@@ -137,8 +137,6 @@ describe("SEP cancellation through Store and Admin routes", () => {
     const { result_id: id, payment_url: link } = await initiation.json()
     const payment = await fetch(app.baseUrl + new URL(link).pathname, { method: "POST", redirect: "manual" })
     expect(payment.status).toBe(303)
-    const callback = await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })
-    expect(callback.status).toBe(302)
 
     const admissions = checkoutAdmissions(container)
     const [fixture] = await admissions.listSepGatewayFixtures({ attempt_id: id })
@@ -146,9 +144,15 @@ describe("SEP cancellation through Store and Admin routes", () => {
     const verifyAt = new Date(paidAt.getTime() + 60_000)
     if (pastFollowUp) {
       await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: paidAt })
-      await admissions.updateCheckoutAdmissions({ id, next_check_at: verifyAt })
+      await admissions.updateCheckoutAdmissions({ id, callback_received_at: paidAt, next_check_at: verifyAt })
+      await reconcileFixtureSep(container, id, verifyAt)
+      const callback = await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })
+      expect(callback.status).toBe(302)
+    } else {
+      const callback = await fetch(app.baseUrl + payment.headers.get("location"), { redirect: "manual" })
+      expect(callback.status).toBe(302)
+      await reconcileFixtureSep(container, id, verifyAt)
     }
-    await reconcileFixtureSep(container, id, verifyAt)
     let attempt = await admissions.retrieveCheckoutAdmission(id)
     expect(attempt.status).toBe("applied")
     if (pastFollowUp) {
