@@ -381,6 +381,25 @@ source "$repo/scripts/deploy/application/remote/release-state.sh"
 pre_deploy_backend_tag="$(release_state_live_service_tag backend "${BACKEND_IMAGE:-pet-shop-backend}" 2>/dev/null || true)"
 pre_deploy_cms_tag="$(release_state_live_service_tag cms "${CMS_IMAGE:-pet-shop-cms}" 2>/dev/null || true)"
 pre_deploy_storefront_tag="$(release_state_live_service_tag storefront "${STOREFRONT_IMAGE:-pet-shop-storefront}" 2>/dev/null || true)"
+# Docker builds compete with the live services for memory. On smaller hosts,
+# require both immediately available RAM and headroom for build-time spikes.
+assert_build_memory() {
+  local memory_total memory_available swap_available
+  read -r memory_total memory_available swap_available < <(
+    awk '/^MemTotal:/ { total=int($2/1024) } /^MemAvailable:/ { available=int($2/1024) }
+         /^SwapFree:/ { swap=int($2/1024) }
+         END { print total+0, available+0, swap+0 }' /proc/meminfo
+  )
+  if (( memory_available < 1536 )); then
+    echo "[BLOCKED] build memory: ${memory_available} MiB available RAM; require 1536 MiB" >&2
+    return 1
+  fi
+  if (( memory_total < 6144 && memory_available + swap_available < 5632 )); then
+    echo "[BLOCKED] build memory: ${memory_available} MiB available RAM and ${swap_available} MiB free swap; require 5632 MiB combined on hosts below 6 GiB RAM" >&2
+    return 1
+  fi
+  echo "[PASS] build memory headroom: ${memory_available} MiB available RAM, ${swap_available} MiB free swap"
+}
 available_mem_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)"
 [[ -n "$available_mem_mb" ]] || available_mem_mb="$(free -m | awk '/^Mem:/ {print $7}')"
 available_disk_mb="$(df -Pm "$root" | awk 'NR==2 {print $4}')"
@@ -391,6 +410,7 @@ echo '[INFO] Application preflight current Docker memory usage:'
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' || true
 [[ "$available_mem_mb" -ge 1024 ]] || { echo '[BLOCKED] available memory'; echo 'Required for: sequential production image build (minimum 1024 MiB available)' >&2; exit 1; }
 [[ "$available_disk_mb" -ge 8192 ]] || { echo '[BLOCKED] available disk'; echo 'Required for: sequential production image build (minimum 8192 MiB available)' >&2; exit 1; }
+[[ "$mode" == --preflight-only ]] || assert_build_memory
 echo '[PASS] resource preflight permits sequential source builds'
 preflight_backend_redis() {
   [[ -n "${REDIS_URL:-}" ]] || { echo '[BLOCKED] REDIS_URL'; echo 'Required for: authenticated private Medusa Redis connection' >&2; exit 1; }
@@ -423,6 +443,7 @@ compose_logged() {
   local step=$1
   shift
   local log="$root/logs/${step}.log"
+  if [[ "${1:-}" == build ]]; then assert_build_memory || return 1; fi
   install -m 0600 /dev/null "$log"
   if ! compose "$@" >"$log" 2>&1; then
     echo "[BLOCKED] ${step}"

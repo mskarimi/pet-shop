@@ -43,3 +43,5 @@ Release-provenance cleanup retains each application image family's current succe
 Application deployment favors convergence over speed. It establishes one strict SSH ControlMaster TCP connection and multiplexes transfer, remote execution, and validation over it. Admission retries are sequential and bounded; deployment never changes `sshd`, provider limits, or `MaxStartups`.
 
 Application image builds, database migrations, Redis/MinIO checks, service starts, and public HTTP checks are sequential. The deployer sets `COMPOSE_PARALLEL_LIMIT=1`, performs a lightweight memory/disk/Docker resource preflight before source builds, and blocks rather than starting resource-heavy concurrent work on an insufficient host. Redis remains Infrastructure-only.
+
+Before source builds, the deployment runner requires at least 1,536 MiB of available RAM. On hosts below 6 GiB of RAM, it also requires 5,632 MiB of combined available RAM and free swap. The runner checks again before each sequential image build. Provision swap separately as host configuration when needed. The deployment runner leaves swap and host memory settings under operator control.
