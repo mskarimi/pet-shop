@@ -551,7 +551,6 @@ if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'KAVENEGAR|SMS_PROVIDER
   echo '[FAIL] Storefront receives a backend OTP provider variable' >&2
   exit 1
 fi
-require '"WALLET_ADJUSTMENT_OPERATOR_IDS"' "$runtime_env" 'wallet adjustment operator IDs are part of protected Application runtime'
 require '"WALLET_TOP_UP_SEP_MIN_AMOUNT"' "$runtime_env" 'wallet SEP min amount is part of protected Application runtime'
 require '"WALLET_TOP_UP_SEP_MAX_AMOUNT"' "$runtime_env" 'wallet SEP max amount is part of protected Application runtime'
 require '"WALLET_TOP_UP_SEP_RATE_LIMIT_MAX"' "$runtime_env" 'wallet SEP rate limit max is part of protected Application runtime'
@@ -563,13 +562,12 @@ require 'WALLET_TOP_UP_SEP_MIN_AMOUNT: \$\{WALLET_TOP_UP_SEP_MIN_AMOUNT:-10000\}
 require 'WALLET_TOP_UP_SEP_MAX_AMOUNT: \$\{WALLET_TOP_UP_SEP_MAX_AMOUNT:-1000000000\}' "$compose" 'backend Compose passes wallet SEP max amount with default'
 require 'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX: \$\{WALLET_TOP_UP_SEP_RATE_LIMIT_MAX:-10\}' "$compose" 'backend Compose passes wallet SEP rate limit max with default'
 require 'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS: \$\{WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS:-600000\}' "$compose" 'backend Compose passes wallet SEP rate limit window with default'
-require 'WALLET_ADJUSTMENT_OPERATOR_IDS: \$\{WALLET_ADJUSTMENT_OPERATOR_IDS:-\}' "$compose" 'backend Compose passes wallet adjustment operator IDs'
 if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'WALLET_TOP_UP_SEP|WALLET_ADJUSTMENT_OPERATOR_IDS'; then
   echo '[FAIL] Storefront receives a backend wallet top-up SEP variable' >&2
   exit 1
 fi
-if rg -q 'WALLET_TOP_UP_SEP_.*ALLOWLIST|WALLET_TOP_UP_CUSTOMER_ALLOWLIST|SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS' "$runtime_env" "$compose"; then
-  echo '[FAIL] unexpected customer allowlist or deprecated wallet resolution operator list found in runtime or Compose configuration' >&2
+if rg -q 'WALLET_TOP_UP_SEP_.*ALLOWLIST|WALLET_TOP_UP_CUSTOMER_ALLOWLIST|SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS|WALLET_ADJUSTMENT_OPERATOR_IDS' "$runtime_env" "$compose"; then
+  echo '[FAIL] unexpected customer allowlist or deprecated wallet operator list found in runtime or Compose configuration' >&2
   exit 1
 fi
 
@@ -611,7 +609,6 @@ STRAPI_JWT_SECRET=jwt2
 STRAPI_ENCRYPTION_KEY=enc1
 WALLET_TOP_UP_SEP_LIVE_ADMISSION=true
 WALLET_TOP_UP_SEP_ADMISSION_PAUSED=false
-WALLET_ADJUSTMENT_OPERATOR_IDS=usr_fin_1,usr_fin_2
 WALLET_TOP_UP_SEP_MIN_AMOUNT=50000
 WALLET_TOP_UP_SEP_MAX_AMOUNT=2500000
 WALLET_TOP_UP_SEP_RATE_LIMIT_MAX=4
@@ -623,7 +620,10 @@ write_wtu_env
 node "$runtime_env" --render "$wtu_test_dir/synth.env" >"$wtu_test_dir/rendered.env"
 rg -Fx "WALLET_TOP_UP_SEP_LIVE_ADMISSION='true'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_LIVE_ADMISSION' >&2; exit 1; }
 rg -Fx "WALLET_TOP_UP_SEP_ADMISSION_PAUSED='false'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_ADMISSION_PAUSED' >&2; exit 1; }
-rg -Fx "WALLET_ADJUSTMENT_OPERATOR_IDS='usr_fin_1,usr_fin_2'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_ADJUSTMENT_OPERATOR_IDS' >&2; exit 1; }
+if rg -q '^WALLET_ADJUSTMENT_OPERATOR_IDS=' "$wtu_test_dir/rendered.env"; then
+  echo '[FAIL] runtime unexpectedly renders retired WALLET_ADJUSTMENT_OPERATOR_IDS' >&2
+  exit 1
+fi
 rg -Fx "WALLET_TOP_UP_SEP_MIN_AMOUNT='50000'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_MIN_AMOUNT' >&2; exit 1; }
 rg -Fx "WALLET_TOP_UP_SEP_MAX_AMOUNT='2500000'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_MAX_AMOUNT' >&2; exit 1; }
 rg -Fx "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX='4'" "$wtu_test_dir/rendered.env" >/dev/null || { echo '[FAIL] missing rendered WALLET_TOP_UP_SEP_RATE_LIMIT_MAX' >&2; exit 1; }
@@ -651,7 +651,6 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     'STORE_CORS: https://shop.example.test,https://www.shop.example.test' \
     'ADMIN_CORS: https://panel.example.test' \
     'AUTH_CORS: https://shop.example.test,https://www.shop.example.test,https://panel.example.test' \
-    'WALLET_ADJUSTMENT_OPERATOR_IDS: usr_fin_1,usr_fin_2' \
     'WALLET_TOP_UP_SEP_MIN_AMOUNT: "50000"' \
     'WALLET_TOP_UP_SEP_MAX_AMOUNT: "2500000"' \
     'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX: "4"' \
@@ -663,7 +662,7 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
       exit 1
     }
   done
-  for unforwarded_key in 'DB_NAME:' 'ENABLE_API_DOCS:' 'OTP_TTL_SECONDS:' 'STOREFRONT_PAYMENT_RESULT_URL:'; do
+  for unforwarded_key in 'DB_NAME:' 'ENABLE_API_DOCS:' 'OTP_TTL_SECONDS:' 'STOREFRONT_PAYMENT_RESULT_URL:' 'WALLET_ADJUSTMENT_OPERATOR_IDS:'; do
     if printf '%s\n' "$compose_resolved" | grep -Fq "$unforwarded_key"; then
       echo "[FAIL] compose unexpectedly forwards $unforwarded_key" >&2
       exit 1
@@ -676,8 +675,7 @@ for bad_wtu in \
   'WALLET_TOP_UP_SEP_MAX_AMOUNT=2000000000' \
   $'WALLET_TOP_UP_SEP_MIN_AMOUNT=500000\nWALLET_TOP_UP_SEP_MAX_AMOUNT=100000' \
   'WALLET_TOP_UP_SEP_RATE_LIMIT_MAX=0' \
-  'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS=abc' \
-  'WALLET_ADJUSTMENT_OPERATOR_IDS=usr_1,,usr_2'; do
+  'WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS=abc'; do
   write_wtu_env "$bad_wtu"
   if bad_out="$(node "$runtime_env" "$wtu_test_dir/synth.env" 2>&1)"; then
     echo "[FAIL] invalid wallet SEP runtime config accepted: $bad_wtu" >&2

@@ -15,5 +15,12 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   if (!query.success) {
     return res.status(400).json({ message: "Invalid wallet top-up query parameters." })
   }
-  return res.json(await listAdminWalletTopUps(req.scope, req.auth_context.actor_id, query.data))
+  return res.json(
+    await listAdminWalletTopUps(
+      req.scope,
+      req.auth_context.actor_id,
+      query.data,
+      req.auth_context.actor_type,
+    ),
+  )
 }

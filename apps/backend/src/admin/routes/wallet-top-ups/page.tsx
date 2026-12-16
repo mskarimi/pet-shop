@@ -90,7 +90,10 @@ export default function WalletTopUpsAdminPage() {
       setOpenSummaryInput("")
       await queryClient.invalidateQueries({ queryKey: ["admin-wallet-top-ups"] })
     },
-    onError: (err: Error) => setFeedback({ kind: "error", message: err.message }),
+    onError: (err: Error) => {
+      setFeedback({ kind: "error", message: err.message })
+      void queryClient.invalidateQueries({ queryKey: ["admin-wallet-top-ups"] })
+    },
   })
 
   const resolveMutation = useMutation({
@@ -127,7 +130,10 @@ export default function WalletTopUpsAdminPage() {
       setEvidenceInput("")
       await queryClient.invalidateQueries({ queryKey: ["admin-wallet-top-ups"] })
     },
-    onError: (err: Error) => setFeedback({ kind: "error", message: err.message }),
+    onError: (err: Error) => {
+      setFeedback({ kind: "error", message: err.message })
+      void queryClient.invalidateQueries({ queryKey: ["admin-wallet-top-ups"] })
+    },
   })
 
   const selectedTopUp = listQuery.data?.top_ups.find((item) => item.id === selectedTopUpId) ?? null
@@ -362,7 +368,8 @@ export default function WalletTopUpsAdminPage() {
 
           {!canAdjust && (
             <Alert variant="warning">
-              Your account does not have wallet financial adjustment authorization (`WALLET_ADJUSTMENT_OPERATOR_IDS`).
+              {listQuery.data?.adjustment_access_message ||
+                "Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) is required to open or resolve wallet discrepancy reviews."}
             </Alert>
           )}
 

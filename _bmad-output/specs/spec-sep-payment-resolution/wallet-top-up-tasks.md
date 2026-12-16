@@ -86,3 +86,16 @@ Post-migration checklist for TOPUP-15:
 - [ ] In each environment, compare effective Super Admin access with the approved inventory and confirm ordinary admins have no direct or inherited Super Admin access.
 
 Production rollout and role assignment require separate authorization.
+
+
+## Planned Medusa role-based wallet adjustments
+
+Move manual wallet discrepancy review and balance adjustments from `WALLET_ADJUSTMENT_OPERATOR_IDS` to a dedicated policy assignable through Medusa Admin. Super Admin inherits access through Medusa's wildcard. Keep this policy separate from the original SEP top-up recheck and unpaid policy and from checkout permissions.
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| TOPUP-18 | Register the Medusa wallet adjustment policy. Depends on TOPUP-15. | Register an idempotent policy with a descriptive label for opening and resolving wallet discrepancy reviews. An authorized role manager can assign and revoke it in **Settings → Roles**. Super Admin has access without an explicit assignment. Policy registration and rollout do not grant the policy to ordinary admins automatically. Inventory any existing environment-based operators and confirm intended role assignments before removing their legacy grant. |
+| TOPUP-19 | Enforce the policy in the wallet adjustment API and Admin UI. Depends on TOPUP-18. | Use the authenticated actor's current Medusa permissions to derive `can_adjust` and to authorize opening and resolving a discrepancy review. Return 403 for unauthorized direct requests. Show adjustment controls when authorized and identify the missing Medusa permission when access is denied. Preserve the existing `no_adjustment`, `credit`, and `debit` workflows, eligibility and insufficient-balance checks, idempotency, and audit records. Preserve the original top-up credit. An adjustment-only operator cannot recheck or mark unpaid without the separate policy, and a recheck-and-unpaid operator cannot adjust balances without the adjustment policy. Approve on the original SEP attempt remains exclusive to Super Admin. |
+| TOPUP-20 | Retire the environment grant and verify role management. Depends on TOPUP-19. | Remove `WALLET_ADJUSTMENT_OPERATOR_IDS` from enforcement, deployment inputs, Compose, templates and active guidance. Align Swagger and the generated OpenAPI snapshot with Medusa authorization. In isolation, grant and revoke the policy through Admin and verify both panel controls and direct API results on the next request in the same session. Cover Super Admin, adjustment-only, recheck-and-unpaid-only, and unprivileged actors. Use isolated ledger fixtures to verify one audited adjustment on replay and no partial debit on insufficient balance. |
+
+Production deployment and role assignments require separate authorization.

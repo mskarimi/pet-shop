@@ -1,6 +1,9 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
-import { isWalletAdjustmentOperator } from "../../../../../modules/wallet-top-up/config"
+import {
+  resolveWalletTopUpAdjustmentPermissions,
+  WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
+} from "../../../../../modules/wallet-top-up/adjustment-permissions"
 import {
   openWalletTopUpDiscrepancyInput,
   openWalletTopUpDiscrepancyReview,
@@ -8,8 +11,13 @@ import {
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
   const actorId = req.auth_context.actor_id
-  if (!isWalletAdjustmentOperator(actorId)) {
-    return res.status(403).json({ message: "Wallet financial adjustment permission required." })
+  const permissions = await resolveWalletTopUpAdjustmentPermissions(
+    req.scope,
+    actorId,
+    req.auth_context.actor_type,
+  )
+  if (!permissions.can_adjust) {
+    return res.status(403).json({ message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE })
   }
 
   const parsed = openWalletTopUpDiscrepancyInput.safeParse(req.body)

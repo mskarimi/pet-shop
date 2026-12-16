@@ -3,7 +3,10 @@ import { MathBN } from "@medusajs/framework/utils"
 import { z } from "zod"
 
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
-import { isWalletAdjustmentOperator } from "../../modules/wallet-top-up/config"
+import {
+  resolveWalletTopUpAdjustmentPermissions,
+  WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
+} from "../../modules/wallet-top-up/adjustment-permissions"
 import type WalletTopUpService from "../../modules/wallet-top-up/service"
 
 export const ADMIN_WALLET_TOP_UP_STATUSES = [
@@ -81,12 +84,14 @@ export type AdminWalletTopUpsResponse = {
   limit: number
   offset: number
   can_adjust: boolean
+  adjustment_access_message: string | null
 }
 
 export async function listAdminWalletTopUps(
   container: MedusaContainer,
   actorId: string | undefined,
   input: AdminWalletTopUpListQuery,
+  actorType?: string | null,
 ): Promise<AdminWalletTopUpsResponse> {
   const topUps = container.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
   const filters: Record<string, unknown> = {
@@ -176,11 +181,18 @@ export async function listAdminWalletTopUps(
     reviews: reviewsByTopUp.get(row.id) ?? [],
   }))
 
+  const permissions = await resolveWalletTopUpAdjustmentPermissions(
+    container,
+    actorId,
+    actorType,
+  )
+
   return {
     top_ups: items,
     count,
     limit: input.limit,
     offset: input.offset,
-    can_adjust: isWalletAdjustmentOperator(actorId),
+    can_adjust: permissions.can_adjust,
+    adjustment_access_message: permissions.can_adjust ? null : WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
   }
 }

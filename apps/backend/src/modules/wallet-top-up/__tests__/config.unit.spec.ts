@@ -9,7 +9,6 @@ import {
 } from "../../payment-sep/amount-policy"
 import {
   isWalletTopUpSepAdmissionOpen,
-  isWalletAdjustmentOperator,
   walletTopUpMethods,
   walletTopUpSepBounds,
   walletTopUpSepRateLimit,
@@ -29,8 +28,6 @@ describe("wallet top-up SEP config and projection", () => {
     "WALLET_TOP_UP_SEP_MAX_AMOUNT",
     "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX",
     "WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS",
-    "WALLET_ADJUSTMENT_OPERATOR_IDS",
-    "SEP_EVIDENCE_OPERATOR_IDS",
   ] as const
   const saved = new Map(keys.map((key) => [key, process.env[key]]))
 
@@ -94,14 +91,6 @@ describe("wallet top-up SEP config and projection", () => {
     expect(sepCheckoutApiAmountBounds()).toEqual(expectedApiBounds)
   })
 
-  it("separates wallet adjustment operators from SEP shipment/evidence operators", () => {
-    process.env.SEP_EVIDENCE_OPERATOR_IDS = "usr_shipment"
-    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = "usr_finance"
-    expect(isWalletAdjustmentOperator("usr_shipment")).toBe(false)
-    expect(isWalletAdjustmentOperator("usr_finance")).toBe(true)
-    expect(isWalletAdjustmentOperator(null)).toBe(false)
-  })
-
   it("projects only allowlisted customer fields and strips gateway secrets", () => {
     const projected = projectStoreWalletTopUp({
       id: "wtu_1",
@@ -135,7 +124,7 @@ describe("wallet top-up SEP config and projection", () => {
     })
   })
 
-  it("delivers synthetic runtime-env operator and limit overrides through backend Compose env mapping", () => {
+  it("delivers synthetic runtime-env limit overrides through backend Compose env mapping without legacy WALLET_ADJUSTMENT_OPERATOR_IDS", () => {
     const repoRoot = resolve(__dirname, "../../../../../..")
     const runtimeEnvScript = join(repoRoot, "scripts/deploy/application/runtime-env.mjs")
     const dir = mkdtempSync(join(tmpdir(), "wtu-sep-env-"))
@@ -181,7 +170,6 @@ describe("wallet top-up SEP config and projection", () => {
           "SEP_TERMINAL_CODE=123456",
           "WALLET_TOP_UP_SEP_LIVE_ADMISSION=true",
           "WALLET_TOP_UP_SEP_ADMISSION_PAUSED=false",
-          "WALLET_ADJUSTMENT_OPERATOR_IDS=usr_synth_finance",
           "WALLET_TOP_UP_SEP_MIN_AMOUNT=50000",
           "WALLET_TOP_UP_SEP_MAX_AMOUNT=2500000",
           "WALLET_TOP_UP_SEP_RATE_LIMIT_MAX=4",
@@ -212,14 +200,12 @@ describe("wallet top-up SEP config and projection", () => {
       process.env.PAYMENT_PROVIDER_MODE = renderedEnv.get("PAYMENT_PROVIDER_MODE")
       process.env.WALLET_TOP_UP_SEP_LIVE_ADMISSION = renderedEnv.get("WALLET_TOP_UP_SEP_LIVE_ADMISSION")
       process.env.WALLET_TOP_UP_SEP_ADMISSION_PAUSED = renderedEnv.get("WALLET_TOP_UP_SEP_ADMISSION_PAUSED")
-      process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = renderedEnv.get("WALLET_ADJUSTMENT_OPERATOR_IDS")
       process.env.WALLET_TOP_UP_SEP_MIN_AMOUNT = renderedEnv.get("WALLET_TOP_UP_SEP_MIN_AMOUNT")
       process.env.WALLET_TOP_UP_SEP_MAX_AMOUNT = renderedEnv.get("WALLET_TOP_UP_SEP_MAX_AMOUNT")
       process.env.WALLET_TOP_UP_SEP_RATE_LIMIT_MAX = renderedEnv.get("WALLET_TOP_UP_SEP_RATE_LIMIT_MAX")
       process.env.WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS = renderedEnv.get("WALLET_TOP_UP_SEP_RATE_LIMIT_WINDOW_MS")
 
-      expect(isWalletAdjustmentOperator("usr_synth_finance")).toBe(true)
-      expect(isWalletAdjustmentOperator("usr_other")).toBe(false)
+      expect(renderedEnv.has("WALLET_ADJUSTMENT_OPERATOR_IDS")).toBe(false)
       expect(walletTopUpSepBounds()).toEqual({ minAmount: 50_000, maxAmount: 2_500_000 })
       expect(walletTopUpSepRateLimit()).toEqual({ maxRequests: 4, windowMs: 120_000 })
       expect(isWalletTopUpSepAdmissionOpen()).toBe(true)

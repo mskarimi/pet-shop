@@ -206,4 +206,41 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
       can_recover_ownership: false,
     }, checkoutGetSchema, components)).toBe(true)
   })
+
+  it("documents Medusa RBAC authorization on wallet adjustment endpoints without retired WALLET_ADJUSTMENT_OPERATOR_IDS", () => {
+    const listOp = doc.paths["/admin/wallet-top-ups"].get as unknown as {
+      description: string
+      responses: Record<string, { content?: Record<string, { schema: JsonSchema }> }>
+    }
+    const listSchema = listOp.responses["200"].content!["application/json"].schema
+    const openOp = doc.paths["/admin/wallet-top-ups/{id}/discrepancy-reviews"].post as unknown as {
+      description: string
+    }
+    const resolveOp = doc.paths["/admin/wallet-top-ups/{id}/discrepancy-reviews/{review_id}/resolve"].post as unknown as {
+      description: string
+    }
+
+    expect(listOp.description).toContain("wallet_top_up_adjustment:review_and_adjust")
+    expect(openOp.description).toContain("wallet_top_up_adjustment:review_and_adjust")
+    expect(resolveOp.description).toContain("wallet_top_up_adjustment:review_and_adjust")
+    expect(JSON.stringify(doc)).not.toContain("WALLET_ADJUSTMENT_OPERATOR_IDS")
+
+    expect(matchesSchema({
+      top_ups: [],
+      count: 0,
+      limit: 25,
+      offset: 0,
+      can_adjust: true,
+      adjustment_access_message: null,
+    }, listSchema, components)).toBe(true)
+
+    expect(matchesSchema({
+      top_ups: [],
+      count: 0,
+      limit: 25,
+      offset: 0,
+      can_adjust: false,
+      adjustment_access_message: "Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) is required to open or resolve wallet discrepancy reviews.",
+    }, listSchema, components)).toBe(true)
+  })
 })

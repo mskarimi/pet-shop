@@ -14,6 +14,8 @@ import {
 } from "@medusajs/medusa/core-flows"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
 
+import { WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY } from "../../src/policies/wallet-top-up-adjustment"
+import { WALLET_ADJUSTMENT_PERMISSION_MESSAGE } from "../../src/modules/wallet-top-up/adjustment-permissions"
 import { WALLET_TOP_UP_RESOLUTION_POLICY_KEY } from "../../src/policies/wallet-top-up-resolution"
 import {
   WALLET_APPROVE_PERMISSION_MESSAGE,
@@ -917,13 +919,19 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     const customer = await createCustomer()
     const shipmentOperator = await createAdminUser()
     const walletOperator = await createAdminUser()
+    const adjustmentRole = await createRoleWithPolicies(`WalletAdjOps-${randomUUID()}`, [
+      WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+    ])
+    const unprivilegedRole = await createRoleWithPolicies(`ShipmentOps-${randomUUID()}`, [
+      "order:read",
+    ])
+    await grantUserRoles(shipmentOperator.id, [unprivilegedRole.id])
+    await grantUserRoles(walletOperator.id, [adjustmentRole.id])
     const topUps = topUpService()
     const storeCredit = storeCreditService()
 
     const oldSepOps = process.env.SEP_EVIDENCE_OPERATOR_IDS
-    const oldWalletOps = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
     process.env.SEP_EVIDENCE_OPERATOR_IDS = shipmentOperator.id
-    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = walletOperator.id
 
     try {
       // Seed a succeeded SEP top-up with 100,000 IRR credit.
@@ -943,7 +951,10 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       // Unauthorized operator (even with SEP_EVIDENCE_OPERATOR_IDS) gets 403 and can_adjust=false.
       const listUnauth = await adminFetch(`/admin/wallet-top-ups?q=${topUp.id}`, shipmentOperator.token)
       expect(listUnauth.status).toBe(200)
-      expect((await listUnauth.json()).can_adjust).toBe(false)
+      expect(await listUnauth.json()).toMatchObject({
+        can_adjust: false,
+        adjustment_access_message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
+      })
 
       const unauthOpen = await adminFetch(`/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews`, shipmentOperator.token, {
         method: "POST",
@@ -1148,8 +1159,6 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     } finally {
       if (oldSepOps === undefined) delete process.env.SEP_EVIDENCE_OPERATOR_IDS
       else process.env.SEP_EVIDENCE_OPERATOR_IDS = oldSepOps
-      if (oldWalletOps === undefined) delete process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
-      else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldWalletOps
     }
   })
 
@@ -1378,11 +1387,17 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     const topUps = topUpService()
     const shipmentOperator = await createAdminUser()
     const walletOperator = await createAdminUser()
+    const adjustmentRole = await createRoleWithPolicies(`WalletAdjLookup-${randomUUID()}`, [
+      WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+    ])
+    const unprivilegedRole = await createRoleWithPolicies(`ShipmentLookup-${randomUUID()}`, [
+      "order:read",
+    ])
+    await grantUserRoles(shipmentOperator.id, [unprivilegedRole.id])
+    await grantUserRoles(walletOperator.id, [adjustmentRole.id])
 
     const oldSepOps = process.env.SEP_EVIDENCE_OPERATOR_IDS
-    const oldWalletOps = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
     process.env.SEP_EVIDENCE_OPERATOR_IDS = shipmentOperator.id
-    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = walletOperator.id
 
     try {
       const targetCustomerId = `cus_old_${randomUUID().slice(0, 8)}`
@@ -1523,8 +1538,6 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     } finally {
       if (oldSepOps === undefined) delete process.env.SEP_EVIDENCE_OPERATOR_IDS
       else process.env.SEP_EVIDENCE_OPERATOR_IDS = oldSepOps
-      if (oldWalletOps === undefined) delete process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
-      else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldWalletOps
     }
   })
 
@@ -2230,6 +2243,11 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       "order:read",
       "product:read",
     ])
+    const adjustmentOnlyRole = await createRoleWithPolicies(`WalletAdjOnly-${randomUUID()}`, [
+      "order:read",
+      "product:read",
+      WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+    ])
     const operatorRole = await createRoleWithPolicies(`WalletResOps-${randomUUID()}`, [
       "order:read",
       "product:read",
@@ -2237,7 +2255,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
 
     const superAdmin = await createEmailPassAdminSession(["role_super_admin"], "sa")
     const ordinaryAdmin = await createEmailPassAdminSession([ordinaryOpsRole.id], "ordinary")
-    const adjustmentAdmin = await createEmailPassAdminSession([ordinaryOpsRole.id], "adjust")
+    const adjustmentAdmin = await createEmailPassAdminSession([adjustmentOnlyRole.id], "adjust")
     const walletOperator = await createEmailPassAdminSession([operatorRole.id], "wallet-op")
 
     // Confirm policy appears in Medusa assignable policies endpoint for Super Admin (both filtered and unpaginated)
@@ -2261,9 +2279,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     })
     expect(grantRes.status).toBe(200)
 
-    const oldWalletAdjustOps = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
     const oldLegacyResolutionOps = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
-    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = adjustmentAdmin.id
     process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = `${ordinaryAdmin.id},${adjustmentAdmin.id}`
 
     try {
@@ -2545,10 +2561,389 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       expect(revokedReject.status).toBe(403)
       expect(await revokedReject.json()).toEqual({ message: WALLET_RESOLUTION_PERMISSION_MESSAGE })
     } finally {
-      if (oldWalletAdjustOps === undefined) delete process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
-      else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldWalletAdjustOps
       if (oldLegacyResolutionOps === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
       else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldLegacyResolutionOps
+    }
+  })
+
+  it("enforces Medusa RBAC wallet adjustment policy, role isolation, same-session grant/revoke, legacy inventory rehearsal, and ledger safety (TOPUP-18/19/20)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const rbacService = app.container.resolve(Modules.RBAC)
+    const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
+
+    // TOPUP-18: Policy is registered, assignable by Super Admin, idempotent on re-sync, and does not alter existing roles.
+    const policyMap = await policyIdsForKeys([
+      WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+      WALLET_TOP_UP_RESOLUTION_POLICY_KEY,
+    ])
+    const adjustmentPolicyId = policyMap.get(WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY)
+    const resolutionPolicyId = policyMap.get(WALLET_TOP_UP_RESOLUTION_POLICY_KEY)
+    expect(adjustmentPolicyId).toBeTruthy()
+    expect(resolutionPolicyId).toBeTruthy()
+
+    const existingOrdinaryRole = await createRoleWithPolicies(`PreExistingOrdinary-${randomUUID()}`, [
+      "order:read",
+      "product:read",
+    ])
+    const preExistingAdmin = await createEmailPassAdminSession([existingOrdinaryRole.id], "preexisting")
+
+    await rbacService.syncRegisteredPolicies()
+    await rbacService.syncRegisteredPolicies()
+    expect(
+      (await policyIdsForKeys([WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY])).get(
+        WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+      ),
+    ).toBe(adjustmentPolicyId)
+
+    const { data: preExistingAfterSync } = await query.graph({
+      entity: "user",
+      fields: ["id", "rbac_roles.id", "rbac_roles.policies.key"],
+      filters: { id: preExistingAdmin.id },
+    })
+    const postSyncRoleIds = (preExistingAfterSync?.[0]?.rbac_roles ?? []).map((r: { id: string }) => r.id)
+    const postSyncPolicyKeys = (preExistingAfterSync?.[0]?.rbac_roles ?? []).flatMap(
+      (r: { policies?: Array<{ key: string }> }) => (r.policies ?? []).map((p) => p.key),
+    )
+    expect(postSyncRoleIds).toEqual([existingOrdinaryRole.id])
+    expect(postSyncPolicyKeys).not.toContain(WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY)
+
+    const superAdmin = await createEmailPassAdminSession(["role_super_admin"], "adj-sa")
+    const recheckRole = await createRoleWithPolicies(`RecheckOnly-${randomUUID()}`, [
+      "order:read",
+      WALLET_TOP_UP_RESOLUTION_POLICY_KEY,
+    ])
+    const recheckOnlyAdmin = await createEmailPassAdminSession([recheckRole.id], "adj-recheck-only")
+    const toggleRole = await createRoleWithPolicies(`AdjToggle-${randomUUID()}`, [
+      "order:read",
+      "product:read",
+    ])
+    const toggleAdmin = await createEmailPassAdminSession([toggleRole.id], "adj-toggle")
+    const unprivilegedRole = await createRoleWithPolicies(`AdjNone-${randomUUID()}`, [
+      "order:read",
+    ])
+    const unprivilegedAdmin = await createEmailPassAdminSession([unprivilegedRole.id], "adj-none")
+
+    // Confirm policy appears in Medusa assignable policies endpoint (filtered and unpaginated)
+    const assignableRes = await sessionFetch(
+      `/admin/rbac/policies/assignable?q=${encodeURIComponent(WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY)}`,
+      superAdmin.cookie,
+    )
+    expect(assignableRes.status).toBe(200)
+    const assignableBody = (await assignableRes.json()) as { policies: Array<{ id: string; key: string }> }
+    expect(
+      assignableBody.policies.some(
+        (p) => p.id === adjustmentPolicyId && p.key === WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+      ),
+    ).toBe(true)
+
+    const allAssignableRes = await sessionFetch("/admin/rbac/policies/assignable", superAdmin.cookie)
+    expect(allAssignableRes.status).toBe(200)
+    const allAssignableBody = (await allAssignableRes.json()) as { policies: Array<{ id: string; key: string }> }
+    expect(
+      allAssignableBody.policies.some(
+        (p) => p.id === adjustmentPolicyId && p.key === WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY,
+      ),
+    ).toBe(true)
+
+    // Seed two settled SEP wallet top-ups with 100,000 IRR original credit each.
+    const seedSettledTopUp = async () => {
+      const customer = await createCustomer()
+      const init = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+        method: "POST",
+        body: JSON.stringify({ amount: 100_000, method: "sep", idempotency_key: `rbac_adj_${randomUUID()}` }),
+      })
+      expect(init.status).toBe(200)
+      const { top_up: topUp, payment } = await init.json()
+      await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${payment.trx}`, { method: "POST", redirect: "manual" })
+      await signalWalletSepTopUp(app.container, payment.trx, true, new Date())
+      await reconcileFixtureWalletSep(app.container, topUp.id, (await topUps.retrieveWalletTopUp(topUp.id)).next_check_at!)
+      const settled = await topUps.retrieveWalletTopUp(topUp.id)
+      expect(settled.status).toBe("succeeded")
+      return settled
+    }
+
+    const topUpA = await seedSettledTopUp()
+    const topUpB = await seedSettledTopUp()
+    const originalCreditA = topUpA.store_credit_transaction_id!
+    const originalCreditB = topUpB.store_credit_transaction_id!
+
+    // TOPUP-18 & TOPUP-20: Legacy WALLET_ADJUSTMENT_OPERATOR_IDS env var is retired/ignored;
+    // rehearse inventorying legacy IDs against live Medusa roles before removing legacy grants.
+    const oldEnvAdjOps = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
+    const oldEnvSepOps = process.env.SEP_EVIDENCE_OPERATOR_IDS
+    const staleUserId = `usr_stale_${randomUUID().slice(0, 8)}`
+    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = [
+      superAdmin.id,
+      toggleAdmin.id,
+      unprivilegedAdmin.id,
+      staleUserId,
+    ].join(",")
+    process.env.SEP_EVIDENCE_OPERATOR_IDS = unprivilegedAdmin.id
+
+    try {
+      const legacyIds = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS.split(",").map((s) => s.trim()).filter(Boolean)
+      const { data: inventoriedUsers } = await query.graph({
+        entity: "user",
+        fields: ["id", "email", "rbac_roles.id", "rbac_roles.name", "rbac_roles.policies.key"],
+        filters: { id: legacyIds },
+      })
+      const userById = new Map(
+        (inventoriedUsers ?? []).map((u: { id: string; rbac_roles?: Array<{ id: string; policies?: Array<{ key: string }> }> }) => [u.id, u]),
+      )
+      // Super Admin covered via *:*; toggleAdmin/unprivilegedAdmin lack adjustment grant; staleUserId missing in DB
+      expect(
+        userById.get(superAdmin.id)?.rbac_roles?.some((r) => r.policies?.some((p) => p.key === "*:*")),
+      ).toBe(true)
+      expect(
+        userById.get(toggleAdmin.id)?.rbac_roles?.some((r) =>
+          r.policies?.some((p) => p.key === WALLET_TOP_UP_ADJUSTMENT_POLICY_KEY),
+        ),
+      ).toBe(false)
+      expect(userById.has(staleUserId)).toBe(false)
+
+      // Even with legacy env var populated, unprivilegedAdmin and toggleAdmin (before RBAC grant) are denied!
+      for (const actor of [unprivilegedAdmin, recheckOnlyAdmin, toggleAdmin]) {
+        const listRes = await sessionFetch(`/admin/wallet-top-ups?q=${topUpA.id}`, actor.cookie)
+        expect(listRes.status).toBe(200)
+        expect(await listRes.json()).toMatchObject({
+          can_adjust: false,
+          adjustment_access_message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
+        })
+
+        const openDenied = await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews`, actor.cookie, {
+          method: "POST",
+          body: JSON.stringify({ discrepancy_key: `denied_${randomUUID()}`, source: "admin_manual_review" }),
+        })
+        expect(openDenied.status).toBe(403)
+        expect(await openDenied.json()).toEqual({ message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE })
+      }
+
+      // Super Admin opens a review on topUpB without explicit policy assignment -> used to verify 403 on resolve too
+      const saOpenB = await sessionFetch(`/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ discrepancy_key: "sa_open_b", source: "admin_manual_review", summary: "Pre-opened review" }),
+      })
+      expect(saOpenB.status).toBe(200)
+      const reviewB = (await saOpenB.json()).review
+
+      for (const actor of [unprivilegedAdmin, recheckOnlyAdmin, toggleAdmin]) {
+        const resolveDenied = await sessionFetch(
+          `/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews/${reviewB.id}/resolve`,
+          actor.cookie,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              decision_type: "no_adjustment",
+              reason: "Must fail without adjustment policy",
+              evidence_reference: "REF-DENY-1",
+            }),
+          },
+        )
+        expect(resolveDenied.status).toBe(403)
+        expect(await resolveDenied.json()).toEqual({ message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE })
+      }
+
+      // Grant wallet adjustment policy to toggleRole while toggleAdmin's session is already open!
+      const grantRes = await sessionFetch(`/admin/rbac/roles/${toggleRole.id}/policies`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ policies: [adjustmentPolicyId] }),
+      })
+      expect(grantRes.status).toBe(200)
+
+      // Next request in SAME session sees can_adjust: true, adjustment_access_message: null
+      const grantedList = await sessionFetch(`/admin/wallet-top-ups?q=${topUpA.id}`, toggleAdmin.cookie)
+      expect(grantedList.status).toBe(200)
+      expect(await grantedList.json()).toMatchObject({
+        can_adjust: true,
+        adjustment_access_message: null,
+      })
+
+      // Adjustment-only operator CANNOT recheck, mark unpaid, or approve original SEP top-up
+      const adjElig = await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/original-resolution`, toggleAdmin.cookie)
+      expect(adjElig.status).toBe(200)
+      expect(await adjElig.json()).toMatchObject({
+        can_resolve: false,
+        has_resolution_permission: false,
+        has_approve_permission: false,
+      })
+      expect(
+        (
+          await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/original-resolution`, toggleAdmin.cookie, {
+            method: "POST",
+            body: JSON.stringify({ action: "recheck" }),
+          })
+        ).status,
+      ).toBe(403)
+      expect(
+        (
+          await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/original-resolution`, toggleAdmin.cookie, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "approve",
+              decision_id: randomUUID(),
+              evidence_call_id: "call_x",
+              reason: "Must fail",
+            }),
+          })
+        ).status,
+      ).toBe(403)
+
+      // Adjustment-only operator opens & resolves review on topUpA:
+      // 1) Insufficient balance debit (150,000 > 100,000) -> 409, no partial debit!
+      const openA = await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews`, toggleAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ discrepancy_key: "adj_debit_check", source: "bank_statement", summary: "Overcredit" }),
+      })
+      expect(openA.status).toBe(200)
+      const reviewA = (await openA.json()).review
+
+      const debitTooHigh = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews/${reviewA.id}/resolve`,
+        toggleAdmin.cookie,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_type: "debit",
+            amount: 150_000,
+            reason: "Exceeds balance",
+            evidence_reference: "RBAC-DEB-150",
+          }),
+        },
+      )
+      expect(debitTooHigh.status).toBe(409)
+      expect(
+        Number((await storeCredit.retrieveAccountStats({ account_id: topUpA.store_credit_account_id! })).balance),
+      ).toBe(100_000)
+
+      // Close insufficient-balance review without adjustment, then open a new review for valid 40,000 debit + replay.
+      const closeInsufficient = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews/${reviewA.id}/resolve`,
+        toggleAdmin.cookie,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_type: "no_adjustment",
+            reason: "Re-evaluated exact debit amount",
+            evidence_reference: "RBAC-NONE-1",
+          }),
+        },
+      )
+      expect(closeInsufficient.status).toBe(200)
+      expect((await closeInsufficient.json()).review.status).toBe("resolved_no_adjustment")
+
+      const openA2 = await sessionFetch(`/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews`, toggleAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ discrepancy_key: "adj_debit_valid", source: "bank_statement", summary: "Partial reversal" }),
+      })
+      expect(openA2.status).toBe(200)
+      const reviewA2 = (await openA2.json()).review
+
+      // 2) Valid debit (40,000) + replay -> exactly 1 audited adjustment transaction, original credit preserved!
+      const debitPayload = {
+        decision_type: "debit",
+        amount: 40_000,
+        reason: "Confirmed partial reversal",
+        evidence_reference: "RBAC-DEB-40",
+      }
+      const debitOk = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews/${reviewA2.id}/resolve`,
+        toggleAdmin.cookie,
+        { method: "POST", body: JSON.stringify(debitPayload) },
+      )
+      expect(debitOk.status).toBe(200)
+      const debitOkBody = await debitOk.json()
+      expect(debitOkBody.replayed).toBe(false)
+      expect(debitOkBody.review).toMatchObject({
+        status: "resolved_adjusted",
+        operator_id: toggleAdmin.id,
+      })
+
+      const debitReplay = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews/${reviewA2.id}/resolve`,
+        toggleAdmin.cookie,
+        { method: "POST", body: JSON.stringify(debitPayload) },
+      )
+      expect(debitReplay.status).toBe(200)
+      expect((await debitReplay.json()).replayed).toBe(true)
+
+      expect(
+        Number((await storeCredit.retrieveAccountStats({ account_id: topUpA.store_credit_account_id! })).balance),
+      ).toBe(60_000)
+      const txsA = await storeCredit.listAccountTransactions({ account_id: topUpA.store_credit_account_id! })
+      expect(txsA.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)).toHaveLength(1)
+      expect(txsA.filter((tx) => tx.reference === "wallet_top_up")).toHaveLength(1)
+      expect((await topUps.retrieveWalletTopUp(topUpA.id)).store_credit_transaction_id).toBe(originalCreditA)
+
+      // Super Admin resolves reviewB with credit (+25,000 IRR) without explicit wallet adjustment policy assignment
+      const saList = await sessionFetch(`/admin/wallet-top-ups?q=${topUpB.id}`, superAdmin.cookie)
+      expect(saList.status).toBe(200)
+      expect(await saList.json()).toMatchObject({ can_adjust: true, adjustment_access_message: null })
+
+      const saResolveB = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews/${reviewB.id}/resolve`,
+        superAdmin.cookie,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_type: "credit",
+            amount: 25_000,
+            reason: "Super Admin wildcard credit adjustment",
+            evidence_reference: "SA-CR-25",
+          }),
+        },
+      )
+      expect(saResolveB.status).toBe(200)
+      expect((await saResolveB.json()).review).toMatchObject({
+        status: "resolved_adjusted",
+        operator_id: superAdmin.id,
+      })
+      expect(
+        Number((await storeCredit.retrieveAccountStats({ account_id: topUpB.store_credit_account_id! })).balance),
+      ).toBe(125_000)
+      expect((await topUps.retrieveWalletTopUp(topUpB.id)).store_credit_transaction_id).toBe(originalCreditB)
+
+      // Revoke policy from toggleRole while toggleAdmin remains signed in -> NEXT request immediately denies!
+      const revokeRes = await sessionFetch(
+        `/admin/rbac/roles/${toggleRole.id}/policies/${adjustmentPolicyId}`,
+        superAdmin.cookie,
+        { method: "DELETE" },
+      )
+      expect(revokeRes.status).toBe(200)
+
+      const revokedList = await sessionFetch(`/admin/wallet-top-ups?q=${topUpB.id}`, toggleAdmin.cookie)
+      expect(revokedList.status).toBe(200)
+      expect(await revokedList.json()).toMatchObject({
+        can_adjust: false,
+        adjustment_access_message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE,
+      })
+
+      const revokedOpen = await sessionFetch(`/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews`, toggleAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ discrepancy_key: "after_revoke", source: "admin_manual_review" }),
+      })
+      expect(revokedOpen.status).toBe(403)
+      expect(await revokedOpen.json()).toEqual({ message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE })
+
+      const revokedResolve = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews/${reviewB.id}/resolve`,
+        toggleAdmin.cookie,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_type: "no_adjustment",
+            reason: "Must fail after revoke",
+            evidence_reference: "REVOKED-1",
+          }),
+        },
+      )
+      expect(revokedResolve.status).toBe(403)
+      expect(await revokedResolve.json()).toEqual({ message: WALLET_ADJUSTMENT_PERMISSION_MESSAGE })
+    } finally {
+      if (oldEnvAdjOps === undefined) delete process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
+      else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldEnvAdjOps
+      if (oldEnvSepOps === undefined) delete process.env.SEP_EVIDENCE_OPERATOR_IDS
+      else process.env.SEP_EVIDENCE_OPERATOR_IDS = oldEnvSepOps
     }
   })
 })

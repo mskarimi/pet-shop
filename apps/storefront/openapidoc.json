@@ -35706,7 +35706,7 @@
           "Admin API (custom)"
         ],
         "summary": "List wallet top-ups and discrepancy reviews",
-        "description": "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds WALLET_ADJUSTMENT_OPERATOR_IDS authorization.",
+        "description": "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*).",
         "parameters": [
           {
             "name": "q",
@@ -35766,7 +35766,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Paginated wallet top-ups list with discrepancy reviews and can_adjust flag.",
+            "description": "Paginated wallet top-ups list with discrepancy reviews, can_adjust flag, and adjustment_access_message.",
             "content": {
               "application/json": {
                 "schema": {
@@ -35776,7 +35776,8 @@
                     "count",
                     "limit",
                     "offset",
-                    "can_adjust"
+                    "can_adjust",
+                    "adjustment_access_message"
                   ],
                   "properties": {
                     "top_ups": {
@@ -35989,6 +35990,10 @@
                     },
                     "can_adjust": {
                       "type": "boolean"
+                    },
+                    "adjustment_access_message": {
+                      "type": "string",
+                      "nullable": true
                     }
                   }
                 }
@@ -36025,7 +36030,7 @@
           "Admin API (custom)"
         ],
         "summary": "Open a manual discrepancy review on a wallet top-up",
-        "description": "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Opens or deduplicates an active discrepancy review linked to the top-up.",
+        "description": "Requires Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*). Opens or deduplicates an active discrepancy review linked to the top-up.",
         "parameters": [
           {
             "name": "id",
@@ -36069,7 +36074,7 @@
             }
           },
           "403": {
-            "description": "Wallet financial adjustment permission required.",
+            "description": "Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -36088,7 +36093,7 @@
           "Admin API (custom)"
         ],
         "summary": "Resolve a wallet top-up discrepancy review",
-        "description": "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
+        "description": "Requires Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*). Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
         "parameters": [
           {
             "name": "id",
@@ -36140,7 +36145,7 @@
             }
           },
           "403": {
-            "description": "Wallet financial adjustment permission required.",
+            "description": "Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) required.",
             "content": {
               "application/json": {
                 "schema": {

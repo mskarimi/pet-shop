@@ -887,7 +887,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     return {
       tags: ["Wallet Top Up", "Admin API (custom)"],
       summary: "List wallet top-ups and discrepancy reviews",
-      description: "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds WALLET_ADJUSTMENT_OPERATOR_IDS authorization.",
+      description: "Database-filtered, bounded, deterministic Admin lookup of wallet top-ups (including attempts older than the latest 100), original loyalty credits, discrepancy review state, and whether the current admin user holds Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*).",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       parameters: [
         { name: "q", in: "query", required: false, description: "Exact top-up ID, customer ID, payment reference, gateway transaction ID, bank tracking code, or ledger credit transaction ID.", schema: { type: "string", minLength: 1, maxLength: 128 } },
@@ -897,18 +897,19 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       ],
       responses: {
         "200": {
-          description: "Paginated wallet top-ups list with discrepancy reviews and can_adjust flag.",
+          description: "Paginated wallet top-ups list with discrepancy reviews, can_adjust flag, and adjustment_access_message.",
           content: {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["top_ups", "count", "limit", "offset", "can_adjust"],
+                required: ["top_ups", "count", "limit", "offset", "can_adjust", "adjustment_access_message"],
                 properties: {
                   top_ups: { type: "array", items: topUpItemSchema },
                   count: { type: "integer", minimum: 0 },
                   limit: { type: "integer", minimum: 1, maximum: 50 },
                   offset: { type: "integer", minimum: 0 },
                   can_adjust: { type: "boolean" },
+                  adjustment_access_message: nullableString,
                 },
               },
             },
@@ -924,13 +925,13 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     return {
       tags: ["Wallet Top Up", "Admin API (custom)"],
       summary: "Open a manual discrepancy review on a wallet top-up",
-      description: "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Opens or deduplicates an active discrepancy review linked to the top-up.",
+      description: "Requires Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*). Opens or deduplicates an active discrepancy review linked to the top-up.",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       responses: {
         "200": { description: "Opened or existing active discrepancy review." },
         "400": createSchemaResponse("Invalid discrepancy review request.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
-        "403": createSchemaResponse("Wallet financial adjustment permission required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) required.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>
   }
@@ -939,13 +940,13 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     return {
       tags: ["Wallet Top Up", "Admin API (custom)"],
       summary: "Resolve a wallet top-up discrepancy review",
-      description: "Requires WALLET_ADJUSTMENT_OPERATOR_IDS authorization. Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
+      description: "Requires Medusa RBAC permission wallet_top_up_adjustment:review_and_adjust (or Super Admin *:*). Records no_adjustment or posts a separate idempotent credit/debit adjustment without altering the original top-up credit. Insufficient balance on debit leaves the case open without partial debit.",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       responses: {
         "200": { description: "Discrepancy review resolved or replayed identically." },
         "400": createSchemaResponse("Invalid resolution input.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
-        "403": createSchemaResponse("Wallet financial adjustment permission required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) required.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("Insufficient balance for debit or conflicting decision replay.", "#/components/schemas/ErrorResponse"),
       },
     } satisfies Partial<OpenApiOperation>

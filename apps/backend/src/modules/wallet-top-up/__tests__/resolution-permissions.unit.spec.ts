@@ -2,6 +2,10 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, WILDCARD } from "@medusajs/framework/utils"
 
 import {
+  WALLET_TOP_UP_ADJUSTMENT_OPERATION,
+  WALLET_TOP_UP_ADJUSTMENT_RESOURCE,
+} from "../../../policies/wallet-top-up-adjustment"
+import {
   WALLET_TOP_UP_RESOLUTION_OPERATION,
   WALLET_TOP_UP_RESOLUTION_POLICY_DESCRIPTION,
   WALLET_TOP_UP_RESOLUTION_POLICY_KEY,
@@ -35,6 +39,19 @@ describe("wallet top-up original resolution RBAC permissions", () => {
       evaluateWalletTopUpResolutionPolicies([
         { resource: "order", operation: "read" },
         { resource: "product", operation: "update" },
+      ]),
+    ).toEqual({
+      can_recheck_and_mark_unpaid: false,
+      can_approve: false,
+    })
+
+    expect(
+      evaluateWalletTopUpResolutionPolicies([
+        {
+          resource: WALLET_TOP_UP_ADJUSTMENT_RESOURCE,
+          operation: WALLET_TOP_UP_ADJUSTMENT_OPERATION,
+        },
+        { resource: WALLET_TOP_UP_ADJUSTMENT_RESOURCE, operation: WILDCARD },
       ]),
     ).toEqual({
       can_recheck_and_mark_unpaid: false,
