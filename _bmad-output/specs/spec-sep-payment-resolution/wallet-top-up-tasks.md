@@ -72,4 +72,17 @@ Use Medusa Admin role assignment for original SEP wallet top-up operations. Curr
 | TOPUP-16 | Enforce the policy in the wallet original-resolution API and render the corresponding controls in Wallet Top-ups. Depends on TOPUP-15. | Evaluate the authenticated actor's current Medusa permissions on the backend for eligibility and each mutation. An ordinary admin with the policy can run Recheck gateway and Mark as unpaid on eligible attempts. Approve is available only to Super Admin. Hide Approve from ordinary admins and return 403 for their direct approve requests, including when they hold the policy. Return 403 for any unauthorized mutation and show a wallet-resolution-specific access message when the actor cannot recheck or mark unpaid. Keep Recheck Inquiry-only. Mark as unpaid requires an open eligible attempt, fresh correlated unpaid evidence and an audited decision. Preserve existing approval safeguards and keep wallet balance adjustments and checkout resolution on their existing independent grants. |
 | TOPUP-17 | Replace the wallet resolution operator list and verify the Admin workflow. Depends on TOPUP-16. | Remove the wallet resolution ID list from runtime enforcement and release inputs. Document how an authorized Medusa role manager grants and revokes the policy through Admin. In isolation, grant it to one operator and confirm eligibility and API access for recheck and reject. Verify that the operator cannot approve through either the panel or the API. Verify that Super Admin can approve without an explicit wallet policy assignment when the existing approval safeguards pass. Revoke it and verify access is denied on the next request, including with an existing session. Cover a Super Admin without an explicit policy assignment, an ordinary admin without the policy, an adjustment-only admin, and a recheck-and-unpaid-only admin. Assert that the wallet resolution policy does not grant wallet balance adjustments and that the adjustment grant alone does not grant recheck, reject, or approve. Verify that operational eligibility and evidence checks still apply to Super Admin. Verify that role assignment preserves unrelated Admin access and that resolving an unpaid attempt records the actor and releases only the original hold without a ledger adjustment. Use fixtures for all provider responses. |
 
+### Expected Super Admin accounts
+
+| Environment | Expected Super Admin |
+| --- | --- |
+| Production | `admin@pawsland.ir` |
+| Local development (`pet-shop-backend`) | `admin@test.com` |
+
+Post-migration checklist for TOPUP-15:
+
+- [ ] Production: Before reopening public Admin access, confirm that the active `admin@pawsland.ir` account belongs to `role_super_admin`.
+- [ ] Local development: Confirm that the active `admin@test.com` account belongs to `role_super_admin` in the local development database.
+- [ ] In each environment, compare effective Super Admin access with the approved inventory and confirm ordinary admins have no direct or inherited Super Admin access.
+
 Production rollout and role assignment require separate authorization.
