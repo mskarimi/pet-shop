@@ -98,4 +98,23 @@ Move manual wallet discrepancy review and balance adjustments from `WALLET_ADJUS
 | TOPUP-19 | Enforce the policy in the wallet adjustment API and Admin UI. Depends on TOPUP-18. | Use the authenticated actor's current Medusa permissions to derive `can_adjust` and to authorize opening and resolving a discrepancy review. Return 403 for unauthorized direct requests. Show adjustment controls when authorized and identify the missing Medusa permission when access is denied. Preserve the existing `no_adjustment`, `credit`, and `debit` workflows, eligibility and insufficient-balance checks, idempotency, and audit records. Preserve the original top-up credit. An adjustment-only operator cannot recheck or mark unpaid without the separate policy, and a recheck-and-unpaid operator cannot adjust balances without the adjustment policy. Approve on the original SEP attempt remains exclusive to Super Admin. |
 | TOPUP-20 | Retire the environment grant and verify role management. Depends on TOPUP-19. | Remove `WALLET_ADJUSTMENT_OPERATOR_IDS` from enforcement, deployment inputs, Compose, templates and active guidance. Align Swagger and the generated OpenAPI snapshot with Medusa authorization. In isolation, grant and revoke the policy through Admin and verify both panel controls and direct API results on the next request in the same session. Cover Super Admin, adjustment-only, recheck-and-unpaid-only, and unprivileged actors. Use isolated ledger fixtures to verify one audited adjustment on replay and no partial debit on insufficient balance. |
 
-Production deployment and role assignments require separate authorization.
+### Wallet adjustment acceptance record
+
+| Task | Status | Evidence |
+| --- | --- | --- |
+| TOPUP-18 | Complete | The standalone Medusa adjustment policy is assignable in Settings → Roles. Super Admin inherits access. Policy registration and role separation passed in isolation. |
+| TOPUP-19 | Complete | The panel and both write endpoints enforce the current Medusa grant. Unauthorized mutations return HTTP 403. The adjustment policy is independent of original SEP payment resolution and checkout permissions. |
+| TOPUP-20 | Complete | The legacy environment grant was retired and OpenAPI regenerated. Admin UI grant and revoke passed in the same signed-in session. Backend authorization and all three adjustment decisions were verified locally. |
+
+Medusa Admin `admin@test.com` submitted each decision on a separate local test record. Balances and ledger entries were checked in local PostgreSQL.
+
+| Decision | Expected and observed result |
+| --- | --- |
+| No adjustment | The panel recorded `resolved_no_adjustment`. The test customer still had no credit account or ledger entries. |
+| Credit | A 25,000 IRR credit increased the balance from 100,000 to 125,000 IRR and added one adjustment entry. An exact replay returned HTTP 200 with `replayed: true`, the same entry ID, and no further balance change. |
+| Debit | A 40,000 IRR debit reduced the balance from 100,000 to 60,000 IRR and added one adjustment entry. An exact replay returned HTTP 200 with `replayed: true`, the same entry ID, and no further balance change. |
+| Insufficient balance | A 150,000 IRR debit against 100,000 IRR returned HTTP 409 and recorded `insufficient_balance`. The balance remained 100,000 IRR and no adjustment entry or transaction reference was created. |
+
+Both successful adjustments preserved the original top-up credit. The latest wallet HTTP run passed 19 tests with zero failures and one skipped Storefront browser test. The Medusa Admin checks ran separately. Credit replay coverage is in commit `ada3b6b`. Debit replay and insufficient-balance coverage are in `23c6f41`. All adjustment decisions and replays in this record used local test data.
+
+Production verification confirmed the deployed adjustment controls for Super Admin on `c7a04c4`. No production ledger mutation or live payment was used for this acceptance record.
