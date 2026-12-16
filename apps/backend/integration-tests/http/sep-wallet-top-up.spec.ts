@@ -1031,17 +1031,18 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       })
       const review2 = (await open2.json()).review
 
+      const debitPayload = {
+        decision_type: "debit",
+        amount: 150_000,
+        reason: "Reverse excess credit",
+        evidence_reference: "BANK-REV-150",
+      }
       const debitTooHigh = await adminFetch(
         `/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews/${review2.id}/resolve`,
         walletOperator.token,
         {
           method: "POST",
-          body: JSON.stringify({
-            decision_type: "debit",
-            amount: 150_000,
-            reason: "Reverse excess credit",
-            evidence_reference: "BANK-REV-150",
-          }),
+          body: JSON.stringify(debitPayload),
         },
       )
       expect(debitTooHigh.status).toBe(409)
@@ -1050,7 +1051,18 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       )
       const insufficientRev = await topUps.retrieveWalletTopUpDiscrepancyReview(review2.id)
       expect(insufficientRev.status).toBe("insufficient_balance")
+      expect(insufficientRev.decision_type).toBe("debit")
       expect(MathBN.convert(insufficientRev.approved_amount ?? 0).toNumber()).toBe(150_000)
+      expect(insufficientRev.decision_id).toMatch(/^wtuadj_/)
+      expect(insufficientRev.operator_id).toBe(walletOperator.id)
+      expect(insufficientRev.store_credit_transaction_id).toBeNull()
+      expect(insufficientRev.resolved_at).toBeNull()
+      const insufficientTxs = await storeCredit.listAccountTransactions({
+        account_id: settled.store_credit_account_id!,
+      })
+      expect(insufficientTxs).toHaveLength(1)
+      expect(insufficientTxs.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)).toHaveLength(0)
+      expect((await topUps.retrieveWalletTopUp(topUp.id)).store_credit_transaction_id).toBe(originalCreditId)
       const preservedDecisionId = insufficientRev.decision_id!
 
       // Credit 50,000 IRR so balance reaches 150,000 IRR, then simulate crash after debit commits!
@@ -1077,12 +1089,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           walletOperator.token,
           {
             method: "POST",
-            body: JSON.stringify({
-              decision_type: "debit",
-              amount: 150_000,
-              reason: "Reverse excess credit",
-              evidence_reference: "BANK-REV-150",
-            }),
+            body: JSON.stringify(debitPayload),
           },
         )
         expect(crashed.status).toBeGreaterThanOrEqual(400)
@@ -1097,12 +1104,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           walletOperator.token,
           {
             method: "POST",
-            body: JSON.stringify({
-              decision_type: "debit",
-              amount: 150_000,
-              reason: "Reverse excess credit",
-              evidence_reference: "BANK-REV-150",
-            }),
+            body: JSON.stringify(debitPayload),
           },
         ),
         adminFetch(
@@ -1110,21 +1112,60 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           walletOperator.token,
           {
             method: "POST",
-            body: JSON.stringify({
-              decision_type: "debit",
-              amount: 150_000,
-              reason: "Reverse excess credit",
-              evidence_reference: "BANK-REV-150",
-            }),
+            body: JSON.stringify(debitPayload),
           },
         ),
       ])
       expect(recoveredRes.status).toBe(200)
       expect(replayRes.status).toBe(200)
+      const recoveredBody = await recoveredRes.json()
+      const replayBody = await replayRes.json()
+      expect([recoveredBody.replayed, replayBody.replayed].sort()).toEqual([false, true])
+
       const resolvedRev = await topUps.retrieveWalletTopUpDiscrepancyReview(review2.id)
       expect(resolvedRev.status).toBe("resolved_adjusted")
       expect(resolvedRev.decision_id).toBe(preservedDecisionId)
       expect(resolvedRev.store_credit_transaction_id).toMatch(/^sc_trx_/)
+      for (const body of [recoveredBody, replayBody]) {
+        expect(body.review).toMatchObject({
+          id: review2.id,
+          status: "resolved_adjusted",
+          decision_type: "debit",
+          decision_id: preservedDecisionId,
+          store_credit_transaction_id: resolvedRev.store_credit_transaction_id,
+          operator_id: walletOperator.id,
+        })
+        expect(MathBN.convert(body.review.approved_amount).toNumber()).toBe(150_000)
+      }
+
+      // Sequential exact replay returns replayed=true with identical decision and debit ledger entry IDs.
+      const debitReplayRes = await adminFetch(
+        `/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews/${review2.id}/resolve`,
+        walletOperator.token,
+        {
+          method: "POST",
+          body: JSON.stringify(debitPayload),
+        },
+      )
+      expect(debitReplayRes.status).toBe(200)
+      const debitReplayBody = await debitReplayRes.json()
+      expect(debitReplayBody.replayed).toBe(true)
+      expect(debitReplayBody.review.id).toBe(review2.id)
+      expect(debitReplayBody.review.decision_id).toBe(preservedDecisionId)
+      expect(debitReplayBody.review.store_credit_transaction_id).toBe(resolvedRev.store_credit_transaction_id)
+      expect(debitReplayBody.review.operator_id).toBe(walletOperator.id)
+
+      expect(Number((await storeCredit.retrieveAccountStats({ account_id: settled.store_credit_account_id! })).balance)).toBe(0)
+      const postDebitTxs = await storeCredit.listAccountTransactions({
+        account_id: settled.store_credit_account_id!,
+      })
+      const debitAdjustmentTxs = postDebitTxs.filter(
+        (tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE && tx.reference_id === preservedDecisionId,
+      )
+      expect(debitAdjustmentTxs).toHaveLength(1)
+      expect(debitAdjustmentTxs[0].id).toBe(resolvedRev.store_credit_transaction_id)
+      expect(debitAdjustmentTxs[0].type).toBe("debit")
+      expect(Number(debitAdjustmentTxs[0].amount)).toBe(150_000)
 
       // Open a third review for credit adjustment (+20,000 IRR).
       const open3 = await adminFetch(`/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews`, walletOperator.token, {
@@ -2851,6 +2892,20 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       expect(
         Number((await storeCredit.retrieveAccountStats({ account_id: topUpA.store_credit_account_id! })).balance),
       ).toBe(100_000)
+      const insufficientRevA = await topUps.retrieveWalletTopUpDiscrepancyReview(reviewA.id)
+      expect(insufficientRevA.status).toBe("insufficient_balance")
+      expect(insufficientRevA.decision_type).toBe("debit")
+      expect(MathBN.convert(insufficientRevA.approved_amount ?? 0).toNumber()).toBe(150_000)
+      expect(insufficientRevA.decision_id).toMatch(/^wtuadj_/)
+      expect(insufficientRevA.operator_id).toBe(toggleAdmin.id)
+      expect(insufficientRevA.store_credit_transaction_id).toBeNull()
+      expect(insufficientRevA.resolved_at).toBeNull()
+      const insufficientTxsA = await storeCredit.listAccountTransactions({
+        account_id: topUpA.store_credit_account_id!,
+      })
+      expect(insufficientTxsA).toHaveLength(1)
+      expect(insufficientTxsA.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)).toHaveLength(0)
+      expect((await topUps.retrieveWalletTopUp(topUpA.id)).store_credit_transaction_id).toBe(originalCreditA)
 
       // Close insufficient-balance review without adjustment, then open a new review for valid 40,000 debit + replay.
       const closeInsufficient = await sessionFetch(
@@ -2891,9 +2946,14 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       const debitOkBody = await debitOk.json()
       expect(debitOkBody.replayed).toBe(false)
       expect(debitOkBody.review).toMatchObject({
+        id: reviewA2.id,
         status: "resolved_adjusted",
+        decision_type: "debit",
         operator_id: toggleAdmin.id,
       })
+      expect(MathBN.convert(debitOkBody.review.approved_amount).toNumber()).toBe(40_000)
+      expect(debitOkBody.review.decision_id).toMatch(/^wtuadj_/)
+      expect(debitOkBody.review.store_credit_transaction_id).toMatch(/^sc_trx_/)
 
       const debitReplay = await sessionFetch(
         `/admin/wallet-top-ups/${topUpA.id}/discrepancy-reviews/${reviewA2.id}/resolve`,
@@ -2901,13 +2961,26 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         { method: "POST", body: JSON.stringify(debitPayload) },
       )
       expect(debitReplay.status).toBe(200)
-      expect((await debitReplay.json()).replayed).toBe(true)
+      const debitReplayBody = await debitReplay.json()
+      expect(debitReplayBody.replayed).toBe(true)
+      expect(debitReplayBody.review.id).toBe(debitOkBody.review.id)
+      expect(debitReplayBody.review.decision_id).toBe(debitOkBody.review.decision_id)
+      expect(debitReplayBody.review.store_credit_transaction_id).toBe(
+        debitOkBody.review.store_credit_transaction_id,
+      )
+      expect(debitReplayBody.review.operator_id).toBe(toggleAdmin.id)
 
       expect(
         Number((await storeCredit.retrieveAccountStats({ account_id: topUpA.store_credit_account_id! })).balance),
       ).toBe(60_000)
       const txsA = await storeCredit.listAccountTransactions({ account_id: topUpA.store_credit_account_id! })
-      expect(txsA.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)).toHaveLength(1)
+      expect(txsA).toHaveLength(2)
+      const adjustmentTxsA = txsA.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)
+      expect(adjustmentTxsA).toHaveLength(1)
+      expect(adjustmentTxsA[0].id).toBe(debitOkBody.review.store_credit_transaction_id)
+      expect(adjustmentTxsA[0].reference_id).toBe(debitOkBody.review.decision_id)
+      expect(adjustmentTxsA[0].type).toBe("debit")
+      expect(Number(adjustmentTxsA[0].amount)).toBe(40_000)
       expect(txsA.filter((tx) => tx.reference === "wallet_top_up")).toHaveLength(1)
       expect((await topUps.retrieveWalletTopUp(topUpA.id)).store_credit_transaction_id).toBe(originalCreditA)
 
