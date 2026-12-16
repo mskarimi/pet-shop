@@ -1132,20 +1132,51 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         body: JSON.stringify({ discrepancy_key: "undercredit_1", source: "bank_statement", summary: "Short credit" }),
       })
       const review3 = (await open3.json()).review
+      const creditPayload = {
+        decision_type: "credit",
+        amount: 20_000,
+        reason: "Credit missing difference",
+        evidence_reference: "BANK-CR-20",
+      }
       const creditRes = await adminFetch(
         `/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews/${review3.id}/resolve`,
         walletOperator.token,
         {
           method: "POST",
-          body: JSON.stringify({
-            decision_type: "credit",
-            amount: 20_000,
-            reason: "Credit missing difference",
-            evidence_reference: "BANK-CR-20",
-          }),
+          body: JSON.stringify(creditPayload),
         },
       )
       expect(creditRes.status).toBe(200)
+      const creditBody = await creditRes.json()
+      expect(creditBody.replayed).toBe(false)
+      expect(creditBody.review).toMatchObject({
+        id: review3.id,
+        status: "resolved_adjusted",
+        decision_type: "credit",
+        operator_id: walletOperator.id,
+      })
+      expect(MathBN.convert(creditBody.review.approved_amount).toNumber()).toBe(20_000)
+      expect(creditBody.review.decision_id).toMatch(/^wtuadj_/)
+      expect(creditBody.review.store_credit_transaction_id).toMatch(/^sc_trx_/)
+
+      // Exact replay of the authenticated credit resolve request is idempotent and does not double-credit.
+      const creditReplayRes = await adminFetch(
+        `/admin/wallet-top-ups/${topUp.id}/discrepancy-reviews/${review3.id}/resolve`,
+        walletOperator.token,
+        {
+          method: "POST",
+          body: JSON.stringify(creditPayload),
+        },
+      )
+      expect(creditReplayRes.status).toBe(200)
+      const creditReplayBody = await creditReplayRes.json()
+      expect(creditReplayBody.replayed).toBe(true)
+      expect(creditReplayBody.review.id).toBe(creditBody.review.id)
+      expect(creditReplayBody.review.decision_id).toBe(creditBody.review.decision_id)
+      expect(creditReplayBody.review.store_credit_transaction_id).toBe(
+        creditBody.review.store_credit_transaction_id,
+      )
+      expect(creditReplayBody.review.operator_id).toBe(walletOperator.id)
 
       // Original top-up credit is completely preserved and separate from adjustment entries.
       const finalTopUp = await topUps.retrieveWalletTopUp(topUp.id)
@@ -1156,6 +1187,11 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       const txs = await storeCredit.listAccountTransactions({ account_id: settled.store_credit_account_id! })
       const adjustmentTxs = txs.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)
       expect(adjustmentTxs).toHaveLength(2)
+      const creditAdjustmentTxs = adjustmentTxs.filter((tx) => tx.reference_id === creditBody.review.decision_id)
+      expect(creditAdjustmentTxs).toHaveLength(1)
+      expect(creditAdjustmentTxs[0].id).toBe(creditBody.review.store_credit_transaction_id)
+      expect(creditAdjustmentTxs[0].type).toBe("credit")
+      expect(Number(creditAdjustmentTxs[0].amount)).toBe(20_000)
     } finally {
       if (oldSepOps === undefined) delete process.env.SEP_EVIDENCE_OPERATOR_IDS
       else process.env.SEP_EVIDENCE_OPERATOR_IDS = oldSepOps
@@ -2880,27 +2916,51 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       expect(saList.status).toBe(200)
       expect(await saList.json()).toMatchObject({ can_adjust: true, adjustment_access_message: null })
 
+      const saCreditPayload = {
+        decision_type: "credit",
+        amount: 25_000,
+        reason: "Super Admin wildcard credit adjustment",
+        evidence_reference: "SA-CR-25",
+      }
       const saResolveB = await sessionFetch(
         `/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews/${reviewB.id}/resolve`,
         superAdmin.cookie,
         {
           method: "POST",
-          body: JSON.stringify({
-            decision_type: "credit",
-            amount: 25_000,
-            reason: "Super Admin wildcard credit adjustment",
-            evidence_reference: "SA-CR-25",
-          }),
+          body: JSON.stringify(saCreditPayload),
         },
       )
       expect(saResolveB.status).toBe(200)
-      expect((await saResolveB.json()).review).toMatchObject({
+      const saResolveBody = await saResolveB.json()
+      expect(saResolveBody.replayed).toBe(false)
+      expect(saResolveBody.review).toMatchObject({
         status: "resolved_adjusted",
         operator_id: superAdmin.id,
       })
+      expect(saResolveBody.review.decision_id).toMatch(/^wtuadj_/)
+      expect(saResolveBody.review.store_credit_transaction_id).toMatch(/^sc_trx_/)
+
+      const saReplayB = await sessionFetch(
+        `/admin/wallet-top-ups/${topUpB.id}/discrepancy-reviews/${reviewB.id}/resolve`,
+        superAdmin.cookie,
+        {
+          method: "POST",
+          body: JSON.stringify(saCreditPayload),
+        },
+      )
+      expect(saReplayB.status).toBe(200)
+      const saReplayBody = await saReplayB.json()
+      expect(saReplayBody.replayed).toBe(true)
+      expect(saReplayBody.review.decision_id).toBe(saResolveBody.review.decision_id)
+      expect(saReplayBody.review.store_credit_transaction_id).toBe(saResolveBody.review.store_credit_transaction_id)
+
       expect(
         Number((await storeCredit.retrieveAccountStats({ account_id: topUpB.store_credit_account_id! })).balance),
       ).toBe(125_000)
+      const txsB = await storeCredit.listAccountTransactions({ account_id: topUpB.store_credit_account_id! })
+      const adjustmentTxsB = txsB.filter((tx) => tx.reference === WALLET_TOP_UP_ADJUSTMENT_REFERENCE)
+      expect(adjustmentTxsB).toHaveLength(1)
+      expect(adjustmentTxsB[0].id).toBe(saResolveBody.review.store_credit_transaction_id)
       expect((await topUps.retrieveWalletTopUp(topUpB.id)).store_credit_transaction_id).toBe(originalCreditB)
 
       // Revoke policy from toggleRole while toggleAdmin remains signed in -> NEXT request immediately denies!
