@@ -3,6 +3,10 @@ import { recordedSepIssuance, sepIssuanceTiming } from "../../modules/payment-se
 import { MathBN } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
+import {
+  WALLET_RESOLUTION_PERMISSION_MESSAGE,
+  type WalletTopUpResolutionPermissions,
+} from "../../modules/wallet-top-up/resolution-permissions"
 import { WALLET_TOP_UP_MODULE } from "../../modules/wallet-top-up"
 import type WalletTopUpService from "../../modules/wallet-top-up/service"
 import {
@@ -38,11 +42,16 @@ function walletNegativeForEvidence(evidence: ReturnType<typeof matchSepDecisionE
 export async function getWalletSepResolutionEligibility(
   container: MedusaContainer,
   id: string,
-  hasGrant: boolean,
+  permissions: WalletTopUpResolutionPermissions,
 ) {
-  if (!hasGrant) {
+  const admissions = checkoutAdmissions(container)
+  const topUps = container.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
+  const attempt = await topUps.retrieveWalletTopUp(id)
+  if (!permissions.can_recheck_and_mark_unpaid) {
     return {
       can_resolve: false,
+      has_resolution_permission: false,
+      has_approve_permission: false,
       legacy: false,
       is_open_review: false,
       can_recheck: false,
@@ -50,11 +59,9 @@ export async function getWalletSepResolutionEligibility(
       can_mark_unpaid: false,
       eligible_evidence_call_id: null,
       latest_evidence: null,
+      access_message: WALLET_RESOLUTION_PERMISSION_MESSAGE,
     }
   }
-  const admissions = checkoutAdmissions(container)
-  const topUps = container.resolve<WalletTopUpService>(WALLET_TOP_UP_MODULE)
-  const attempt = await topUps.retrieveWalletTopUp(id)
   const trx = attempt.gateway_transaction_id
   const terminal = attempt.gateway_expected_terminal
   const claim = trx
@@ -82,7 +89,10 @@ export async function getWalletSepResolutionEligibility(
   if (isOpenReview && trx && latest?.completed_at && latest.operation === "inquire" && latest.observation?.source === "operator") {
     try {
       const matched = matchSepDecisionEvidence(latest.observation, { trx, amount, terminal }, issuedAt)
-      canApprove = matched.paid && (attempt.issuance_state !== "credited" || Boolean(attempt.store_credit_transaction_id))
+      canApprove =
+        permissions.can_approve &&
+        matched.paid &&
+        (attempt.issuance_state !== "credited" || Boolean(attempt.store_credit_transaction_id))
       if (
         matched.unpaid &&
         !attempt.verified_at &&
@@ -116,6 +126,8 @@ export async function getWalletSepResolutionEligibility(
       (attempt.issuance_state === "credited" && attempt.active_unresolved) ||
       isClosed
     ),
+    has_resolution_permission: true,
+    has_approve_permission: permissions.can_approve,
     legacy: !attempt.link_issued_at || attempt.failure_reason === "legacy_issuance_review",
     is_open_review: isOpenReview,
     can_recheck: canRecheck,
@@ -132,6 +144,7 @@ export async function getWalletSepResolutionEligibility(
           source: typeof latest.observation?.source === "string" ? latest.observation.source : null,
         }
       : null,
+    access_message: null,
   }
 }
 

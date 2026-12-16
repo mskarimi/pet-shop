@@ -18,10 +18,13 @@ type ResolutionEligibility = SepResolutionGrantState & {
 }
 
 export function SepOriginalResolution({
-  endpoint, onResolved,
+  endpoint,
+  onResolved,
+  showUnauthorizedMessage = false,
 }: {
   endpoint: string
   onResolved: () => void
+  showUnauthorizedMessage?: boolean
 }) {
   const grant = useQuery({
     queryKey: ["sep-original-resolution", endpoint],
@@ -36,6 +39,17 @@ export function SepOriginalResolution({
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean }>()
   const [decision, setDecision] = useState<{ id: string; fingerprint: string }>()
+
+  if (showUnauthorizedMessage && grant.data?.has_resolution_permission === false) {
+    return (
+      <Container className="flex flex-col gap-3">
+        <Heading level="h2">Original payment resolution</Heading>
+        <Alert variant="warning">
+          {grant.data.access_message || "Wallet top-up original resolution permission is required to recheck the gateway or mark unpaid attempts."}
+        </Alert>
+      </Container>
+    )
+  }
 
   if (!grant.data?.can_resolve) return null
 
@@ -99,9 +113,11 @@ export function SepOriginalResolution({
         <Button type="button" variant="secondary" disabled={controls.recheckDisabled} onClick={() => void submit("recheck")}>
           Recheck gateway
         </Button>
-        <Button type="button" disabled={controls.approveDisabled} onClick={() => void submit("approve")}>
-          Approve
-        </Button>
+        {controls.showApprove && (
+          <Button type="button" disabled={controls.approveDisabled} onClick={() => void submit("approve")}>
+            Approve
+          </Button>
+        )}
         <Button type="button" variant="danger" disabled={controls.markUnpaidDisabled} onClick={() => void submit("reject")}>
           Mark as unpaid
         </Button>

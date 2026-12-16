@@ -26,6 +26,8 @@ describe("SEP explicit retry feedback", () => {
   it("enables Mark as unpaid only for open review with fresh eligible evidence and disables it on closed attempts", () => {
     expect(evaluateSepResolutionControls({
       can_resolve: true,
+      has_resolution_permission: true,
+      has_approve_permission: false,
       legacy: false,
       is_open_review: true,
       can_recheck: true,
@@ -33,14 +35,35 @@ describe("SEP explicit retry feedback", () => {
       can_mark_unpaid: true,
       eligible_evidence_call_id: "call_1",
     }, "call_1", "Expired unpaid", false)).toEqual({
+      showApprove: false,
       recheckDisabled: false,
       approveDisabled: true,
       markUnpaidDisabled: false,
     })
 
+    // Super Admin sees Approve enabled when paid evidence matches; checkout (has_approve_permission undefined) preserves Approve visibility.
+    expect(evaluateSepResolutionControls({
+      can_resolve: true,
+      has_resolution_permission: true,
+      has_approve_permission: true,
+      legacy: false,
+      is_open_review: true,
+      can_recheck: true,
+      can_approve: true,
+      can_mark_unpaid: false,
+      eligible_evidence_call_id: "call_paid",
+    }, "call_paid", "Verified paid 100", false)).toEqual({
+      showApprove: true,
+      recheckDisabled: false,
+      approveDisabled: false,
+      markUnpaidDisabled: true,
+    })
+
     // Closed attempt: recheck allowed, Mark as unpaid stays disabled even when evidenceId and reason are typed.
     expect(evaluateSepResolutionControls({
       can_resolve: true,
+      has_resolution_permission: true,
+      has_approve_permission: false,
       legacy: false,
       is_open_review: false,
       can_recheck: true,
@@ -48,6 +71,7 @@ describe("SEP explicit retry feedback", () => {
       can_mark_unpaid: false,
       eligible_evidence_call_id: null,
     }, "call_closed", "Operator typed text", false)).toEqual({
+      showApprove: false,
       recheckDisabled: false,
       approveDisabled: true,
       markUnpaidDisabled: true,
@@ -63,6 +87,7 @@ describe("SEP explicit retry feedback", () => {
       can_mark_unpaid: false,
       eligible_evidence_call_id: null,
     }, "call_99", "Operator typed text", false)).toEqual({
+      showApprove: true,
       recheckDisabled: false,
       approveDisabled: true,
       markUnpaidDisabled: true,

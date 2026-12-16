@@ -3,14 +3,22 @@ import { randomUUID } from "node:crypto"
 import { createServer } from "node:net"
 import { setTimeout as wait } from "node:timers/promises"
 import { promisify } from "node:util"
-import { generateJwtToken, MathBN, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, generateJwtToken, MathBN, Modules } from "@medusajs/framework/utils"
 import {
+  assignUserRolesWorkflow,
   createApiKeysWorkflow,
+  createRbacRolesWorkflow,
   createRegionsWorkflow,
   linkSalesChannelsToApiKeyWorkflow,
   updateRegionsWorkflow,
 } from "@medusajs/medusa/core-flows"
 import type { IStoreCreditModuleService } from "@medusajs/loyalty-plugin/types"
+
+import { WALLET_TOP_UP_RESOLUTION_POLICY_KEY } from "../../src/policies/wallet-top-up-resolution"
+import {
+  WALLET_APPROVE_PERMISSION_MESSAGE,
+  WALLET_RESOLUTION_PERMISSION_MESSAGE,
+} from "../../src/modules/wallet-top-up/resolution-permissions"
 
 import { runWalletSepReconciliation } from "../../src/jobs/reconcile-wallet-sep"
 import { CHECKOUT_ADMISSION_MODULE } from "../../src/modules/checkout-admission"
@@ -93,7 +101,90 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       { actor_id: user.id, actor_type: "user", auth_identity_id: `wtu-admin-${suffix}` },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
-    return { id: user.id, token }
+    return { id: user.id, email: user.email, token }
+  }
+
+  async function policyIdsForKeys(keys: string[]) {
+    const query = app.container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "rbac_policy",
+      fields: ["id", "key"],
+      filters: { key: keys },
+    })
+    return new Map<string, string>(data.map((p: { id: string; key: string }) => [p.key, p.id]))
+  }
+
+  async function createRoleWithPolicies(name: string, policyKeys: string[]) {
+    const ids = await policyIdsForKeys(policyKeys)
+    const missing = policyKeys.filter((key) => !ids.has(key))
+    if (missing.length) throw new Error(`Missing RBAC policies: ${missing.join(", ")}`)
+    const { result } = await createRbacRolesWorkflow(app.container).run({
+      input: {
+        roles: [
+          {
+            name,
+            description: `Test role ${name}`,
+            policy_ids: policyKeys.map((key) => ids.get(key)!),
+          },
+        ],
+      },
+    })
+    return result[0]
+  }
+
+  async function grantUserRoles(userId: string, roleIds: string[]) {
+    await assignUserRolesWorkflow(app.container).run({
+      input: { user_id: userId, role_ids: roleIds },
+    })
+  }
+
+  async function createEmailPassAdminSession(roleIds: string[], label: string) {
+    const suffix = randomUUID()
+    const email = `wtu-${label}-${suffix}@example.test`
+    const password = `TestPass!${suffix}`
+    const user = await app.container.resolve(Modules.USER).createUsers({ email })
+    if (roleIds.length) {
+      await grantUserRoles(user.id, roleIds)
+    }
+    const authService = app.container.resolve(Modules.AUTH)
+    const { authIdentity, error } = await authService.register("emailpass", {
+      actor_type: "user",
+      body: { email, password },
+    })
+    if (error || !authIdentity) throw new Error(error || "Failed to register emailpass admin")
+    await authService.updateAuthIdentities({
+      id: authIdentity.id,
+      app_metadata: { user_id: user.id },
+    })
+
+    const loginRes = await fetch(`${app.baseUrl}/auth/user/emailpass`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    })
+    expect(loginRes.status).toBe(200)
+    const { token } = (await loginRes.json()) as { token: string }
+
+    const sessionRes = await fetch(`${app.baseUrl}/auth/session`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    expect(sessionRes.status).toBe(200)
+    const rawCookie = sessionRes.headers.get("set-cookie")
+    if (!rawCookie) throw new Error("Expected session cookie from POST /auth/session")
+    const cookie = rawCookie.split(";")[0]
+    return { id: user.id, email, token, cookie }
+  }
+
+  function sessionFetch(path: string, cookie: string, init: RequestInit = {}) {
+    return fetch(`${app.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        Cookie: cookie,
+        ...(init.headers ?? {}),
+      },
+    })
   }
 
   function storeFetch(path: string, token: string, init: RequestInit = {}) {
@@ -750,11 +841,14 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     await admissionService().updateSepGatewayFixtures({ id: payment.trx, closed_at: new Date() })
     const path = `/admin/wallet-top-ups/${attempt.id}/original-resolution`
     const action = (body: Record<string, unknown>) => adminFetch(path, admin.token, { method: "POST", body: JSON.stringify(body) })
-    const oldGrant = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+    const oldLegacyList = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
     try {
-      process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = ""
-      expect((await action({ action: "recheck" })).status).toBe(403)
       process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = admin.id
+      expect((await action({ action: "recheck" })).status).toBe(403)
+      const resolutionRole = await createRoleWithPolicies(`wtu-res-${randomUUID()}`, [
+        WALLET_TOP_UP_RESOLUTION_POLICY_KEY,
+      ])
+      await grantUserRoles(admin.id, [resolutionRole.id])
       const rejected = {
         action: "reject", decision_id: randomUUID(), evidence_call_id: "missing", reason: "Fixture closed unpaid",
       }
@@ -781,8 +875,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         original_resolution: { actor_id: admin.id, ...rejected },
       })
     } finally {
-      if (oldGrant === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
-      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldGrant
+      if (oldLegacyList === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldLegacyList
     }
   })
 
@@ -1607,11 +1701,12 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     const topUps = topUpService()
     const admissions = admissionService()
     const admin = await createAdminUser()
-    const oldGrant = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
-    process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = admin.id
+    const resolutionRole = await createRoleWithPolicies(`wtu-neg-${randomUUID()}`, [
+      WALLET_TOP_UP_RESOLUTION_POLICY_KEY,
+    ])
+    await grantUserRoles(admin.id, [resolutionRole.id])
 
-    try {
-      for (const [state, expectedStatus, expectedReason] of [
+    for (const [state, expectedStatus, expectedReason] of [
         [-3, "cancelled", "payment_cancelled"],
         [-7, "failed", "payment_verify_expired"],
         [102, "failed", "payment_unpaid_closed"],
@@ -1660,8 +1755,11 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
 
       const elig99 = await adminFetch(`/admin/wallet-top-ups/${revId}/original-resolution`, admin.token)
       expect(await elig99.json()).toMatchObject({
+        has_resolution_permission: true,
+        has_approve_permission: false,
         is_open_review: true,
         can_recheck: true,
+        can_approve: false,
         can_mark_unpaid: false,
         eligible_evidence_call_id: null,
       })
@@ -1669,15 +1767,14 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       await topUps.updateWalletTopUps({ id: revId, issuance_state: "terminal_unpaid", status: "failed", active_unresolved: false })
       const eligClosed = await adminFetch(`/admin/wallet-top-ups/${revId}/original-resolution`, admin.token)
       expect(await eligClosed.json()).toMatchObject({
+        has_resolution_permission: true,
+        has_approve_permission: false,
         is_open_review: false,
         can_recheck: true,
+        can_approve: false,
         can_mark_unpaid: false,
         eligible_evidence_call_id: null,
       })
-    } finally {
-      if (oldGrant === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
-      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldGrant
-    }
   })
 
   it("enforces wallet callback replay, altered query fields, cross-flow denial, and job overlap safety (TOPUP-14)", async () => {
@@ -2112,6 +2209,346 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         }
         await execFileAsync("pkill", ["-P", String(storefront.pid)]).catch(() => undefined)
       }
+    }
+  })
+
+  it("enforces Medusa RBAC roles, Super Admin approve exclusivity, same-session grant/revoke, and policy isolation (TOPUP-15/16/17)", async () => {
+    const topUps = topUpService()
+    const admissions = admissionService()
+    const storeCredit = storeCreditService()
+    const rbacService = app.container.resolve(Modules.RBAC)
+
+    // TOPUP-15: Policy is registered, assignable by Super Admin, and sync is idempotent.
+    const policyMap = await policyIdsForKeys([WALLET_TOP_UP_RESOLUTION_POLICY_KEY])
+    const walletPolicyId = policyMap.get(WALLET_TOP_UP_RESOLUTION_POLICY_KEY)
+    expect(walletPolicyId).toBeTruthy()
+    await rbacService.syncRegisteredPolicies()
+    await rbacService.syncRegisteredPolicies()
+    expect((await policyIdsForKeys([WALLET_TOP_UP_RESOLUTION_POLICY_KEY])).get(WALLET_TOP_UP_RESOLUTION_POLICY_KEY)).toBe(walletPolicyId)
+
+    const ordinaryOpsRole = await createRoleWithPolicies(`OrdinaryOps-${randomUUID()}`, [
+      "order:read",
+      "product:read",
+    ])
+    const operatorRole = await createRoleWithPolicies(`WalletResOps-${randomUUID()}`, [
+      "order:read",
+      "product:read",
+    ])
+
+    const superAdmin = await createEmailPassAdminSession(["role_super_admin"], "sa")
+    const ordinaryAdmin = await createEmailPassAdminSession([ordinaryOpsRole.id], "ordinary")
+    const adjustmentAdmin = await createEmailPassAdminSession([ordinaryOpsRole.id], "adjust")
+    const walletOperator = await createEmailPassAdminSession([operatorRole.id], "wallet-op")
+
+    // Confirm policy appears in Medusa assignable policies endpoint for Super Admin (both filtered and unpaginated)
+    const assignableRes = await sessionFetch(
+      `/admin/rbac/policies/assignable?q=${encodeURIComponent(WALLET_TOP_UP_RESOLUTION_POLICY_KEY)}`,
+      superAdmin.cookie,
+    )
+    expect(assignableRes.status).toBe(200)
+    const assignableBody = (await assignableRes.json()) as { policies: Array<{ id: string; key: string }> }
+    expect(assignableBody.policies.some((p) => p.id === walletPolicyId && p.key === WALLET_TOP_UP_RESOLUTION_POLICY_KEY)).toBe(true)
+
+    const unpaginatedAssignableRes = await sessionFetch("/admin/rbac/policies/assignable", superAdmin.cookie)
+    expect(unpaginatedAssignableRes.status).toBe(200)
+    const unpaginatedAssignableBody = (await unpaginatedAssignableRes.json()) as { policies: Array<{ id: string; key: string }> }
+    expect(unpaginatedAssignableBody.policies.some((p) => p.id === walletPolicyId && p.key === WALLET_TOP_UP_RESOLUTION_POLICY_KEY)).toBe(true)
+
+    // Grant wallet policy to operatorRole via Admin RBAC endpoint while walletOperator already holds an active session
+    const grantRes = await sessionFetch(`/admin/rbac/roles/${operatorRole.id}/policies`, superAdmin.cookie, {
+      method: "POST",
+      body: JSON.stringify({ policies: [walletPolicyId] }),
+    })
+    expect(grantRes.status).toBe(200)
+
+    const oldWalletAdjustOps = process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
+    const oldLegacyResolutionOps = process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+    process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = adjustmentAdmin.id
+    process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = `${ordinaryAdmin.id},${adjustmentAdmin.id}`
+
+    try {
+      // Unrelated Admin access preserved for all roles
+      for (const actor of [superAdmin, ordinaryAdmin, adjustmentAdmin, walletOperator]) {
+        expect((await sessionFetch("/admin/orders?limit=1", actor.cookie)).status).toBe(200)
+        expect((await sessionFetch("/admin/products?limit=1", actor.cookie)).status).toBe(200)
+      }
+
+      // Create 3 review attempts: (1) unpaid closed, (2) paid verified 100, (3) state 99 / unpaid later
+      const makeReviewAttempt = async (mode: "unpaid" | "paid" | "pending99") => {
+        const customer = await createCustomer()
+        const init = await storeFetch("/store/wallet/top-up/initiate", customer.token, {
+          method: "POST",
+          body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `rbac_${mode}_${randomUUID()}` }),
+        })
+        expect(init.status).toBe(200)
+        const body = (await init.json()) as { top_up: { id: string }; payment: { trx: string } }
+        const pastIssuedAt = new Date(Date.now() - 12 * 60_000)
+        await topUps.updateWalletTopUps({
+          id: body.top_up.id,
+          issuance_state: "review",
+          status: "processing",
+          next_check_at: null,
+          link_issued_at: pastIssuedAt,
+          link_expires_at: new Date(pastIssuedAt.getTime() + 10 * 60_000),
+        })
+        if (mode === "unpaid") {
+          await admissions.updateSepGatewayFixtures({ id: body.payment.trx, closed_at: new Date() })
+        } else if (mode === "paid") {
+          await admissions.updateSepGatewayFixtures({ id: body.payment.trx, paid_at: new Date(), verified_at: new Date() })
+        } else {
+          await admissions.updateSepGatewayFixtures({ id: body.payment.trx, paid_at: new Date() })
+        }
+        return { id: body.top_up.id, trx: body.payment.trx, customerId: customer.id }
+      }
+
+      const unpaidAttempt = await makeReviewAttempt("unpaid")
+      const paidAttempt = await makeReviewAttempt("paid")
+      const secondUnpaidAttempt = await makeReviewAttempt("unpaid")
+
+      // 1. Ordinary admin without policy & adjustment-only admin: denied original resolution, independent adjustment grant
+      for (const unauthorized of [ordinaryAdmin, adjustmentAdmin]) {
+        const eligRes = await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/original-resolution`, unauthorized.cookie)
+        expect(eligRes.status).toBe(200)
+        expect(await eligRes.json()).toMatchObject({
+          can_resolve: false,
+          has_resolution_permission: false,
+          has_approve_permission: false,
+          can_recheck: false,
+          can_approve: false,
+          can_mark_unpaid: false,
+          access_message: WALLET_RESOLUTION_PERMISSION_MESSAGE,
+        })
+
+        for (const payload of [
+          { action: "recheck" },
+          { action: "reject", decision_id: randomUUID(), evidence_call_id: "call_x", reason: "Unauthorized" },
+        ]) {
+          const postRes = await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/original-resolution`, unauthorized.cookie, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          })
+          expect(postRes.status).toBe(403)
+          expect(await postRes.json()).toEqual({ message: WALLET_RESOLUTION_PERMISSION_MESSAGE })
+        }
+
+        const approveRes = await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, unauthorized.cookie, {
+          method: "POST",
+          body: JSON.stringify({ action: "approve", decision_id: randomUUID(), evidence_call_id: "call_x", reason: "Unauthorized" }),
+        })
+        expect(approveRes.status).toBe(403)
+        expect(await approveRes.json()).toEqual({ message: WALLET_APPROVE_PERMISSION_MESSAGE })
+      }
+
+      // Adjustment-only admin still holds wallet discrepancy adjustments; wallet-resolution-only admin does not
+      const adjList = await (await sessionFetch(`/admin/wallet-top-ups?q=${unpaidAttempt.id}`, adjustmentAdmin.cookie)).json()
+      expect(adjList.can_adjust).toBe(true)
+      const opList = await (await sessionFetch(`/admin/wallet-top-ups?q=${unpaidAttempt.id}`, walletOperator.cookie)).json()
+      expect(opList.can_adjust).toBe(false)
+      expect((await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/discrepancy-reviews`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({ discrepancy_key: `unauth_${randomUUID()}`, source: "admin_manual_review" }),
+      })).status).toBe(403)
+
+      // 2. Wallet-resolution-only admin (same session created BEFORE policy grant!):
+      // Rechecks unpaidAttempt (Inquiry-only, no Verify, no financial effect) and marks unpaid
+      const verifySpy = jest.spyOn(admissions, "updateSepGatewayFixtures")
+      const opRecheckUnpaid = await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({ action: "recheck" }),
+      })
+      expect(opRecheckUnpaid.status).toBe(200)
+      const unpaidEvidence = (await opRecheckUnpaid.json()) as { evidence_call_id: string; outcome: string; state: number }
+      expect(unpaidEvidence).toMatchObject({ outcome: "response", state: 0 })
+      expect(verifySpy).not.toHaveBeenCalled()
+      verifySpy.mockRestore()
+
+      const opEligUnpaid = await (await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/original-resolution`, walletOperator.cookie)).json()
+      expect(opEligUnpaid).toMatchObject({
+        can_resolve: true,
+        has_resolution_permission: true,
+        has_approve_permission: false,
+        can_recheck: true,
+        can_approve: false,
+        can_mark_unpaid: true,
+        eligible_evidence_call_id: unpaidEvidence.evidence_call_id,
+        access_message: null,
+      })
+
+      const rejectDecisionId = randomUUID()
+      const opMarkUnpaid = await sessionFetch(`/admin/wallet-top-ups/${unpaidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "reject",
+          decision_id: rejectDecisionId,
+          evidence_call_id: unpaidEvidence.evidence_call_id,
+          reason: "Confirmed unpaid via RBAC operator",
+        }),
+      })
+      expect(opMarkUnpaid.status).toBe(204)
+
+      const resolvedUnpaid = await topUps.retrieveWalletTopUp(unpaidAttempt.id)
+      expect(resolvedUnpaid).toMatchObject({
+        issuance_state: "terminal_unpaid",
+        status: "failed",
+        active_unresolved: false,
+        store_credit_transaction_id: null,
+        original_resolution: {
+          action: "reject",
+          actor_id: walletOperator.id,
+          decision_id: rejectDecisionId,
+          evidence_call_id: unpaidEvidence.evidence_call_id,
+        },
+      })
+      expect(await storeCredit.listStoreCreditAccounts({ customer_id: unpaidAttempt.customerId, currency_code: "irr" })).toHaveLength(0)
+
+      // Wallet-resolution-only admin on paidAttempt: recheck sees 100, yet can_approve stays false and direct approve returns 403
+      const opRecheckPaid = await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({ action: "recheck" }),
+      })
+      expect(opRecheckPaid.status).toBe(200)
+      const paidEvidence = (await opRecheckPaid.json()) as { evidence_call_id: string; state: number }
+      expect(paidEvidence.state).toBe(100)
+      expect(await topUps.retrieveWalletTopUp(paidAttempt.id)).toMatchObject({
+        issuance_state: "review",
+        active_unresolved: true,
+      })
+      expect(await storeCredit.listStoreCreditAccounts({ customer_id: paidAttempt.customerId, currency_code: "irr" })).toHaveLength(0)
+
+      const opEligPaid = await (await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, walletOperator.cookie)).json()
+      expect(opEligPaid).toMatchObject({
+        can_resolve: true,
+        has_resolution_permission: true,
+        has_approve_permission: false,
+        can_recheck: true,
+        can_approve: false,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: null,
+      })
+
+      const opApproveAttempt = await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "approve",
+          decision_id: randomUUID(),
+          evidence_call_id: paidEvidence.evidence_call_id,
+          reason: "Operator must not approve",
+        }),
+      })
+      expect(opApproveAttempt.status).toBe(403)
+      expect(await opApproveAttempt.json()).toEqual({ message: WALLET_APPROVE_PERMISSION_MESSAGE })
+
+      // 3. Super Admin without explicit wallet policy assignment:
+      // Operational eligibility & evidence checks still apply (409 without fresh operator Inquiry / mismatched state),
+      // and valid paid evidence approves and settles 1 credit.
+      expect((await sessionFetch(`/admin/wallet-top-ups/${secondUnpaidAttempt.id}/original-resolution`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "approve",
+          decision_id: randomUUID(),
+          evidence_call_id: "missing_evidence",
+          reason: "No inquiry yet",
+        }),
+      })).status).toBe(409)
+
+      await topUps.updateWalletTopUpGatewayCalls({
+        id: paidEvidence.evidence_call_id,
+        requested_at: new Date(Date.now() - 15_001),
+      })
+
+      const saRecheckPaid = await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({ action: "recheck" }),
+      })
+      expect(saRecheckPaid.status).toBe(200)
+      const saPaidEvidence = (await saRecheckPaid.json()) as { evidence_call_id: string; state: number }
+      expect(saPaidEvidence.state).toBe(100)
+
+      const saEligPaid = await (await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, superAdmin.cookie)).json()
+      expect(saEligPaid).toMatchObject({
+        can_resolve: true,
+        has_resolution_permission: true,
+        has_approve_permission: true,
+        can_recheck: true,
+        can_approve: true,
+        can_mark_unpaid: false,
+        eligible_evidence_call_id: saPaidEvidence.evidence_call_id,
+      })
+
+      // Super Admin cannot reject when evidence is paid 100
+      expect((await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "reject",
+          decision_id: randomUUID(),
+          evidence_call_id: saPaidEvidence.evidence_call_id,
+          reason: "Must fail paid guard",
+        }),
+      })).status).toBe(409)
+
+      const saApprove = await sessionFetch(`/admin/wallet-top-ups/${paidAttempt.id}/original-resolution`, superAdmin.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "approve",
+          decision_id: randomUUID(),
+          evidence_call_id: saPaidEvidence.evidence_call_id,
+          reason: "Super Admin approved verified 100",
+        }),
+      })
+      expect(saApprove.status).toBe(204)
+      expect(await topUps.retrieveWalletTopUp(paidAttempt.id)).toMatchObject({
+        status: "succeeded",
+        issuance_state: "credited",
+        active_unresolved: false,
+      })
+      const [paidAcc] = await storeCredit.listStoreCreditAccounts({
+        customer_id: paidAttempt.customerId,
+        currency_code: "irr",
+      })
+      expect(paidAcc).toBeDefined()
+      expect(await storeCredit.listAccountTransactions({ account_id: paidAcc.id })).toHaveLength(1)
+
+      // 4. Revoke policy via Admin RBAC endpoint and verify immediate denial on the NEXT request with the SAME signed-in session
+      const revokeRes = await sessionFetch(
+        `/admin/rbac/roles/${operatorRole.id}/policies/${walletPolicyId}`,
+        superAdmin.cookie,
+        { method: "DELETE" },
+      )
+      expect(revokeRes.status).toBe(200)
+
+      const revokedElig = await sessionFetch(`/admin/wallet-top-ups/${secondUnpaidAttempt.id}/original-resolution`, walletOperator.cookie)
+      expect(revokedElig.status).toBe(200)
+      expect(await revokedElig.json()).toMatchObject({
+        can_resolve: false,
+        has_resolution_permission: false,
+        has_approve_permission: false,
+        can_recheck: false,
+        can_approve: false,
+        can_mark_unpaid: false,
+        access_message: WALLET_RESOLUTION_PERMISSION_MESSAGE,
+      })
+      const revokedRecheck = await sessionFetch(`/admin/wallet-top-ups/${secondUnpaidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({ action: "recheck" }),
+      })
+      expect(revokedRecheck.status).toBe(403)
+      expect(await revokedRecheck.json()).toEqual({ message: WALLET_RESOLUTION_PERMISSION_MESSAGE })
+      const revokedReject = await sessionFetch(`/admin/wallet-top-ups/${secondUnpaidAttempt.id}/original-resolution`, walletOperator.cookie, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "reject",
+          decision_id: randomUUID(),
+          evidence_call_id: unpaidEvidence.evidence_call_id,
+          reason: "Should be denied after revoke",
+        }),
+      })
+      expect(revokedReject.status).toBe(403)
+      expect(await revokedReject.json()).toEqual({ message: WALLET_RESOLUTION_PERMISSION_MESSAGE })
+    } finally {
+      if (oldWalletAdjustOps === undefined) delete process.env.WALLET_ADJUSTMENT_OPERATOR_IDS
+      else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldWalletAdjustOps
+      if (oldLegacyResolutionOps === undefined) delete process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+      else process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS = oldLegacyResolutionOps
     }
   })
 })

@@ -34,7 +34,12 @@ describe("SEP cancellation through Store and Admin routes", () => {
 
   function token(id: string, type: "customer" | "user") {
     return generateJwtToken(
-      { actor_id: id, actor_type: type, auth_identity_id: randomUUID() },
+      {
+        actor_id: id,
+        actor_type: type,
+        auth_identity_id: randomUUID(),
+        ...(type === "user" ? { app_metadata: { roles: ["role_super_admin"] } } : {}),
+      },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
   }

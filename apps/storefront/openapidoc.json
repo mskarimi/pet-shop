@@ -29215,7 +29215,7 @@
           "SEP Payments"
         ],
         "summary": "Recheck or resolve an original SEP payment",
-        "description": "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+        "description": "Requires the checkout original payment resolution grant (SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS). Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
         "parameters": [
           {
             "name": "id",
@@ -36205,7 +36205,10 @@
                     "can_approve",
                     "can_mark_unpaid",
                     "eligible_evidence_call_id",
-                    "latest_evidence"
+                    "latest_evidence",
+                    "has_resolution_permission",
+                    "has_approve_permission",
+                    "access_message"
                   ],
                   "properties": {
                     "can_resolve": {
@@ -36266,6 +36269,16 @@
                           "nullable": true
                         }
                       }
+                    },
+                    "has_resolution_permission": {
+                      "type": "boolean"
+                    },
+                    "has_approve_permission": {
+                      "type": "boolean"
+                    },
+                    "access_message": {
+                      "type": "string",
+                      "nullable": true
                     }
                   }
                 }
@@ -36279,7 +36292,7 @@
           "Wallet Top Up"
         ],
         "summary": "Recheck or resolve an original SEP payment",
-        "description": "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+        "description": "Requires Medusa RBAC permission wallet_top_up_resolution:recheck_and_mark_unpaid for recheck and reject (Mark as unpaid / Cancel attempt), or Super Admin (*:*) for approve, recheck, and reject. Recheck records an Inquiry separately from automatic slots. Approval or rejection requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
         "parameters": [
           {
             "name": "id",
@@ -36403,7 +36416,7 @@
             }
           },
           "403": {
-            "description": "Original payment resolution permission required.",
+            "description": "Wallet top-up original resolution permission or Super Admin permission required.",
             "content": {
               "application/json": {
                 "schema": {

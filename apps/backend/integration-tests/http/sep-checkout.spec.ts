@@ -225,7 +225,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       { email: `sep-unlisted-${randomUUID()}@example.test` },
     ])
     const token = (id: string) => generateJwtToken(
-      { actor_id: id, actor_type: "user", auth_identity_id: "test-user" },
+      { actor_id: id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const path = `/admin/sep-attempts/${attemptId}/settlement-reconciliation`
@@ -483,7 +483,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       attempts.push(await admissions.updateCheckoutAdmissions({ id, bank_tracking_code: bank, next_check_at: null }))
     }
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-search-${randomUUID()}@example.test` })
-    const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture" },
+    const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" })
     const search = (value: string, token?: string) => fetch(app.baseUrl + `/admin/sep-attempts?q=${encodeURIComponent(value)}`, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -552,7 +552,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     expect(noOrderAttempt.order_id).toBeNull()
 
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-admin-pages-${randomUUID()}@example.test` })
-    const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture" },
+    const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" })
     const getAdmin = (path: string, token?: string) => fetch(app.baseUrl + path, {
       headers: token ? { authorization: `Bearer ${token}` } : {},
@@ -664,7 +664,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       expect(held).toMatchObject({ status: "review", active: true, gateway_transaction_id: null })
       const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-creation-${randomUUID()}@example.test` })
       const auth = generateJwtToken(
-        { actor_id: admin.id, actor_type: "user", auth_identity_id: randomUUID() },
+        { actor_id: admin.id, actor_type: "user", auth_identity_id: randomUUID(), app_metadata: { roles: ["role_super_admin"] } },
         { secret: "sep-test-jwt", expiresIn: "10m" },
       )
       const path = `/admin/sep-attempts/${attempt.id}/creation-evidence`
@@ -798,7 +798,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await admissions.updateCheckoutAdmissions({ id, status: "review", next_check_at: null, link_issued_at: null, link_expires_at: null })
     await admissions.updateSepGatewayFixtures({ id: attempt.gateway_transaction_id!, closed_at: new Date() })
     const actor = await app.container.resolve(Modules.USER).createUsers({ email: `original-checkout-${randomUUID()}@example.test` })
-    const token = generateJwtToken({ actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture" },
+    const token = generateJwtToken({ actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" })
     const adminPath = `/admin/sep-attempts/${id}/original-resolution`
     const oldGrant = process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
@@ -1126,7 +1126,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     expect(due.getTime() - before.verified_at!.getTime()).toBe(24 * 60 * 60_000)
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-early-inquiry-${randomUUID()}@example.test` })
     const token = generateJwtToken(
-      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
+      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const previousOperators = process.env.SEP_EVIDENCE_OPERATOR_IDS
@@ -1249,7 +1249,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         await heading("پرداخت با موفقیت انجام شد")
         expect(await activeCart()).toBe(staleCart.id)
         const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-tracking-${randomUUID()}@example.test` })
-        const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture" },
+        const adminToken = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
           { secret: "sep-test-jwt", expiresIn: "10m" })
         for (const [expected, kind] of [[tracked.store_tracking_code!, "store_tracking_code"], [syntheticBankCode, "bank_tracking_code"]]) {
           const code = await page.getByText(expected, { exact: true }).textContent()
@@ -1390,7 +1390,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       expect(attempt.gateway_terminal_code).toBeNull()
       const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-shipment-${randomUUID()}@example.test` })
       const token = generateJwtToken(
-        { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
+        { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
         { secret: "sep-test-jwt", expiresIn: "10m" },
       )
       const orders = app.container.resolve(Modules.ORDER)
@@ -1706,7 +1706,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const due = before.follow_up_due_at!
     const path = `/admin/orders/${before.order_id}/sep-shipment`
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-approval-${randomUUID()}@example.test` })
-    const token = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture" },
+    const token = generateJwtToken({ actor_id: admin.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" })
     const readiness = async () => (await fetch(app.baseUrl + path, { headers: { authorization: `Bearer ${token}` } })).json()
     const approval = {
@@ -1891,7 +1891,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const orderId = attempt.order_id!
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-inquiry-fault-${randomUUID()}@example.test` })
     const token = generateJwtToken(
-      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
+      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const previousOperators = process.env.SEP_EVIDENCE_OPERATOR_IDS
@@ -1969,7 +1969,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       const order = await app.container.resolve(Modules.ORDER).retrieveOrder(orderId, { relations: ["items"] })
       const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-inquiry-${randomUUID()}@example.test` })
       const token = generateJwtToken(
-        { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
+        { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
         { secret: "sep-test-jwt", expiresIn: "10m" },
       )
       const fulfillment = app.container.resolve(Modules.FULFILLMENT)
@@ -2063,7 +2063,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     expect(payment.status).toBe(303)
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-prepayment-${randomUUID()}@example.test` })
     const token = generateJwtToken(
-      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user" },
+      { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const payments = app.container.resolve(Modules.PAYMENT)
@@ -2140,7 +2140,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
 
     const actor = await app.container.resolve(Modules.USER).createUsers({ email: `sep-admin-${randomUUID()}@example.test` })
     const adminToken = generateJwtToken(
-      { actor_id: actor.id, actor_type: "user", auth_identity_id: "test-user" },
+      { actor_id: actor.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const cancellation = await post(`/admin/orders/${results[0].result.order_id}/cancel`, {}, adminToken)
@@ -2628,7 +2628,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const admissions = checkoutAdmissions(app.container)
     const actor = await app.container.resolve(Modules.USER).createUsers({ email: `order13-${randomUUID()}@example.test` })
     const adminToken = generateJwtToken(
-      { actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture" },
+      { actor_id: actor.id, actor_type: "user", auth_identity_id: "fixture", app_metadata: { roles: ["role_super_admin"] } },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
     const oldGrant = process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS

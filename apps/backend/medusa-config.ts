@@ -12,6 +12,9 @@ const sepProvider = sepTestProvider || sepLiveProvider
 const paymentProviderMode = resolveMedusaPaymentProviderMode()
 
 module.exports = defineConfig({
+  featureFlags: {
+    rbac: true,
+  },
   plugins: [
     {
       // Enables Loyalty (gift cards) and Store Credit (wallet) features.
@@ -81,6 +84,9 @@ module.exports = defineConfig({
       },
     },
     {
+      resolve: "@medusajs/medusa/rbac",
+    },
+    {
       resolve: "./src/modules/otp-auth",
       dependencies: [Modules.AUTH, Modules.CUSTOMER, Modules.LOCKING],
     },
@@ -119,7 +125,7 @@ module.exports = defineConfig({
       },
     },
   ],
-  ...(sepTestProvider ? { admin: { disable: true } } : {}),
+  ...(sepTestProvider && process.env.SEP_TEST_ENABLE_ADMIN !== "true" ? { admin: { disable: true } } : {}),
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
     databaseDriverOptions: {

@@ -1,5 +1,8 @@
 export type SepResolutionGrantState = {
   can_resolve: boolean
+  has_resolution_permission?: boolean
+  has_approve_permission?: boolean
+  access_message?: string | null
   legacy: boolean
   is_open_review?: boolean
   can_recheck?: boolean
@@ -21,9 +24,11 @@ export function evaluateSepResolutionControls(
   const eligibleId = grant.eligible_evidence_call_id?.trim() || null
   const matchesEligible = Boolean(eligibleId && trimmedEvidence === eligibleId)
   const openReview = Boolean(grant.is_open_review)
+  const showApprove = grant.has_approve_permission !== false
   return {
+    showApprove,
     recheckDisabled: pending || grant.can_recheck === false,
-    approveDisabled: pending || !openReview || !grant.can_approve || !matchesEligible || !hasReason,
+    approveDisabled: pending || !showApprove || !openReview || !grant.can_approve || !matchesEligible || !hasReason,
     markUnpaidDisabled: pending || !openReview || !grant.can_mark_unpaid || !matchesEligible || !hasReason,
   }
 }

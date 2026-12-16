@@ -207,7 +207,12 @@ describe("Cart repricing and quote enforcement on legacy Jibimo provider", () =>
 
     const admin = await container.resolve(Modules.USER).createUsers({ email: `jibimo-admin-${suffix}@example.test` })
     adminToken = generateJwtToken(
-      { actor_id: admin.id, actor_type: "user", auth_identity_id: `jibimo-admin-${suffix}` },
+      {
+        actor_id: admin.id,
+        actor_type: "user",
+        auth_identity_id: `jibimo-admin-${suffix}`,
+        app_metadata: { roles: ["role_super_admin"] },
+      },
       { secret: "sep-test-jwt", expiresIn: "10m" },
     )
   })

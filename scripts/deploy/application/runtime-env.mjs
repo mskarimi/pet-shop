@@ -104,9 +104,9 @@ function validateWalletTopUpSepConfig(values) {
   };
 
   const operators = values.get("WALLET_ADJUSTMENT_OPERATOR_IDS");
-  if (operators !== undefined && operators !== "") {
+  if (operators) {
     const entries = operators.split(",").map((entry) => entry.trim());
-    if (!entries.length || entries.some((entry) => !/^[A-Za-z0-9_.-]{1,128}$/.test(entry))) {
+    if (entries.some((entry) => !/^[A-Za-z0-9_.-]{1,128}$/.test(entry))) {
       throw new Error("[BLOCKED] WALLET_ADJUSTMENT_OPERATOR_IDS\nRequired for: comma-separated wallet financial adjustment operator IDs");
     }
   }

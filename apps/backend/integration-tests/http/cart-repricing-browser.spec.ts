@@ -252,7 +252,12 @@ describeBrowser("Cart repricing real-browser Storefront verification", () => {
 
     const admin = await container.resolve(Modules.USER).createUsers({ email: `reprice-browser-admin-${suffix}@example.test` })
     adminToken = generateJwtToken(
-      { actor_id: admin.id, actor_type: "user", auth_identity_id: `admin-${suffix}` },
+      {
+        actor_id: admin.id,
+        actor_type: "user",
+        auth_identity_id: `admin-${suffix}`,
+        app_metadata: { roles: ["role_super_admin"] },
+      },
       { secret: "sep-test-jwt", expiresIn: "30m" },
     )
 

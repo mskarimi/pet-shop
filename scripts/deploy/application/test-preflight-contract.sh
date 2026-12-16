@@ -568,8 +568,8 @@ if sed -n '/  storefront:/,/  cms:/p' "$compose" | rg -q 'WALLET_TOP_UP_SEP|WALL
   echo '[FAIL] Storefront receives a backend wallet top-up SEP variable' >&2
   exit 1
 fi
-if rg -q 'WALLET_TOP_UP_SEP_.*ALLOWLIST|WALLET_TOP_UP_CUSTOMER_ALLOWLIST' "$runtime_env" "$compose"; then
-  echo '[FAIL] unexpected customer allowlist found in runtime or Compose configuration' >&2
+if rg -q 'WALLET_TOP_UP_SEP_.*ALLOWLIST|WALLET_TOP_UP_CUSTOMER_ALLOWLIST|SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS' "$runtime_env" "$compose"; then
+  echo '[FAIL] unexpected customer allowlist or deprecated wallet resolution operator list found in runtime or Compose configuration' >&2
   exit 1
 fi
 

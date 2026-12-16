@@ -1017,7 +1017,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
                   "can_mark_unpaid",
                   "eligible_evidence_call_id",
                   "latest_evidence",
-                  ...(isCheckout ? ["ownership_review_required", "can_recover_ownership"] : []),
+                  ...(isCheckout
+                    ? ["ownership_review_required", "can_recover_ownership"]
+                    : ["has_resolution_permission", "has_approve_permission", "access_message"]),
                 ],
                 properties: {
                   can_resolve: { type: "boolean" },
@@ -1033,7 +1035,11 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
                         ownership_review_required: { type: "boolean" },
                         can_recover_ownership: { type: "boolean" },
                       }
-                    : {}),
+                    : {
+                        has_resolution_permission: { type: "boolean" },
+                        has_approve_permission: { type: "boolean" },
+                        access_message: { type: "string", nullable: true },
+                      }),
                 },
               },
             },
@@ -1044,7 +1050,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     if (method === "post") return {
       tags,
       summary: "Recheck or resolve an original SEP payment",
-      description: "Requires the payment purpose's dedicated resolution grant. Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
+      description: isCheckout
+        ? "Requires the checkout original payment resolution grant (SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS). Recheck records an Inquiry separately from automatic slots. Approval or rejection (Mark as unpaid / Cancel attempt) requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists."
+        : "Requires Medusa RBAC permission wallet_top_up_resolution:recheck_and_mark_unpaid for recheck and reject (Mark as unpaid / Cancel attempt), or Super Admin (*:*) for approve, recheck, and reject. Recheck records an Inquiry separately from automatic slots. Approval or rejection requires the latest completed, correlating operator Inquiry on the original attempt. Matching status 0 and state 0 qualify as expired unpaid only when the Inquiry started at least 11 minutes after recorded successful issuance. Correlated -3/-7/102 also qualify for unpaid rejection when no financial effect exists.",
       requestBody: createJsonRequestBody({ oneOf: postVariants }),
       responses: {
         "200": { description: "Recorded operator Inquiry.", content: { "application/json": { schema: {
@@ -1054,7 +1062,12 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
         } } } },
         "204": { description: "Decision recorded or an identical decision replayed." },
         "400": createSchemaResponse("Invalid action body.", "#/components/schemas/ErrorResponse"),
-        "403": createSchemaResponse("Original payment resolution permission required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse(
+          isCheckout
+            ? "Original payment resolution permission required."
+            : "Wallet top-up original resolution permission or Super Admin permission required.",
+          "#/components/schemas/ErrorResponse",
+        ),
         "404": createSchemaResponse("Payment attempt not found.", "#/components/schemas/ErrorResponse"),
         "409": createSchemaResponse("The attempt, evidence or Inquiry backoff prevents the action.", "#/components/schemas/ErrorResponse"),
       },

@@ -24,6 +24,22 @@ export default defineMiddlewares({
   routes: [
     {
       method: ["GET"],
+      matcher: "/admin/rbac/policies/assignable",
+      middlewares: [
+        (req, _res, next) => {
+          if (req.query.limit === undefined && req.query.offset === undefined) {
+            req.query.limit = "1000";
+            const queryConfig = (req as { queryConfig?: { pagination?: { take?: number } } }).queryConfig;
+            if (queryConfig?.pagination) {
+              queryConfig.pagination.take = 1000;
+            }
+          }
+          next();
+        },
+      ],
+    },
+    {
+      method: ["GET"],
       matcher: "/admin/sep-attempts/:id/original-resolution",
       middlewares: [authenticate("user", ["session", "bearer"])],
     },

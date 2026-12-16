@@ -34,10 +34,8 @@ export type SepResolutionInput = z.infer<typeof sepResolutionInput>
 export type SepCheckoutResolutionInput = z.infer<typeof sepCheckoutResolutionInput>
 export type SepDecision = Exclude<SepResolutionInput, { action: "recheck" }>
 
-export function isSepResolutionOperator(actor: string, purpose: "checkout" | "wallet_top_up") {
-  const grant = purpose === "checkout"
-    ? process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS
-    : process.env.SEP_WALLET_TOP_UP_RESOLUTION_OPERATOR_IDS
+export function isSepResolutionOperator(actor: string, purpose: "checkout") {
+  const grant = purpose === "checkout" ? process.env.SEP_CHECKOUT_RESOLUTION_OPERATOR_IDS : undefined
   return Boolean(actor && grant?.split(",").some((id) => id.trim() === actor))
 }
 

@@ -501,10 +501,30 @@ bootstrap_publishable_key() {
   unset publishable_key
 }
 
+assert_rbac_cutover_gate() {
+  local deployed_backend response
+  local policy_path=apps/backend/src/policies/wallet-top-up-resolution.ts
+  [[ -f "$repo/$policy_path" ]] || return 0
+  deployed_backend="$(compose ps -q backend)" || return 1
+  if [[ -n "$deployed_backend" ]] && docker exec "$deployed_backend" \
+    test -f /workspace/apps/backend/.medusa/server/src/policies/wallet-top-up-resolution.js; then
+    return 0
+  fi
+  # The first wallet RBAC migration can give all existing users Super Admin.
+  # Verify the real public Admin origin is closed before migrating.
+  response="$(curl -sS --max-time 10 --write-out ':%{http_code}' "https://$PANEL_DOMAIN/app")" || return 1
+  if [[ "$response" != 'Medusa Admin RBAC cutover:503' ]]; then
+    echo '[BLOCKED] close the public Medusa Admin origin for the initial RBAC cutover before migrating' >&2
+    return 1
+  fi
+}
+
 if [[ "$component" == full || "$component" == backend ]]; then
+  assert_rbac_cutover_gate
   compose_logged backend-migration-build build backend-migration
   assert_real_medusa_redis
   echo '[PASS] authenticated Infrastructure Redis and Medusa Redis configuration validation completed'
+  assert_rbac_cutover_gate
   run_logged backend-migration env PETSHOP_RUNTIME_ENV_FILE="$runtime" ./scripts/deploy/application/remote/migrate-backend.sh
   echo '[PASS] Medusa migration completed with private PostgreSQL authentication'
   bootstrap_publishable_key

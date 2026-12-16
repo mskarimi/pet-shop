@@ -161,6 +161,26 @@ describe("production database driver configuration", () => {
     ])
   })
 
+  it("enables Medusa RBAC feature flag and module", () => {
+    process.env.NODE_ENV = "production"
+    process.env.PAYMENT_PROVIDER_MODE = "disabled"
+    process.env.SEP_PROVIDER_MODE = "disabled"
+
+    jest.doMock("@medusajs/framework/utils", () => ({
+      ...jest.requireActual("@medusajs/framework/utils"),
+      loadEnv: jest.fn(),
+    }))
+
+    const config = require("../../medusa-config")
+    expect(config.featureFlags).toEqual(expect.objectContaining({ rbac: true }))
+    expect(config.modules.rbac).toEqual(
+      expect.objectContaining({
+        resolve: "@medusajs/medusa/rbac",
+      }),
+    )
+    expect(config.modules.rbac.disable).toBeFalsy()
+  })
+
 })
 
 function restoreEnv(name: string, value: string | undefined) {

@@ -152,4 +152,58 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
       },
     }, wallet502, components)).toBe(true)
   })
+
+  it("documents RBAC permission fields on wallet top-up original-resolution GET without altering checkout", () => {
+    const walletGetSchema = doc.paths["/admin/wallet-top-ups/{id}/original-resolution"].get.responses["200"].content!["application/json"].schema
+    const checkoutGetSchema = doc.paths["/admin/sep-attempts/{id}/original-resolution"].get.responses["200"].content!["application/json"].schema
+
+    expect(matchesSchema({
+      can_resolve: false,
+      has_resolution_permission: false,
+      has_approve_permission: false,
+      access_message: "Wallet top-up original resolution permission is required.",
+      legacy: false,
+      is_open_review: false,
+      can_recheck: false,
+      can_approve: false,
+      can_mark_unpaid: false,
+      eligible_evidence_call_id: null,
+      latest_evidence: null,
+    }, walletGetSchema, components)).toBe(true)
+
+    expect(matchesSchema({
+      can_resolve: true,
+      has_resolution_permission: true,
+      has_approve_permission: false,
+      access_message: null,
+      legacy: false,
+      is_open_review: true,
+      can_recheck: true,
+      can_approve: false,
+      can_mark_unpaid: true,
+      eligible_evidence_call_id: "call_1",
+      latest_evidence: {
+        call_id: "call_1",
+        operation: "inquire",
+        completed_at: "2026-12-16T12:00:00.000Z",
+        outcome: "response",
+        state: 0,
+        source: "operator",
+      },
+    }, walletGetSchema, components)).toBe(true)
+
+    expect((checkoutGetSchema.required as string[])).not.toContain("has_resolution_permission")
+    expect(matchesSchema({
+      can_resolve: true,
+      legacy: false,
+      is_open_review: true,
+      can_recheck: true,
+      can_approve: true,
+      can_mark_unpaid: false,
+      eligible_evidence_call_id: null,
+      latest_evidence: null,
+      ownership_review_required: false,
+      can_recover_ownership: false,
+    }, checkoutGetSchema, components)).toBe(true)
+  })
 })

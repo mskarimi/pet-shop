@@ -343,11 +343,12 @@ export default function WalletTopUpsAdminPage() {
         )}
       </div>
 
-      {selectedTopUp && (
+      {selectedTopUp && selectedTopUp.gateway === "sep" && (
         <SepOriginalResolution
           key={selectedTopUp.id}
           endpoint={`/admin/wallet-top-ups/${encodeURIComponent(selectedTopUp.id)}/original-resolution`}
           onResolved={() => { void listQuery.refetch() }}
+          showUnauthorizedMessage
         />
       )}
       {selectedTopUp && (
