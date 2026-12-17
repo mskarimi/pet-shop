@@ -23,7 +23,7 @@ Apply the [shared payment policy](SPEC.md#shared-payment-policy) to all gateway 
 
 ## TOPUP-5 Acceptance Record
 
-- **Status:** `PARTIAL — local/isolated prerequisites verified; live manual two-top-up tests & J5–J7 merchant evidence pending`
+- **Status:** `PARTIAL — successful production receipt and original credit reference observed; remaining live acceptance evidence pending`
 - **Production isolation confirmation:** Zero production servers, databases, or Redis instances were accessed. Zero real payments were initiated, zero live Jibimo/SEP endpoints were called, zero production callbacks were replayed, and zero deployments or production config mutations occurred.
 
 ### J5, J6, J7 Review (Wallet Top-Up)
@@ -61,6 +61,13 @@ Run only after separate deployment/admission authorization (`WALLET_TOP_UP_SEP_L
 3. **Second successive manual SEP top-up (same authenticated customer):** Initiate a second top-up immediately after #1 completes (and verify replaying #1's key/page cannot reissue a link). Record distinct `top_up_id`, `payment_reference`, `trx`, callback/Verify details, **1 distinct `wallet_top_up` ledger credit**, and exact cumulative wallet balance (`before + charge1 + charge2`).
 4. Record any HTTP `429`/`Retry-After` or Verify/Inquiry latency observed across both charges.
 
+
+### Recent production evidence and remaining acceptance
+
+On release `37460fa`, the user completed a successful SEP top-up of 10,000 IRR. Medusa showed the matched attempt as succeeded and credited, with an original credit reference. The Storefront receipt showed bank tracking code `12848` before and after a full Chrome reload. Exact bank-code search in Medusa returned that same top-up. A bank cancellation and its Storefront cancellation result had also been observed earlier. See [TOPUP-28 production verification](#topup-28-production-verification).
+
+- **TOPUP-5 remaining.** Use existing records wherever they establish the required evidence. Otherwise, verify two successive successful top-ups for the same customer. Confirm the first hold is released before requesting the second link, both attempts have distinct transaction and payment references, each has exactly one original wallet credit, and the final balance equals the starting balance plus both top-ups. Complete the sanitized J5 callback observations for each outcome still missing evidence, including bank error and browser exit without callback.
+- **Shared J6 and conditional J7.** Record merchant terminal limits and available mixed Request/Inquiry/Verify timing or throttling evidence with ORDER-5. The configured 100 concurrent requests per terminal is the application cap. Record `429` and `Retry-After` if observed. J7 provider lookup evidence is conditional on an unidentified historical or interrupted issuance record or a support-only closure.
 
 ## Planned Medusa role-based wallet resolution
 

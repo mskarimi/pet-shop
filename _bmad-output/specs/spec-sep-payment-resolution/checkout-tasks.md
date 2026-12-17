@@ -23,7 +23,7 @@ Apply the [shared payment policy](SPEC.md#shared-payment-policy) to all gateway 
 
 ## ORDER-5 Acceptance Record
 
-- **Status:** `PARTIAL — local/isolated prerequisites verified; live manual production checkout test & J5–J7 merchant evidence pending`
+- **Status:** `PARTIAL — successful production receipt and captured order observed; remaining live acceptance evidence pending`
 - **Production isolation confirmation:** Zero production servers, databases, or Redis instances were accessed. Zero real payments were initiated, zero live Jibimo/SEP endpoints were called, zero production callbacks were replayed, and zero deployments or production config mutations occurred.
 
 ### J5, J6, J7 Review (Checkout)
@@ -60,7 +60,14 @@ Run only after separate deployment/admission authorization (`SEP_LIVE_ADMISSION=
 2. Confirm the SEP gateway page displays the exact integer Rial cart total (zero customer fee).
 3. Capture browser return behavior on `${APP_PUBLIC_URL}/api/commerce/payment/gateways/sep/callback`: UTC arrival time, HTTP status, sanitized query parameter names/values (`status`, `state_code`, `trx`, `amount`, etc.), or explicitly record if no callback arrived (confirming +11 fallback recovery).
 4. Record `POST /v2/ipg/verify` and `GET /v2/ipg/trx/{trx}` UTC timestamps, HTTP status, `status`, `state_code`, `tracking_id` (type/leading zeros), integer Rial `amount`, `terminal_code` presence/value, and bank tracking field if returned.
-5. Verify in Medusa Admin (`/app/sep-payments` & order detail) that **exactly 1 order** and **1 exact full capture** were created and cart cleared once; capture the 24-hour follow-up inquiry result and any `429`/latency observations.
+5. Verify in Medusa Admin (`/app/sep-payments` & order detail) that **exactly 1 order** and **1 exact full capture** were created and cart cleared once; capture the outcome of the applicable shipment follow-up schedule and any `429`/latency observations. Fresh orders use the +30/+60-minute checks.
+
+### Recent production evidence and remaining acceptance
+
+On release `37460fa`, the user completed a successful SEP checkout. Order #3 appeared as Captured in Medusa. The customer reached the successful Storefront receipt. Bank tracking code `10682` matched the linked Medusa payment and recorded gateway evidence before and after a full Chrome reload. This covers the successful return and receipt portion of J5. See the [ORDER-22 production evidence](#order-22-and-topup-28-production-rollout).
+
+- **ORDER-5 remaining.** Use the existing successful transaction to complete the sanitized callback and gateway record, confirm one order and one full capture, and record the applicable shipment follow-up outcome where evidence is available. Verify the return behavior for bank cancel, bank error, and browser exit without callback. For the missing-return case, record the +11 fallback and confirm that the attempt settles without a duplicate order or capture. Complete the shared J6 merchant limit and timing evidence with TOPUP-5. J7 provider lookup evidence is conditional on an unidentified historical or interrupted issuance record or a support-only closure.
+- **ORDER-20 manual acceptance.** Pay for a test order using wallet balance. In Medusa, open the same order and use **Cancel order**. After confirmation and reload, verify the order is Canceled and Payments shows the correct completed wallet return amount. Match the return to one credit for that order in the wallet ledger and confirm the exact balance increase. Reopen the read-only settlement view to verify the same result and that the credit count remains one.
 
 ## Planned Medusa Admin SEP cancellation to wallet
 
