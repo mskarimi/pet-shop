@@ -186,3 +186,9 @@ TOPUP-27 is complete in isolation. Chrome passed 7 of 7 wallet cases, including 
 - `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 293/293 tests passed** (0 failed, 0 skipped), including `reconcile-sep-top-up.unit.spec.ts` (**12/12 passed**).
 - `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-wallet-top-up.spec.ts` (isolated PostgreSQL `sep_integration_local`, Redis DB 15, Playwright Chrome): **25/25 tests passed** (0 failed, 0 skipped), covering synthetic `jibimoClient` + `createLiveWalletSepAdapter` Inquiry/Verify for `100`/`101`, leading-zero `00123456`, mismatched evidence, missing/legacy code, credited-hold/Admin preservation, and isolated Chrome confirmation that `00123456` stayed visible before and after a full reload of the successful top-up result, with zero extra wallet credits.
 - **Pending outside isolation:** Live production wallet top-up observation remains unverified here because production was not accessed and no real payments were initiated.
+
+#### TOPUP-28 production verification
+
+Backend and Storefront release `37460fa` is live. Backend schema and script migrations passed and both services passed health checks. See the [shared production rollout record](checkout-tasks.md#order-22-and-topup-28-production-rollout).
+
+**TOPUP-28 manual production receipt test is open.** After a successful SEP wallet top-up, verify the displayed bank tracking code matches the provider's `trace_number` and remains visible after a full browser reload.
