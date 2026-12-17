@@ -163,7 +163,9 @@ describe("SEP cancellation through Store and Admin routes", () => {
     if (pastFollowUp) {
       await reconcileFixtureSep(container, id, attempt.follow_up_due_at!)
       attempt = await admissions.retrieveCheckoutAdmission(id)
-      expect(attempt.follow_up_passed_at).toEqual(attempt.follow_up_due_at)
+      await reconcileFixtureSep(container, id, attempt.next_check_at!)
+      attempt = await admissions.retrieveCheckoutAdmission(id)
+      expect(attempt.follow_up_passed_at).toBeTruthy()
     }
     const orderId = attempt.order_id!
     const paymentId = attempt.payment_id!

@@ -11,6 +11,9 @@ import {
   ORDER_CANCELLATION_WALLET_PERMISSION_MESSAGE,
 } from "../../modules/order-cancellation/permissions"
 import type OrderCancellationService from "../../modules/order-cancellation/service"
+import { checkoutAdmissions } from "../cart/admission"
+import { isSepFollowUpTerminalUnpaid, readSepFollowUpState } from "../order/sep-follow-up-state"
+import { hasSepUnpaidOutcomeMetadata } from "../order/sep-order-payment-outcome"
 import { creditSettlementOnce, recoverSettlementCredit } from "../wallet/settlement-credit"
 import { withCustomerWallet } from "../wallet/wallet-lock"
 import {
@@ -572,6 +575,24 @@ async function evaluateAdminCancellationUnlocked(
   })
 
   if (order.canceled_at || order.status === "canceled") {
+    if (sep) {
+      if (hasSepUnpaidOutcomeMetadata(order)) {
+        return unavailable(
+          "sep_follow_up_unpaid",
+          "Order was canceled as unpaid after SEP follow-up checks failed. No wallet credit was issued.",
+        )
+      }
+      const [sepAttempt] = await checkoutAdmissions(container).listCheckoutAdmissions(
+        { order_id: order.id, method: "sep", status: "applied" },
+        { take: 1 },
+      )
+      if (sepAttempt && isSepFollowUpTerminalUnpaid(readSepFollowUpState(sepAttempt.follow_up_control))) {
+        return unavailable(
+          "sep_follow_up_unpaid",
+          "Order was canceled as unpaid after SEP follow-up checks failed. No wallet credit was issued.",
+        )
+      }
+    }
     return unavailable("order_already_canceled", "Order is already canceled.")
   }
   if (hasFulfillmentOrShipment(order)) {

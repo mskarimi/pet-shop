@@ -113,6 +113,33 @@ The Backend release `3f49cd0` was deployed to production. Migration `20261217000
 
 For ORDER-18 and ORDER-19, a read-only check of the existing canceled SEP order #1 in Medusa Admin confirmed that Payments retained the original **Captured** payment of 11,000 IRR, hid the native **Refund** action, and displayed **Refunded to customer wallet** for 11,000 IRR with status **Completed**. ORDER-20 was included in the release. Wallet-paid cancellation remains verified by the isolated tests above. This production check used an existing settlement and initiated no payment or refund.
 
+## Planned shipment hold feedback and checkout bank reference
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-21 | Explain the SEP shipment hold in Medusa Admin. | Use the backend shipment decision to show the hold reason and due time beside fulfillment. Prevent submission while held, including before the due inquiry under the applicable schedule, while preserving the server guard. Verify in isolated Chrome that a captured, allocated SEP order stays held before the required checks, becomes eligible after the applicable checks pass and other conditions are met, and stays held on inconclusive or conflicting evidence. Preserve wallet-paid fulfillment and the existing manual approval rules. |
+| ORDER-22 | Verify and expose the bank reference on successful SEP checkout results. Depends on confirming the provider field and its availability under SEP-01. | Map and persist the exact string from correlated provider evidence when available. Preserve leading zeros and any previously confirmed bank reference when later evidence omits it. Expose it through the existing optional Store result field and verify that Chrome displays it on success and after reload. Cover a missing reference with the existing placeholder, and verify that the Store tracking code and provider transaction ID remain distinct. Test using isolated provider fixtures and preserve existing checkout settlement behavior. |
+
+See the [online payment flow](../../../docs/flows/online-payment.md) for the shipment rule and bank reference evidence.
+
+## Planned 30-minute and 60-minute SEP shipment checks
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-23 | Schedule two post-verification shipment Inquiries. | Cover automatic confirmation and Admin recovery. Persist checkpoints due at +30 and +60 minutes from first persisted verified evidence. Use the same transaction, keep checkpoints distinct under delay and restart, serialize duplicate workers, and honor provider backoff. Dispatch the second Inquiry at or after +60 and at least 30 minutes after the first Inquiry dispatch. Start a replacement cycle from the persisted time of the preceding second outcome. Preserve existing 24-hour deadlines during rollout. |
+| ORDER-24 | Enforce the two-check outcome matrix. Depends on ORDER-21 and ORDER-23. | Count timeout, communication failure and ambiguous results as failed checks. Release only after two correlated `100/101` results and the second check at or after +60, subject to existing order checks. Successful then failed and failed then failed block shipment, cancel the order and update the order-facing payment status to Unpaid. The gateway handles any funds return independently. Apply the unpaid outcome without waiting for or recording a gateway refund confirmation. Failed then successful keeps shipment blocked and starts a fresh pair on the ORDER-23 schedule. Manual approval cannot replace either required Inquiry on the new schedule. Verify that Medusa Admin order and payment views, Storefront order details, and the payment-result page show Unpaid for terminal unpaid outcomes while the original capture remains available as historical evidence. Test every sequence, repeat cycles, delayed workers, and historical orders on the 24-hour schedule. Show the next check and hold reason in Medusa. Preserve the original capture and ledger evidence. The follow-up issues no refund or wallet credit. Verify in isolated HTTP tests and Chrome. Preserve wallet-paid fulfillment and the initial Verify window. |
+
+### Shipment follow-up acceptance record
+
+| Task | Status | Isolated verification |
+| --- | --- | --- |
+| ORDER-21 | Complete | Chrome on the built Medusa Admin verified the hold reason, next check time, and disabled fulfillment controls while shipment is held. |
+| ORDER-22 | Open | Await Jibimo confirmation of the authoritative bank reference field and its availability in Verify or Inquiry. |
+| ORDER-23 | Complete | HTTP tests verified both deadlines, dispatch spacing, delayed and competing workers, replacement cycles, and legacy 24-hour scheduling. |
+| ORDER-24 | Complete | HTTP tests covered all four outcome combinations and recovery. Chrome verified the Unpaid outcome in Admin and Storefront. Terminal unpaid cancellation generated no gateway refund request or wallet credit. |
+
+The full isolated SEP integration run with Chrome passed all 168 tests across 13 suites with zero failures or skips. The standalone Storefront TypeScript check passed with `pnpm --filter @petshop/storefront exec tsc --noEmit --incremental false`. Production rollout is pending.
+
 ## SEP checkout return session recovery
 
 | Task | Scope | Acceptance criteria |

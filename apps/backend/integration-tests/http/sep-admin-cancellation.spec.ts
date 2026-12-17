@@ -279,6 +279,8 @@ describe("Admin SEP cancellation to wallet (ORDER-15 & ORDER-16)", () => {
     if (options.pastFollowUp) {
       await reconcileFixtureSep(container, id, attempt.follow_up_due_at!)
       attempt = await admissions.retrieveCheckoutAdmission(id)
+      await reconcileFixtureSep(container, id, attempt.next_check_at!)
+      attempt = await admissions.retrieveCheckoutAdmission(id)
     }
     const orderId = attempt.order_id!
     const paymentId = attempt.payment_id!

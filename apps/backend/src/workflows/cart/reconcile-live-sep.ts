@@ -18,7 +18,7 @@ export async function reconcileLiveSep(container: MedusaContainer, id: string, n
         timeout: SEP_FOLLOW_UP_TIMEOUT_MS,
         priority: "follow_up",
         purpose: "follow_up",
-        deadlineAt: attempt.follow_up_due_at ?? now,
+        deadlineAt: attempt.next_check_at ?? attempt.follow_up_due_at ?? now,
       }),
     )
     return

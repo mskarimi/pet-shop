@@ -5,6 +5,7 @@ import type { IStoreCreditModuleService, ModuleAccountTransaction } from "@medus
 import { JIBIMO_PAYMENT_PROVIDER_ID } from "../../modules/payment-jibimo/utils"
 import { classifySepCapture, SEP_PROVIDER_ID } from "../../modules/payment-sep/capture-state"
 import { checkoutAdmissions } from "../cart/admission"
+import { isSepFollowUpTerminalUnpaid, readSepFollowUpState } from "../order/sep-follow-up-state"
 
 export type PaymentSource = "store_credit" | "jibimo" | "sep" | "mixed" | "unknown"
 
@@ -293,6 +294,18 @@ export async function evaluateSepRefundEvidence(
       ok: false as const,
       reason_code: "missing_sep_evidence",
       reason: "Matching applied SEP payment evidence was not found.",
+    }
+  }
+  const control = readSepFollowUpState(attempt.follow_up_control)
+  const orderUnpaidMeta =
+    order?.metadata?.sep_payment_outcome &&
+    typeof order.metadata.sep_payment_outcome === "object" &&
+    (order.metadata.sep_payment_outcome as { status?: unknown }).status === "unpaid"
+  if (isSepFollowUpTerminalUnpaid(control) || orderUnpaidMeta) {
+    return {
+      ok: false as const,
+      reason_code: "sep_follow_up_unpaid",
+      reason: "Order was canceled as unpaid after SEP follow-up checks failed. No wallet credit was issued.",
     }
   }
   if (!options.allowDisputed && attempt.gateway_disputed_at) {

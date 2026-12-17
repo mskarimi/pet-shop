@@ -85,6 +85,7 @@ describe("sepAttemptQuery validation", () => {
       cursor: "ckad_01",
     })
     expect(parsed.success).toBe(true)
+    expect(sepAttemptQuery.safeParse({ outcome: "unpaid" }).success).toBe(true)
     expect(sepAttemptQuery.safeParse({ order_id: "" }).success).toBe(false)
     expect(sepAttemptQuery.safeParse({ unexpected: "1" }).success).toBe(false)
   })
@@ -116,8 +117,36 @@ describe("listSepAttempts", () => {
         state: -3, trx: "00998877", original_request_closed: true, no_outstanding_payment: true,
       },
     })
+    const terminalUnpaid = baseAttempt({
+      id: "ckad_04",
+      status: "applied",
+      order_id: "order_unpaid",
+      gateway_transaction_id: "00998866",
+      follow_up_control: {
+        schedule: "two_check_30_60",
+        cycle: 1,
+        cycle_started_at: issuedAt,
+        checkpoints: [
+          { index: 1, id: "c1_p1", due_at: issuedAt, call_id: "c1", dispatched_at: issuedAt, completed_at: issuedAt, outcome: "success", result: "matching" },
+          { index: 2, id: "c1_p2", due_at: issuedAt, call_id: "c2", dispatched_at: issuedAt, completed_at: issuedAt, outcome: "failed", result: "timeout" },
+        ],
+        history: [],
+        outcome: "terminal_unpaid",
+        terminal_unpaid: {
+          decided_at: issuedAt,
+          cycle: 1,
+          sequence: "success_then_failed",
+          first_call_id: "c1",
+          second_call_id: "c2",
+          order_canceled_at: issuedAt,
+          status_updated_at: issuedAt,
+        },
+        closed: true,
+        uncertain: false,
+      },
+    })
     const { container, listCheckoutAdmissions } = mockContainer({
-      attempts: [issuanceFailure, genericReleased, paymentFailed],
+      attempts: [issuanceFailure, genericReleased, paymentFailed, terminalUnpaid],
     })
 
     const result = await listSepAttempts(container, { order_id: "order_filter" })
@@ -137,6 +166,10 @@ describe("listSepAttempts", () => {
       expect.objectContaining({
         attempt_id: "ckad_03", amount: 500_000, currency_code: "irr",
         outcome: "failed", failure_stage: null, trx: "00998877", last_activity_at: issuedAt,
+      }),
+      expect.objectContaining({
+        attempt_id: "ckad_04", amount: 500_000, currency_code: "irr",
+        outcome: "unpaid", failure_stage: null, order_id: "order_unpaid",
       }),
     ])
   })

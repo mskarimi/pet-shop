@@ -13,6 +13,15 @@ const OrderDetails = ({ order, showStatus }: OrderDetailsProps) => {
     return formatted.slice(0, 1).toUpperCase() + formatted.slice(1)
   }
 
+  const sepOutcome = (
+    order.metadata as Record<string, unknown> | null | undefined
+  )?.sep_payment_outcome as { status?: unknown } | null | undefined
+  const sepOutcomeStatus = sepOutcome?.status
+  const paymentStatusLabel =
+    sepOutcomeStatus === "unpaid" || order.payment_status === "not_paid"
+      ? "Unpaid"
+      : formatStatus(order.payment_status)
+
   return (
     <div>
       <Text>
@@ -48,9 +57,9 @@ const OrderDetails = ({ order, showStatus }: OrderDetailsProps) => {
               Payment status:{" "}
               <span
                 className="text-ui-fg-subtle "
-                sata-testid="order-payment-status"
+                data-testid="order-payment-status"
               >
-                {formatStatus(order.payment_status)}
+                {paymentStatusLabel}
               </span>
             </Text>
           </>

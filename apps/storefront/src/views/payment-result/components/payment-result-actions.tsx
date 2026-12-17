@@ -65,7 +65,7 @@ export function PaymentResultActions({
     )
   }
 
-  if (["failed", "canceled", "expired"].includes(status)) {
+  if (["failed", "canceled", "expired", "unpaid"].includes(status)) {
     return (
       <div className="grid gap-3 small:grid-cols-2">
         <Button asChild size="lg" className="w-full">

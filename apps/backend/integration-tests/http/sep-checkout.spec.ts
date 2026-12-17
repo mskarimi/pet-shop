@@ -209,9 +209,23 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const attempt = await admissions.retrieveCheckoutAdmission(attemptId)
     await admissions.updateCheckoutAdmissions({
       id: attemptId, next_check_at: attempt.verified_at,
-      follow_up_due_at: new Date(attempt.verified_at!.getTime() + 24 * 60 * 60_000),
     })
     await restartSepWorker(attemptId)
+  }
+
+  async function assignLegacy24hSchedule(
+    admissions: ReturnType<typeof checkoutAdmissions>,
+    id: string,
+  ) {
+    const attempt = await admissions.retrieveCheckoutAdmission(id)
+    const due = new Date(attempt.verified_at!.getTime() + 24 * 60 * 60_000)
+    await admissions.updateCheckoutAdmissions({
+      id,
+      follow_up_due_at: due,
+      next_check_at: due,
+      follow_up_control: null,
+    })
+    return admissions.retrieveCheckoutAdmission(id)
   }
 
   async function withSettlementOperator(
@@ -741,7 +755,9 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       const applied = await admissions.retrieveCheckoutAdmission(attempt.id)
       expect(applied).toMatchObject({ status: "applied", order_id: expect.any(String) })
       await reconcileFixtureSep(app.container, attempt.id, applied.follow_up_due_at!)
-      expect(await admissions.retrieveCheckoutAdmission(attempt.id)).toMatchObject({ follow_up_passed_at: applied.follow_up_due_at })
+      const midFollowUp = await admissions.retrieveCheckoutAdmission(attempt.id)
+      await reconcileFixtureSep(app.container, attempt.id, midFollowUp.next_check_at!)
+      expect((await admissions.retrieveCheckoutAdmission(attempt.id)).follow_up_passed_at).toBeTruthy()
       expect(await ordersFor(cart.id)).toHaveLength(1)
       expect(await ordersFor(other.id)).toHaveLength(0)
     } finally {
@@ -1123,7 +1139,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     const before = await admissions.retrieveCheckoutAdmission(id)
     expect(before.status).toBe("applied")
     const due = before.follow_up_due_at!
-    expect(due.getTime() - before.verified_at!.getTime()).toBe(24 * 60 * 60_000)
+    expect(due.getTime() - before.verified_at!.getTime()).toBe(30 * 60_000)
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-early-inquiry-${randomUUID()}@example.test` })
     const token = generateJwtToken(
       { actor_id: admin.id, actor_type: "user", auth_identity_id: "test-user", app_metadata: { roles: ["role_super_admin"] } },
@@ -1148,8 +1164,9 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await restartSepWorker(id)
     expect(await admissions.retrieveCheckoutAdmission(id)).toMatchObject({
       gateway_transaction_id: before.gateway_transaction_id, payment_session_id: before.payment_session_id,
-      order_id: before.order_id, follow_up_due_at: due, follow_up_passed_at: due, next_check_at: null,
+      order_id: before.order_id, follow_up_due_at: due, next_check_at: null,
     })
+    expect((await admissions.retrieveCheckoutAdmission(id)).follow_up_passed_at).toBeTruthy()
     expect(await ordersFor(cart.id)).toHaveLength(1)
     expect(await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id })).toHaveLength(1)
   })
@@ -1505,8 +1522,10 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         const inquiry = jest.spyOn(admissions, "listSepGatewayFixtures")
         try {
           await reconcileFixtureSep(app.container, id, due)
-          expect(inquiry.mock.calls.filter(([filter]) => filter?.id === fixture.id)).toHaveLength(1)
-          expect(inquiry.mock.calls.filter(([filter]) => filter?.id === fixture.id)).toHaveLength(1)
+          expect((await admissions.retrieveCheckoutAdmission(id)).follow_up_passed_at).toBeNull()
+          const afterCp1 = await admissions.retrieveCheckoutAdmission(id)
+          await reconcileFixtureSep(app.container, id, afterCp1.next_check_at!)
+          expect(inquiry.mock.calls.filter(([filter]) => filter?.id === fixture.id)).toHaveLength(2)
         } finally {
           inquiry.mockRestore()
         }
@@ -1661,7 +1680,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await fetch(app.baseUrl + paid.headers.get("location"), { redirect: "manual" })
     await reconcileFixtureSep(app.container, id, new Date())
     const admissions = checkoutAdmissions(app.container)
-    const before = await admissions.retrieveCheckoutAdmission(id)
+    const before = await assignLegacy24hSchedule(admissions, id)
     expect(before.status).toBe("applied")
     const canceled = await post(`/store/orders/${before.order_id}/cancel-to-wallet`, {}, customer.token)
     expect(canceled.status).toBe(200)
@@ -1702,7 +1721,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: backdated })
     await admissions.updateCheckoutAdmissions({ id, callback_received_at: backdated, next_check_at: backdated })
     await reconcileFixtureSep(app.container, id, backdated)
-    const before = await admissions.retrieveCheckoutAdmission(id)
+    const before = await assignLegacy24hSchedule(admissions, id)
     const due = before.follow_up_due_at!
     const path = `/admin/orders/${before.order_id}/sep-shipment`
     const admin = await app.container.resolve(Modules.USER).createUsers({ email: `sep-approval-${randomUUID()}@example.test` })
@@ -1838,7 +1857,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
       await admissions.updateSepGatewayFixtures({ id: gateway.id, paid_at: at })
       await admissions.updateCheckoutAdmissions({ id, callback_received_at: at, next_check_at: at })
       await reconcileFixtureSep(app.container, id, at)
-      overdue.push(await admissions.retrieveCheckoutAdmission(id))
+      overdue.push(await assignLegacy24hSchedule(admissions, id))
     }
     const list = admissions.listCheckoutAdmissions.bind(admissions)
     const queue = jest.spyOn(admissions, "listCheckoutAdmissions").mockImplementation((async (filter, options, context) =>
@@ -1885,7 +1904,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await admissions.updateSepGatewayFixtures({ id: fixture.id, paid_at: paidAt })
     await admissions.updateCheckoutAdmissions({ id, callback_received_at: paidAt, next_check_at: paidAt })
     await reconcileFixtureSep(app.container, id, paidAt)
-    const attempt = await admissions.retrieveCheckoutAdmission(id)
+    const attempt = await assignLegacy24hSchedule(admissions, id)
     expect(attempt.status).toBe("applied")
 
     const orderId = attempt.order_id!
@@ -1946,6 +1965,7 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
         attempt = await admissions.retrieveCheckoutAdmission(id)
       }
       expect(attempt.status).toBe("applied")
+      attempt = await assignLegacy24hSchedule(admissions, id)
       const [transaction] = await admissions.listSepGatewayFixtures({ attempt_id: id })
       const evidence = scenario === "missing" ? [] :
         scenario === "unverified" ? [{ ...transaction, verified_at: null }] : [{ ...transaction, amount: amount + 1 }]
@@ -2345,7 +2365,14 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     await cancellations.updateOrderCancellations({ id: audit.id, status: "failed" })
     const recovered = await post(`/store/orders/${order.id}/cancel-to-wallet`, {}, customer.token)
     expect(recovered.status).toBe(200)
-    expect(await recovered.json()).toMatchObject({ already_processed: true, store_credit: { transaction_id: committed.id } })
+    expect(await recovered.json()).toMatchObject({
+      already_processed: false, store_credit: { transaction_id: committed.id },
+    })
+    const replay = await post(`/store/orders/${order.id}/cancel-to-wallet`, {}, customer.token)
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toMatchObject({
+      already_processed: true, store_credit: { transaction_id: committed.id },
+    })
     expect((await cancellations.retrieveOrderCancellation(audit.id)).status).toBe("completed")
     const after = await customer.storeCredit.listAccountTransactions({ account_id: customer.wallet.id })
     expect(after.filter(({ reference }) => reference === "order_cancellation")).toHaveLength(1)

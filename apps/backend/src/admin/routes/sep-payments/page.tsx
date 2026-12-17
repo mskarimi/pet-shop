@@ -30,6 +30,7 @@ function formatOutcome(attempt: Pick<AttemptRow, "outcome" | "failure_stage">) {
   }
   switch (attempt.outcome) {
     case "order_confirmed": return "Order confirmed"
+    case "unpaid": return "Unpaid"
     case "wallet_credited": return "Wallet credited"
     case "review": return "Review"
     case "failed": return "Failed"
@@ -41,7 +42,7 @@ function outcomeColor(attempt: Pick<AttemptRow, "outcome" | "failure_stage">): "
   if (attempt.outcome === "order_confirmed") return "green"
   if (attempt.outcome === "wallet_credited") return "blue"
   if (attempt.outcome === "review") return "orange"
-  if (attempt.outcome === "failed") return "red"
+  if (attempt.outcome === "failed" || attempt.outcome === "unpaid") return "red"
   return "grey"
 }
 
@@ -249,6 +250,7 @@ export default function SepPaymentsPage() {
               <Select.Content>
                 <Select.Item value={ALL_VALUE}>All outcomes</Select.Item>
                 <Select.Item value="order_confirmed">Order confirmed</Select.Item>
+                <Select.Item value="unpaid">Unpaid</Select.Item>
                 <Select.Item value="pending">Pending</Select.Item>
                 <Select.Item value="wallet_credited">Wallet credited</Select.Item>
                 <Select.Item value="review">Review</Select.Item>

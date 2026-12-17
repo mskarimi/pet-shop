@@ -69,6 +69,11 @@ const statusStyles: Record<
     className: "bg-amber-100 text-amber-700 ring-amber-200",
     panel: "from-amber-50 via-white to-white",
   },
+  unpaid: {
+    icon: "×",
+    className: "bg-rose-100 text-rose-700 ring-rose-200",
+    panel: "from-rose-50 via-white to-white",
+  },
   pending: {
     icon: "…",
     className: "bg-sky-100 text-sky-700 ring-sky-200",

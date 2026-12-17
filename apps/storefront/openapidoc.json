@@ -12992,7 +12992,7 @@
           "Order"
         ],
         "summary": "GET /admin/orders",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "security": [
           {
             "adminBearerAuth": []
@@ -13067,7 +13067,7 @@
           "Order"
         ],
         "summary": "POST /admin/orders/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -13150,7 +13150,7 @@
           "Order"
         ],
         "summary": "GET /admin/orders/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -14556,7 +14556,7 @@
           "Order"
         ],
         "summary": "Read order shipment permission",
-        "description": "Derived permission and sanitized evidence. Operator evidence and actions require an allowlisted Admin user.",
+        "description": "Derived permission, hold reason, schedule, and sanitized evidence. Operator evidence and actions require an allowlisted Admin user.",
         "parameters": [
           {
             "name": "id",
@@ -14586,8 +14586,13 @@
                     "sep",
                     "eligible",
                     "reason",
+                    "hold_message",
+                    "schedule",
+                    "payment_outcome",
                     "follow_up_due_at",
                     "next_check_at",
+                    "follow_up_cycle",
+                    "follow_up_checkpoints",
                     "latest_inquiry",
                     "attempt_id",
                     "operator_evidence",
@@ -14621,6 +14626,28 @@
                         null
                       ]
                     },
+                    "hold_message": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "schedule": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "legacy_24h",
+                        "two_check_30_60",
+                        null
+                      ]
+                    },
+                    "payment_outcome": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "paid",
+                        "unpaid",
+                        null
+                      ]
+                    },
                     "follow_up_due_at": {
                       "type": "string",
                       "nullable": true,
@@ -14630,6 +14657,74 @@
                       "type": "string",
                       "nullable": true,
                       "format": "date-time"
+                    },
+                    "follow_up_cycle": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "follow_up_checkpoints": {
+                      "type": "array",
+                      "nullable": true,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "cycle",
+                          "index",
+                          "id",
+                          "due_at",
+                          "dispatched_at",
+                          "completed_at",
+                          "outcome",
+                          "result",
+                          "call_id"
+                        ],
+                        "properties": {
+                          "cycle": {
+                            "type": "integer"
+                          },
+                          "index": {
+                            "type": "integer",
+                            "enum": [
+                              1,
+                              2
+                            ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "due_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "dispatched_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "date-time"
+                          },
+                          "completed_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "date-time"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "success",
+                              "failed",
+                              null
+                            ]
+                          },
+                          "result": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "call_id": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
                     },
                     "latest_inquiry": {
                       "type": "object",
@@ -14849,7 +14944,7 @@
           "Order"
         ],
         "summary": "Record a SEP reconciliation action",
-        "description": "An allowlisted Admin user may annotate a missing gateway terminal, retry a due inquiry, reconcile a cancellation using persisted evidence, or approve shipment after three qualifying failures.",
+        "description": "An allowlisted Admin user may annotate a missing gateway terminal, reconcile a cancellation using persisted evidence, or (for legacy 24-hour SEP orders only) retry a due inquiry or approve shipment after three qualifying failures.",
         "parameters": [
           {
             "name": "id",
@@ -28094,7 +28189,8 @@
                 "order_confirmed",
                 "wallet_credited",
                 "review",
-                "failed"
+                "failed",
+                "unpaid"
               ]
             }
           },
@@ -28185,7 +28281,8 @@
                               "order_confirmed",
                               "wallet_credited",
                               "review",
-                              "failed"
+                              "failed",
+                              "unpaid"
                             ]
                           },
                           "failure_stage": {
@@ -28350,7 +28447,8 @@
                         "order_confirmed",
                         "wallet_credited",
                         "review",
-                        "failed"
+                        "failed",
+                        "unpaid"
                       ]
                     },
                     "failure_stage": {
@@ -41008,7 +41106,7 @@
           "Order"
         ],
         "summary": "GET /store/orders",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "responses": {
           "200": {
             "description": "Successful response. Core Medusa response schemas are not inferred by this local generator unless a stable project-specific schema is available."
@@ -41072,7 +41170,7 @@
           "Order"
         ],
         "summary": "GET /store/orders/{id}",
-        "description": "Medusa core route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
+        "description": "Application custom route route discovered from installed application files. No route-level request validators were found for this operation, so request schemas are intentionally omitted rather than guessed. Response schemas are documented only for project-specific routes whose response shape is clear and stable.",
         "parameters": [
           {
             "name": "id",
@@ -45443,7 +45541,8 @@
           "pending",
           "unknown",
           "wallet_credited",
-          "review"
+          "review",
+          "unpaid"
         ]
       },
       "PaymentResultPayment": {

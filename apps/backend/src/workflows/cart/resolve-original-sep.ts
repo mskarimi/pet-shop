@@ -16,6 +16,7 @@ import { resolveSepTerminalLimiter } from "../../modules/payment-sep/terminal-li
 import { checkoutAdmissions, withCartAdmission } from "./admission"
 import { reconcileSepPayment } from "./reconcile-sep"
 import { withSepAttempt } from "./start-fixture-sep"
+import { createTwoCheckFollowUpState } from "../order/sep-follow-up-state"
 
 function terminalOutcomeForEvidence(evidence: ReturnType<typeof matchSepDecisionEvidence>) {
   if (evidence.negativeState === -3) return "canceled" as const
@@ -277,9 +278,12 @@ export async function resolveOriginalCheckoutSep(
     }
 
     if (!evidence.paid) resolutionConflict()
+    const shouldInitTwoCheck = !attempt.verified_at || !attempt.follow_up_due_at
+    const verifiedAt = attempt.verified_at ?? latest.completed_at
+    const initialSchedule = shouldInitTwoCheck ? createTwoCheckFollowUpState(verifiedAt) : null
     await admissions.updateCheckoutAdmissions({
       id, original_resolution: record, status: "verified", next_check_at: now,
-      verified_at: latest.completed_at, verified_amount: amount, confirmation_call_id: latest.id,
+      verified_at: verifiedAt, verified_amount: amount, confirmation_call_id: latest.id,
       gateway_terminal_code: typeof evidence.observation.terminal === "string" ? evidence.observation.terminal : null,
       bank_tracking_code: typeof evidence.observation.bank_tracking_code === "string" ? evidence.observation.bank_tracking_code : null,
       gateway_evidence: recordSepGatewayEvidence(attempt.gateway_evidence, evidence.observation),
@@ -291,7 +295,12 @@ export async function resolveOriginalCheckoutSep(
         provider_state_code: typeof evidence.observation.state === "number" ? evidence.observation.state : null,
       },
       gateway_disputed_at: null, local_recovery_held: false, local_retry_count: 0,
-      follow_up_due_at: new Date(latest.completed_at.getTime() + 24 * 60 * 60_000),
+      ...(initialSchedule
+        ? {
+            follow_up_due_at: new Date(initialSchedule.checkpoints[0].due_at),
+            follow_up_control: initialSchedule,
+          }
+        : {}),
     })
     return record
   })

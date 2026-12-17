@@ -87,6 +87,27 @@ Direct checkout checks the SEP range after repricing and before reserving a new 
 - Automatic follow-up slots open 0, 30 and 120 seconds after the persisted 24-hour due time. Calls are spaced at least 30 seconds apart and post-deadline gateway inquiries have a 10-second timeout. An unresolved call holds dispatch. Only three recorded transient failures can allow manual shipment approval. Record the reason and a traceable merchant or bank record for the exact transaction and amount. A later authoritative discrepancy holds dispatch and opens financial review.
 - Keep live admission off until the [final release acceptance checklist](../../_bmad-output/implementation-artifacts/spec-sep-payment-gateway.md#final-release-acceptance-checklist) and SEP-01 pass.
 
+### Current shipment hold and customer bank reference follow-up
+
+Production SEP order #2 showed Captured, Allocated, and Shipment permission On hold because the 24-hour inquiry was not due. The shipment guard also checks fulfillment creation under the order settlement lock. Keep the existing 24-hour rule and explain the hold and next eligible check before the Admin submits fulfillment. Recheck the authoritative shipment decision before enabling the action. Wallet-paid orders use their existing fulfillment rules.
+
+The successful checkout result already reads `bank_tracking_id` from the Store API, which projects the persisted `bank_tracking_code`. The live adapter currently does not populate that field. Confirm the authoritative bank reference field and its availability in Verify and Inquiry before mapping it. The provider transaction identifier `tracking_id` identifies the SEP transaction. Keep it separate from the bank reference and the Store tracking code. Preserve the bank reference as a string, including leading zeros. If a correlated response supplies no bank reference, retain the unavailable placeholder and keep the successful result visible.
+
+### Planned SEP shipment follow-up at 30 and 60 minutes
+
+Supersede the current 24-hour shipment schedule for newly verified SEP orders after rollout. Schedule two distinct Inquiries on the original transaction, due 30 and 60 minutes after the first persisted verified observation. Persist both deadlines. Callback replay, retries, and worker restart preserve the deadlines. A delayed first Inquiry cannot count toward both checks. Dispatch the second Inquiry no earlier than minute 60 of the cycle and at least 30 minutes after dispatching the first Inquiry. Apply existing provider backoff and serialize overlapping calls.
+
+For the new schedule, a correlated `100` or `101` is a successful check. A timeout, communication error, ambiguous response, or other unsuccessful outcome counts as a failed check after the call completes. Apply this outcome matrix to the two checkpoints:
+
+| First check | Second check | Decision |
+| --- | --- | --- |
+| Successful | Successful | Permit shipment after minute 60 when all other order checks pass. |
+| Successful | Failed | Block shipment, cancel the order, and record the payment outcome as unpaid. |
+| Failed | Failed | Block shipment, cancel the order, and record the payment outcome as unpaid. |
+| Failed | Successful | Keep shipment blocked and schedule a new pair of checks. |
+
+For both terminal unpaid outcomes, cancel the order, block shipment, and set the order-facing payment status to **Unpaid**. The payment gateway handles any funds return independently. The storefront system does not initiate, confirm, or reconcile that return as part of this flow. Preserve original capture and ledger evidence. Timeout, communication failure, and ambiguity count as failed checks for the decision matrix. Start each replacement +30/+60 cycle from the persisted time of the preceding second outcome. Manual approval cannot substitute for either required Inquiry on the new schedule. For terminal unpaid outcomes, show **Unpaid** in Medusa Admin order and payment views and in the Storefront order details and payment result. Preserve the historical capture separately and prevent it from rendering a successful current payment result. Preserve existing 24-hour deadlines during rollout. This follow-up is separate from the initial Verify window and wallet-paid order fulfillment.
+
 ### Admin shipment and evidence
 
 - The native Admin order detail preserves Medusa's payment summary and shows Shipment permission for SEP orders alongside Medusa's payment and fulfillment statuses, plus a **View payments** link to `/app/sep-payments?order_id=<order_id>` when an authoritative SEP attempt is linked. Detailed attempt search and evidence inspection live on the dedicated **Payments** sidebar route (`/app/sep-payments`) and attempt detail route (`/app/sep-payments/:id`), including attempts without an order and persisted link-issuance failures (**Payment link could not be issued**). The Orders list retains the paginated SEP shipment worklist filter (`SEP orders eligible for shipment`). It lists orders while the same backend decision permits dispatch and quantities remain. Continue while the filter offers another page, including after a short page.

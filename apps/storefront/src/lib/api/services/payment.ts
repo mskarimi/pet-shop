@@ -24,6 +24,7 @@ export type PaymentResultStatus =
   | "unknown"
   | "wallet_credited"
   | "review"
+  | "unpaid"
 
 export type PaymentResultPayment = {
   provider: string

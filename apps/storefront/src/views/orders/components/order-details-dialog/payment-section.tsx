@@ -8,6 +8,7 @@ import {
   formatOrderPaymentDate,
   getOrderPaymentInfo,
   getPaymentMethodLabel,
+  isOrderPaymentUnpaid,
 } from "./utils"
 
 type PaymentSectionProps = {
@@ -19,6 +20,33 @@ const hasDisplayValue = (value?: string | null) =>
 
 export function PaymentSection({ order }: PaymentSectionProps) {
   const { t } = useTranslate("common")
+  if (isOrderPaymentUnpaid(order)) {
+    return (
+      <section className="mt-6" aria-labelledby="order-payment-title" data-testid="order-payment-section">
+        <h3
+          id="order-payment-title"
+          className="text-base font-black text-slate-950"
+        >
+          {t("orders.details.paymentTitle")}
+        </h3>
+        <dl className="mt-3 grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-sm sm:grid-cols-2">
+          <div data-testid="order-payment-status">
+            <DetailBox
+              label={t("orders.details.paymentStatus")}
+              value={t("orders.status.not_paid")}
+            />
+          </div>
+        </dl>
+        <p
+          className="mt-3 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm font-semibold leading-7 text-rose-700"
+          data-testid="order-payment-unpaid-notice"
+        >
+          {t("orders.details.unpaidNotice")}
+        </p>
+      </section>
+    )
+  }
+
   const paymentInfo = getOrderPaymentInfo(order)
 
   if (!paymentInfo) {

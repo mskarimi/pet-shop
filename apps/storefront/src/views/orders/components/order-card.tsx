@@ -16,7 +16,7 @@ import {
   getOrderStatusConfig,
 } from "../utils"
 import { CancelOrderButton } from "./cancel-order-button"
-import { getVariantOptions } from "./order-details-dialog/utils"
+import { getVariantOptions, isOrderPaymentUnpaid } from "./order-details-dialog/utils"
 
 type OrderCardProps = {
   order: AccountOrder
@@ -26,6 +26,7 @@ type OrderCardProps = {
 export function OrderCard({ order, onViewDetails }: OrderCardProps) {
   const { t } = useTranslate("common")
   const status = getOrderStatusConfig(order, t)
+  const isUnpaid = isOrderPaymentUnpaid(order)
   const productCount = getOrderProductCount(order)
   const previewItems = order.items?.slice(0, ORDER_PREVIEW_ITEM_LIMIT) ?? []
   const remainingProducts = Math.max(productCount - previewItems.length, 0)
@@ -43,6 +44,11 @@ export function OrderCard({ order, onViewDetails }: OrderCardProps) {
               {getOrderDisplayNumber(order)}
             </span>
             <Badge variant={status.tone}>{status.label}</Badge>
+            {isUnpaid ? (
+              <Badge variant="rose" data-testid="order-payment-status-badge">
+                {t("orders.status.not_paid")}
+              </Badge>
+            ) : null}
             <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-500 ring-1 ring-slate-200">
               {formatOrderDate(order.created_at)}
             </span>

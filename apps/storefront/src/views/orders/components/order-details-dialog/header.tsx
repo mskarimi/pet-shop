@@ -7,6 +7,7 @@ import {
   getOrderDisplayNumber,
   getOrderStatusConfig,
 } from "../../utils"
+import { isOrderPaymentUnpaid } from "./utils"
 
 type OrderDetailsHeaderProps = {
   order: AccountOrder
@@ -15,6 +16,7 @@ type OrderDetailsHeaderProps = {
 export function OrderDetailsHeader({ order }: OrderDetailsHeaderProps) {
   const { t } = useTranslate("common")
   const orderStatus = getOrderStatusConfig(order, t)
+  const isUnpaid = isOrderPaymentUnpaid(order)
 
   return (
     <div className="border-b border-slate-100 bg-slate-50 px-5 py-5 text-right small:px-6">
@@ -28,6 +30,11 @@ export function OrderDetailsHeader({ order }: OrderDetailsHeaderProps) {
           {formatOrderDate(order.created_at)}
         </DialogDescription>
         <Badge variant={orderStatus.tone}>{orderStatus.label}</Badge>
+        {isUnpaid ? (
+          <Badge variant="rose" data-testid="order-payment-status-badge">
+            {t("orders.status.not_paid")}
+          </Badge>
+        ) : null}
       </div>
     </div>
   )

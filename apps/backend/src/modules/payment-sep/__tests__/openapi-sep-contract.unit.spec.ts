@@ -318,7 +318,118 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
       matchesSchema({ top_ups: [{ ...safeAttempt, gateway_evidence: {} }], count: 1, limit: 20, offset: 0 }, listSchema, components),
     ).toBe(false)
     expect(
-      matchesSchema({ top_ups: [{ ...safeAttempt, original_resolution: {} }], count: 1, limit: 20, offset: 0 }, listSchema, components),
+      matchesSchema(
+        {
+          top_ups: [{ ...safeAttempt, original_resolution: {} }],
+          count: 1,
+          limit: 20,
+          offset: 0,
+        },
+        listSchema,
+        components,
+      ),
     ).toBe(false)
+  })
+
+  it("documents unpaid payment results and two-check SEP shipment readiness fields", () => {
+    const paymentResultSchema = components.PaymentResultResponse
+    expect(
+      matchesSchema(
+        {
+          success: false,
+          status: "unpaid",
+          message: "تأیید نهایی پرداخت انجام نشد و سفارش به‌عنوان پرداخت‌نشده لغو گردید.",
+          tracking_id: "SEP-TRK-1",
+          bank_tracking_id: null,
+          payment_review_required: false,
+        },
+        paymentResultSchema,
+        components,
+      ),
+    ).toBe(true)
+
+    const shipmentGetSchema = doc.paths["/admin/orders/{id}/sep-shipment"].get.responses["200"].content!["application/json"].schema
+    expect(
+      matchesSchema(
+        {
+          sep: true,
+          eligible: false,
+          reason: "follow_up_not_due",
+          hold_message: "Waiting for the first post-verification SEP inquiry (30 minutes after verification).",
+          schedule: "two_check_30_60",
+          payment_outcome: "paid",
+          basis: null,
+          follow_up_due_at: "2026-12-17T12:30:00.000Z",
+          next_check_at: "2026-12-17T12:30:00.000Z",
+          follow_up_cycle: 1,
+          follow_up_checkpoints: [
+            {
+              cycle: 1,
+              index: 1,
+              id: "c1_p1",
+              due_at: "2026-12-17T12:30:00.000Z",
+              dispatched_at: null,
+              completed_at: null,
+              outcome: null,
+              result: null,
+              call_id: null,
+            },
+            {
+              cycle: 1,
+              index: 2,
+              id: "c1_p2",
+              due_at: "2026-12-17T13:00:00.000Z",
+              dispatched_at: null,
+              completed_at: null,
+              outcome: null,
+              result: null,
+              call_id: null,
+            },
+          ],
+          latest_inquiry: null,
+          attempt_id: "ckad_123",
+          operator_evidence: null,
+          manual_shipment_approval: null,
+          financial_review: null,
+          approval_payment: null,
+          actions: { annotate_terminal: false, retry_inquiry: false, approve_shipment: false },
+        },
+        shipmentGetSchema,
+        components,
+      ),
+    ).toBe(true)
+
+    const attemptsListSchema = doc.paths["/admin/sep-attempts"].get.responses["200"].content!["application/json"].schema
+    expect(
+      matchesSchema(
+        {
+          attempts: [
+            {
+              store_tracking_code: "SEP-1",
+              bank_tracking_code: null,
+              trx: "trx_1",
+              attempt_id: "ckad_1",
+              order_id: "order_1",
+              order_display_id: "101",
+              payment_id: "pay_1",
+              cart_id: "cart_1",
+              wallet_reference: null,
+              wallet_transaction_id: null,
+              created_at: "2026-12-17T12:00:00.000Z",
+              last_activity_at: "2026-12-17T13:00:00.000Z",
+              outcome: "unpaid",
+              failure_stage: null,
+              amount: 50000,
+              currency_code: "irr",
+              discrepancy: false,
+              matched_identifiers: [],
+            },
+          ],
+          next_cursor: null,
+        },
+        attemptsListSchema,
+        components,
+      ),
+    ).toBe(true)
   })
 })

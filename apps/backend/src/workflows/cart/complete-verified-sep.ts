@@ -7,6 +7,7 @@ import { classifySepCapture, SEP_PROVIDER_ID } from "../../modules/payment-sep/c
 import { checkoutAdmissions, checkoutOwner, paymentInProgress } from "./admission"
 import { settleUnappliedSep } from "./settle-unapplied-sep"
 import { loadSepCart, matchesPurchaseSnapshot } from "./sep-purchase"
+import { isTwoCheckFollowUpState, nextTwoCheckDueAt, readSepFollowUpState } from "../order/sep-follow-up-state"
 
 const recoverSepAccounting = createWorkflow("recover-sep-accounting", (input: CreateOrderTransactionDTO) =>
   new WorkflowResponse(addOrderTransactionStep(input)),
@@ -128,8 +129,12 @@ const completeVerifiedSepStep = createStep("complete-verified-sep-step", async (
       transaction.reference_id !== captureId || transaction.currency_code !== "irr" ||
       !MathBN.eq(transaction.amount, amount)) return await review(orderId)
 
+    const followUpState = attempt.follow_up_control ? readSepFollowUpState(attempt.follow_up_control) : null
+    const nextCheckAt = isTwoCheckFollowUpState(followUpState)
+      ? nextTwoCheckDueAt(followUpState) ?? attempt.follow_up_due_at
+      : attempt.follow_up_due_at
     await admissions.updateCheckoutAdmissions({
-      id: attempt.id, status: "applied", active: false, next_check_at: attempt.follow_up_due_at,
+      id: attempt.id, status: "applied", active: false, next_check_at: nextCheckAt,
       ...(attempt.original_resolution ? {
         original_resolution: { ...attempt.original_resolution, order_id: orderId, capture_id: captureId },
       } : {}),

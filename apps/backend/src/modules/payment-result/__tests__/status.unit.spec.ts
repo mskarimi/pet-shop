@@ -40,6 +40,7 @@ describe("payment-result status contract and GET /store/payment/results/:result_
       unknown: "وضعیت پرداخت مشخص نیست.",
       wallet_credited: "مبلغ پرداخت به کیف پول شما واریز شد.",
       review: "پرداخت نیازمند بررسی است.",
+      unpaid: "تأیید نهایی پرداخت انجام نشد و سفارش به‌عنوان پرداخت‌نشده لغو گردید.",
     })
   })
 
@@ -93,6 +94,41 @@ describe("payment-result status contract and GET /store/payment/results/:result_
     })
 
     it.each([
+      [
+        "applied with terminal_unpaid follow-up outcome",
+        {
+          id: "ckad_unpaid",
+          cart_id: "cart_1",
+          status: "applied",
+          order_id: "order_unpaid",
+          store_tracking_code: "trk_store_unpaid",
+          bank_tracking_code: null,
+          gateway_disputed_at: null,
+          wallet_credit_transaction_id: null,
+          local_recovery_held: false,
+          follow_up_control: {
+            schedule: "two_check_30_60",
+            cycle: 1,
+            cycle_started_at: "2026-12-17T10:00:00.000Z",
+            checkpoints: [
+              { index: 1, id: "c1_p1", due_at: "2026-12-17T10:30:00.000Z", call_id: "c1", dispatched_at: "2026-12-17T10:30:00.000Z", completed_at: "2026-12-17T10:30:01.000Z", outcome: "success", result: "matching" },
+              { index: 2, id: "c1_p2", due_at: "2026-12-17T11:00:00.000Z", call_id: "c2", dispatched_at: "2026-12-17T11:00:00.000Z", completed_at: "2026-12-17T11:00:01.000Z", outcome: "failed", result: "timeout" },
+            ],
+            history: [],
+            outcome: "terminal_unpaid",
+            closed: true,
+            uncertain: false,
+          },
+        },
+        {
+          success: false,
+          status: "unpaid",
+          message: "تأیید نهایی پرداخت انجام نشد و سفارش به‌عنوان پرداخت‌نشده لغو گردید.",
+          tracking_id: "trk_store_unpaid",
+          bank_tracking_id: null,
+          payment_review_required: false,
+        },
+      ],
       [
         "applied with order_id",
         {

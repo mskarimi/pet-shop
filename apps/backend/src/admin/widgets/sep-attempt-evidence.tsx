@@ -13,6 +13,7 @@ function formatOutcome(attempt: Pick<SepAttemptDetail, "outcome" | "failure_stag
   }
   switch (attempt.outcome) {
     case "order_confirmed": return "Order confirmed"
+    case "unpaid": return "Unpaid"
     case "wallet_credited": return "Wallet credited"
     case "review": return "Review"
     case "failed": return "Failed"
@@ -24,7 +25,7 @@ function outcomeColor(attempt: Pick<SepAttemptDetail, "outcome">): "green" | "or
   if (attempt.outcome === "order_confirmed") return "green"
   if (attempt.outcome === "wallet_credited") return "blue"
   if (attempt.outcome === "review") return "orange"
-  if (attempt.outcome === "failed") return "red"
+  if (attempt.outcome === "failed" || attempt.outcome === "unpaid") return "red"
   return "grey"
 }
 

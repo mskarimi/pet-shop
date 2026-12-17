@@ -25,11 +25,11 @@ import { SepTerminalDeferredError, SepVerifyWindowElapsedError } from "../../mod
 import { checkoutAdmissions, withCartAdmission } from "./admission"
 import { completeVerifiedSepWorkflow } from "./complete-verified-sep"
 import { bindSepSession, withSepAttempt } from "./start-fixture-sep"
+import { createTwoCheckFollowUpState } from "../order/sep-follow-up-state"
 
 export const SEP_RETRY_LIMIT = SEP_INQUIRY_SLOT_LIMIT
 const localRetryLimit = 5
 const retryMs = 60_000
-const followUpMs = 24 * 60 * 60_000
 type Attempt = Awaited<ReturnType<ReturnType<typeof checkoutAdmissions>["retrieveCheckoutAdmission"]>>
 type Observation = GatewayEvidence & {
   paid_at?: Date | null
@@ -279,14 +279,23 @@ export async function reconcileSepPayment(
         reconciliation_state: finalized.state,
       }
       if (finalized.disposition === "paid" && extra.evidence && extra.observedAt) {
+        const verifiedAt = attempt.verified_at ?? extra.observedAt
+        const initialSchedule = !attempt.verified_at
+          ? createTwoCheckFollowUpState(verifiedAt)
+          : null
         return {
           ...slotMeta,
           status: "verified" as const,
-          verified_at: extra.observedAt,
+          verified_at: verifiedAt,
           verified_amount: extra.evidence.amount,
           gateway_terminal_code: extra.evidence.terminal,
           bank_tracking_code: extra.evidence.bank_tracking_code ?? null,
-          follow_up_due_at: new Date(extra.observedAt.getTime() + followUpMs),
+          ...(initialSchedule
+            ? {
+                follow_up_due_at: new Date(initialSchedule.checkpoints[0].due_at),
+                follow_up_control: initialSchedule,
+              }
+            : {}),
           next_check_at: extra.observedAt,
           confirms_payment: true,
         }

@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MathBN, MedusaError } from "@medusajs/framework/utils"
 import { z } from "zod"
 import { checkoutAdmissions } from "../cart/admission"
+import { isSepFollowUpTerminalUnpaid, readSepFollowUpState } from "./sep-follow-up-state"
 import { orderShipmentDecision, withOrderSettlement } from "./shipment-permission"
 
 type Attempt = Awaited<ReturnType<ReturnType<typeof checkoutAdmissions>["retrieveCheckoutAdmission"]>>
@@ -14,7 +15,7 @@ export const sepAttemptQuery = z.object({
   cursor: identifier.optional(),
   created_from: z.iso.datetime({ offset: true }).optional(),
   created_to: z.iso.datetime({ offset: true }).optional(),
-  outcome: z.enum(["pending", "order_confirmed", "wallet_credited", "review", "failed"]).optional(),
+  outcome: z.enum(["pending", "order_confirmed", "wallet_credited", "review", "failed", "unpaid"]).optional(),
   discrepancy: z.enum(["mismatch", "clear"]).optional(),
 }).strict()
 
@@ -29,6 +30,7 @@ const OPERATOR_EVIDENCE_KEYS = [
 ] as const
 
 function outcome(attempt: Attempt) {
+  if (isSepFollowUpTerminalUnpaid(readSepFollowUpState(attempt.follow_up_control))) return "unpaid"
   if (attempt.status === "applied" && attempt.order_id) return "order_confirmed"
   if (attempt.wallet_credit_transaction_id) return "wallet_credited"
   if (attempt.status === "review" || attempt.local_recovery_held) return "review"

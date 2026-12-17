@@ -116,7 +116,7 @@ const verifyOtpResponseSchema = z.object({
 
 const paymentResultStatusSchema = {
   type: "string",
-  enum: ["success", "failed", "canceled", "expired", "pending", "unknown", "wallet_credited", "review"],
+  enum: ["success", "failed", "canceled", "expired", "pending", "unknown", "wallet_credited", "review", "unpaid"],
 }
 
 const mockJibimoStatusSchema = {
@@ -1191,7 +1191,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     const string = { type: "string" }
     const nullableString = { ...string, nullable: true }
     const dateTime = { ...string, format: "date-time" }
-    const outcome = { ...string, enum: ["pending", "order_confirmed", "wallet_credited", "review", "failed"] }
+    const outcome = { ...string, enum: ["pending", "order_confirmed", "wallet_credited", "review", "failed", "unpaid"] }
     const object = (properties: Record<string, unknown>, nullable = false) => ({
       type: "object", properties, required: Object.keys(properties), ...(nullable && { nullable }),
     })
@@ -1378,8 +1378,31 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       sep: { type: "boolean", description: "Whether the order uses the SEP shipment policy." },
       eligible: { type: "boolean" },
       reason: { ...stringOrNull, enum: ["follow_up_not_due", "inquiry_pending", "inquiry_unavailable", "inquiry_insufficient", "review", "missing_evidence", "settlement", "canceled", "no_dispatchable_items", null] },
+      hold_message: stringOrNull,
+      schedule: { ...stringOrNull, enum: ["legacy_24h", "two_check_30_60", null] },
+      payment_outcome: { ...stringOrNull, enum: ["paid", "unpaid", null] },
       follow_up_due_at: dateOrNull,
       next_check_at: dateOrNull,
+      follow_up_cycle: { type: "integer", nullable: true },
+      follow_up_checkpoints: {
+        type: "array",
+        nullable: true,
+        items: {
+          type: "object",
+          required: ["cycle", "index", "id", "due_at", "dispatched_at", "completed_at", "outcome", "result", "call_id"],
+          properties: {
+            cycle: { type: "integer" },
+            index: { type: "integer", enum: [1, 2] },
+            id: { type: "string" },
+            due_at: { type: "string", format: "date-time" },
+            dispatched_at: dateOrNull,
+            completed_at: dateOrNull,
+            outcome: { ...stringOrNull, enum: ["success", "failed", null] },
+            result: stringOrNull,
+            call_id: stringOrNull,
+          },
+        },
+      },
       latest_inquiry: {
         type: "object", nullable: true, required: ["observed_at", "state", "http_status", "outcome"],
         properties: {
@@ -1433,8 +1456,8 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     const reason = { type: "string", minLength: 1, maxLength: 500 }
     return {
       summary: method === "get" ? "Read order shipment permission" : "Record a SEP reconciliation action",
-      description: method === "get" ? "Derived permission and sanitized evidence. Operator evidence and actions require an allowlisted Admin user." :
-        "An allowlisted Admin user may annotate a missing gateway terminal, retry a due inquiry, reconcile a cancellation using persisted evidence, or approve shipment after three qualifying failures.",
+      description: method === "get" ? "Derived permission, hold reason, schedule, and sanitized evidence. Operator evidence and actions require an allowlisted Admin user." :
+        "An allowlisted Admin user may annotate a missing gateway terminal, reconcile a cancellation using persisted evidence, or (for legacy 24-hour SEP orders only) retry a due inquiry or approve shipment after three qualifying failures.",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       ...(method === "post" ? {
         requestBody: createJsonRequestBody({ oneOf: [

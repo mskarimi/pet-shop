@@ -38,6 +38,7 @@ const statuses: PaymentResultStatus[] = [
   "unknown",
   "wallet_credited",
   "review",
+  "unpaid",
 ]
 
 const normalizeStatus = (status?: string): PaymentResultStatus =>
@@ -109,6 +110,7 @@ export function PaymentResultView({
         unknown: t("paymentResult.statusValues.unknown"),
         wallet_credited: t("paymentResult.statusValues.wallet_credited"),
         review: t("paymentResult.statusValues.review"),
+        unpaid: t("paymentResult.statusValues.unpaid"),
       },
     }),
     [t],

@@ -1,31 +1,180 @@
+diff --git a/dist/chunk-6PSOXVVD.mjs b/dist/chunk-6PSOXVVD.mjs
+index b9a91830670af6ef47c7dee8bf6a3b9e3c7fcdb4..cd64721e471b1743cd526910c25b999af263467f 100644
+--- a/dist/chunk-6PSOXVVD.mjs
++++ b/dist/chunk-6PSOXVVD.mjs
+@@ -583,6 +583,9 @@ var StatusRenderer = (value, row, column, t) => {
+     return /* @__PURE__ */ jsx2(ProductStatusCell, { status: row.status });
+   }
+   if (column.field === "payment_status" && t) {
++    if (row?.metadata?.sep_payment_outcome?.status === "unpaid") {
++      return /* @__PURE__ */ jsx2(StatusBadge, { color: "red", children: "Unpaid" });
++    }
+     const { label, color } = getOrderPaymentStatus(t, value);
+     return /* @__PURE__ */ jsx2(StatusBadge, { color, children: label });
+   }
+diff --git a/dist/chunk-KBDFS7F7.mjs b/dist/chunk-KBDFS7F7.mjs
+index 5c2f007bec6405991cc9b594482fdce65c3cb59a..f6d6d5b313099fd044b90b5c8a288e07219d08d3 100644
+--- a/dist/chunk-KBDFS7F7.mjs
++++ b/dist/chunk-KBDFS7F7.mjs
+@@ -153,8 +153,11 @@ var useOrderTableColumns = (props) => {
+       }),
+       columnHelper.accessor("payment_status", {
+         header: () => /* @__PURE__ */ jsx6(PaymentStatusHeader, {}),
+-        cell: ({ getValue }) => {
++        cell: ({ getValue, row }) => {
+           const status = getValue();
++          if (row?.original?.metadata?.sep_payment_outcome?.status === "unpaid") {
++            return /* @__PURE__ */ jsx6(StatusCell, { color: "red", children: "Unpaid" });
++          }
+           return /* @__PURE__ */ jsx6(PaymentStatusCell, { status });
+         }
+       }),
+diff --git a/dist/order-create-fulfillment-3Z2ET2UU.mjs b/dist/order-create-fulfillment-3Z2ET2UU.mjs
+index a52793f49bc6f30789983994f591f8525d091d1b..18551907653a7161cf544b9c0fdb6234c61ba6e0 100644
+--- a/dist/order-create-fulfillment-3Z2ET2UU.mjs
++++ b/dist/order-create-fulfillment-3Z2ET2UU.mjs
+@@ -84,6 +84,32 @@ import { useEffect, useState } from "react";
+ import { useTranslation as useTranslation2 } from "react-i18next";
+ import { Alert, Button, Select, Switch, toast } from "@medusajs/ui";
+ import { useForm, useWatch } from "react-hook-form";
++var getFulfillSepShipmentUrl = (orderId) => {
++  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
++  return `${base}/admin/orders/${encodeURIComponent(orderId)}/sep-shipment`;
++};
++var getFulfillSepHeaders = () => {
++  const headers = {};
++  if (typeof __AUTH_TYPE__ !== "undefined" && __AUTH_TYPE__ === "jwt" && typeof window !== "undefined") {
++    const storageKey = typeof __JWT_TOKEN_STORAGE_KEY__ !== "undefined" && __JWT_TOKEN_STORAGE_KEY__ || "medusa_auth_token";
++    const token = window.localStorage?.getItem(storageKey);
++    if (token) {
++      headers.Authorization = `Bearer ${token}`;
++    }
++  }
++  return headers;
++};
++var fetchFulfillSepShipment = async (orderId) => {
++  const response = await fetch(getFulfillSepShipmentUrl(orderId), {
++    credentials: "include",
++    cache: "no-store",
++    headers: getFulfillSepHeaders()
++  });
++  if (!response.ok) {
++    throw new Error(`HTTP ${response.status}`);
++  }
++  return response.json();
++};
+ 
+ // src/routes/orders/order-create-fulfillment/components/order-create-fulfillment-form/constants.ts
+ import { z } from "zod";
+@@ -293,6 +319,29 @@ function OrderCreateFulfillmentForm({
+   const { handleSuccess } = useRouteModal();
+   const direction = useDocumentDirection();
+   const { mutateAsync: createOrderFulfillment, isPending: isMutating } = useCreateOrderFulfillment(order.id);
++  const [sepShipmentState, setSepShipmentState] = useState({ loading: true, error: false, data: null });
++  useEffect(() => {
++    let active = true;
++    setSepShipmentState({ loading: true, error: false, data: null });
++    fetchFulfillSepShipment(order.id).then((data) => {
++      if (active) {
++        setSepShipmentState({ loading: false, error: false, data });
++      }
++    }).catch(() => {
++      if (active) {
++        setSepShipmentState({ loading: false, error: true, data: null });
++      }
++    });
++    return () => {
++      active = false;
++    };
++  }, [order.id]);
++  const sepHeld = Boolean(sepShipmentState.error || (sepShipmentState.data?.sep && !sepShipmentState.data.eligible));
++  const sepHoldAlertText = sepShipmentState.error
++    ? "Could not verify SEP shipment permission."
++    : sepShipmentState.data?.hold_message || "SEP shipment is currently on hold.";
++  const sepNextCheckDate = sepShipmentState.data?.next_check_at || sepShipmentState.data?.follow_up_due_at || null;
++  const sepNextCheckText = sepNextCheckDate ? new Date(sepNextCheckDate).toLocaleString() : null;
+   const { reservations } = useReservationItems({
+     line_item_id: order.items.map((i) => i.id),
+     limit: getReservationsLimitCount(order)
+@@ -371,6 +420,18 @@ function OrderCreateFulfillmentForm({
+       no_notification: !data.send_notification,
+       items
+     };
++    try {
++      const latestShipment = await fetchFulfillSepShipment(order.id);
++      setSepShipmentState({ loading: false, error: false, data: latestShipment });
++      if (latestShipment?.sep && !latestShipment.eligible) {
++        toast.error(latestShipment.hold_message || "SEP shipment is currently on hold.");
++        return;
++      }
++    } catch {
++      setSepShipmentState({ loading: false, error: true, data: null });
++      toast.error("Could not verify SEP shipment permission.");
++      return;
++    }
+     try {
+       await createOrderFulfillment(payload);
+       toast.success(t("orders.fulfillment.toast.created"));
+@@ -430,6 +491,13 @@ function OrderCreateFulfillmentForm({
+       children: [
+         /* @__PURE__ */ jsx2(RouteFocusModal.Header, {}),
+         /* @__PURE__ */ jsx2(RouteFocusModal.Body, { className: "flex h-full w-full flex-col items-center divide-y overflow-y-auto", children: /* @__PURE__ */ jsx2("div", { className: "flex size-full flex-col items-center overflow-auto p-16", children: /* @__PURE__ */ jsx2("div", { className: "flex w-full max-w-[736px] flex-col justify-center px-2 pb-2", children: /* @__PURE__ */ jsxs2("div", { className: "flex flex-col divide-y divide-dashed", children: [
++          sepHeld && /* @__PURE__ */ jsx2("div", { className: "pb-6", children: /* @__PURE__ */ jsxs2(Alert, { variant: "warning", "data-testid": "sep-create-fulfillment-hold-alert", children: [
++            /* @__PURE__ */ jsx2("span", { className: "block font-medium", children: sepHoldAlertText }),
++            sepNextCheckText && /* @__PURE__ */ jsxs2("span", { className: "text-ui-fg-subtle block text-xs", children: [
++              "Next check: ",
++              sepNextCheckText
++            ] })
++          ] }) }),
+           /* @__PURE__ */ jsx2("div", { className: "pb-8", children: /* @__PURE__ */ jsx2(
+             Form.Field,
+             {
+@@ -572,7 +640,8 @@ function OrderCreateFulfillmentForm({
+               size: "small",
+               type: "submit",
+               isLoading: isMutating,
+-              disabled: !shippingOptionId,
++              disabled: !shippingOptionId || sepShipmentState.loading || sepHeld,
++              "data-testid": "sep-create-fulfillment-submit",
+               children: t("orders.fulfillment.create")
+             }
+           )
 diff --git a/dist/order-detail-B4624AIP.mjs b/dist/order-detail-B4624AIP.mjs
-index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa7887d495 100644
+index 230638c642ed52bd2cd3307f48f47297b5b46ede..d45a89c36b6d96cf9aa7fb64a38b6b4ffb782627 100644
 --- a/dist/order-detail-B4624AIP.mjs
 +++ b/dist/order-detail-B4624AIP.mjs
-@@ -2143,22 +2143,170 @@ var Fulfillment = ({
- // src/routes/orders/order-detail/components/order-general-section/order-general-section.tsx
- import { XCircle as XCircle2 } from "@medusajs/icons";
+@@ -1761,24 +1761,103 @@ var Header = () => {
+ // src/routes/orders/order-detail/components/order-fulfillment-section/order-fulfillment-section.tsx
+ import { Buildings, XCircle } from "@medusajs/icons";
  import {
 +  Alert as SepAlert,
+   Button as Button6,
 +  Button as SepButton,
-   Container as Container8,
-   Copy as Copy4,
+   Container as Container7,
+   Copy as Copy3,
 +  Drawer as SepDrawer,
-   Heading as Heading8,
+   Heading as Heading7,
+   Label,
 +  Label as SepLabel,
-   StatusBadge as StatusBadge2,
-   Text as Text9,
+   Prompt,
+   StatusBadge,
+   Switch,
+   Text as Text8,
 +  Textarea as SepTextarea,
-   toast as toast7,
-   usePrompt as usePrompt3
+   Tooltip as Tooltip2,
+   toast as toast6,
+   usePrompt as usePrompt2
  } from "@medusajs/ui";
 +import { useMutation as useSepMutation, useQuery as useSepQuery } from "@tanstack/react-query";
-+import { useState as useSepState } from "react";
- import { useTranslation as useTranslation12 } from "react-i18next";
- import { jsx as jsx12, jsxs as jsxs13 } from "react/jsx-runtime";
+ import { format } from "date-fns";
+-import { useState as useState4 } from "react";
++import { useState as useSepState, useState as useState4 } from "react";
+ import { useTranslation as useTranslation11 } from "react-i18next";
+ import { Link as Link2, useNavigate as useNavigate5 } from "react-router-dom";
+ import { Fragment as Fragment2, jsx as jsx11, jsxs as jsxs12 } from "react/jsx-runtime";
 +var SEP_PROVIDER_ID = "pp_sep_sep";
 +var isSepOrder = (order) => {
-+  if (order?.metadata?.cancellation_refund?.original_payment_source === "sep") {
++  if (order?.metadata?.cancellation_refund?.original_payment_source === "sep" || order?.metadata?.sep_payment_outcome?.attempt_id) {
 +    return true;
 +  }
 +  const collections = Array.isArray(order?.payment_collections) ? order.payment_collections : [];
@@ -35,24 +184,14 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +    return payments.some((payment) => payment?.provider_id === SEP_PROVIDER_ID) || sessions.some((session) => session?.provider_id === SEP_PROVIDER_ID);
 +  });
 +};
-+var getSepCancelUrl = (orderId) => {
-+  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
-+  return `${base}/admin/orders/${encodeURIComponent(orderId)}/cancel-to-wallet`;
-+};
-+var getWalletRefundUrl = (orderId) => {
-+  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
-+  return `${base}/admin/orders/${encodeURIComponent(orderId)}/wallet-refund`;
-+};
-+var fetchWalletRefundInfo = async (orderId) => {
-+  const response = await fetch(getWalletRefundUrl(orderId), {
-+    credentials: "include",
-+    cache: "no-store",
-+    headers: getSepRequestHeaders(false)
-+  });
-+  if (!response.ok) {
-+    return null;
++var isSepUnpaidOrder = (order, sepShipment) => {
++  if (order?.metadata?.sep_payment_outcome?.status === "unpaid") {
++    return true;
 +  }
-+  return response.json().catch(() => null);
++  if (sepShipment?.payment_outcome === "unpaid") {
++    return true;
++  }
++  return Boolean(isSepOrder(order) && order?.payment_status === "not_paid");
 +};
 +var getSepRequestHeaders = (includeJson) => {
 +  const headers = includeJson ? { "Content-Type": "application/json" } : {};
@@ -65,6 +204,157 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +  }
 +  return headers;
 +};
++var getSepCancelUrl = (orderId) => {
++  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
++  return `${base}/admin/orders/${encodeURIComponent(orderId)}/cancel-to-wallet`;
++};
++var getWalletRefundUrl = (orderId) => {
++  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
++  return `${base}/admin/orders/${encodeURIComponent(orderId)}/wallet-refund`;
++};
++var getSepShipmentUrl = (orderId) => {
++  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
++  return `${base}/admin/orders/${encodeURIComponent(orderId)}/sep-shipment`;
++};
++var fetchWalletRefundInfo = async (orderId) => {
++  const response = await fetch(getWalletRefundUrl(orderId), {
++    credentials: "include",
++    cache: "no-store",
++    headers: getSepRequestHeaders(false)
++  });
++  if (!response.ok) {
++    return null;
++  }
++  return response.json().catch(() => null);
++};
++var fetchSepShipmentInfo = async (orderId) => {
++  const response = await fetch(getSepShipmentUrl(orderId), {
++    credentials: "include",
++    cache: "no-store",
++    headers: getSepRequestHeaders(false)
++  });
++  if (!response.ok) {
++    throw new Error(`HTTP ${response.status}`);
++  }
++  return response.json();
++};
++var formatSepNextCheck = (value) => {
++  if (!value) {
++    return null;
++  }
++  const date = new Date(value);
++  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
++};
+ var OrderFulfillmentSection = ({
+   order
+ }) => {
+@@ -1862,13 +1941,38 @@ var UnfulfilledItemDisplay = ({
+   requiresShipping = false
+ }) => {
+   const { t } = useTranslation11();
++  const sepOrderHint = isSepOrder(order);
++  const sepShipmentQuery = useSepQuery({
++    queryKey: ["sep-shipment", order.id],
++    enabled: order.status !== "canceled",
++    retry: false,
++    refetchOnWindowFocus: true,
++    queryFn: () => fetchSepShipmentInfo(order.id)
++  });
+   if (order.status === "canceled") {
+     return;
+   }
++  const sepShipment = sepShipmentQuery.data;
++  const isSep = Boolean(sepShipment?.sep ?? sepOrderHint);
++  const sepHeld = Boolean((sepShipment?.sep && !sepShipment.eligible) || (sepOrderHint && (sepShipmentQuery.isPending || sepShipmentQuery.isError)));
++  const sepHoldReason = sepShipment?.hold_message || (sepOrderHint && sepShipmentQuery.isPending ? "Checking SEP shipment permission..." : sepOrderHint && sepShipmentQuery.isError ? "Could not verify SEP shipment permission." : null);
++  const sepNextCheck = formatSepNextCheck(sepShipment?.next_check_at || sepShipment?.follow_up_due_at || null);
++  const fulfillAction = sepHeld ? {
++    label: t("orders.fulfillment.fulfillItems"),
++    icon: /* @__PURE__ */ jsx11(Buildings, {}),
++    disabled: true,
++    disabledTooltip: sepHoldReason || "Shipment is currently on hold.",
++    onClick: () => {}
++  } : {
++    label: t("orders.fulfillment.fulfillItems"),
++    icon: /* @__PURE__ */ jsx11(Buildings, {}),
++    to: `/orders/${order.id}/fulfillment?requires_shipping=${requiresShipping}`
++  };
+   return /* @__PURE__ */ jsxs12(Container7, { className: "divide-y p-0", children: [
+     /* @__PURE__ */ jsxs12("div", { className: "flex items-center justify-between px-6 py-4", children: [
+       /* @__PURE__ */ jsx11(Heading7, { level: "h2", children: t("orders.fulfillment.unfulfilledItems") }),
+       /* @__PURE__ */ jsxs12("div", { className: "flex items-center gap-x-4", children: [
++        isSep && sepShipment && /* @__PURE__ */ jsx11(StatusBadge, { color: sepHeld ? "orange" : "green", className: "text-nowrap", "data-testid": "sep-fulfillment-hold-badge", children: sepHeld ? "Held" : "Permitted" }),
+         requiresShipping && /* @__PURE__ */ jsx11(StatusBadge, { color: "red", className: "text-nowrap", children: t("orders.fulfillment.requiresShipping") }),
+         /* @__PURE__ */ jsx11(StatusBadge, { color: "red", className: "text-nowrap", children: t("orders.fulfillment.awaitingFulfillmentBadge") }),
+         /* @__PURE__ */ jsx11(
+@@ -1876,19 +1980,34 @@ var UnfulfilledItemDisplay = ({
+           {
+             groups: [
+               {
+-                actions: [
+-                  {
+-                    label: t("orders.fulfillment.fulfillItems"),
+-                    icon: /* @__PURE__ */ jsx11(Buildings, {}),
+-                    to: `/orders/${order.id}/fulfillment?requires_shipping=${requiresShipping}`
+-                  }
+-                ]
++                actions: [fulfillAction]
+               }
+             ]
+           }
+         )
+       ] })
+     ] }),
++    sepHeld && /* @__PURE__ */ jsxs12("div", { className: "bg-ui-bg-subtle flex flex-wrap items-center justify-between gap-3 px-6 py-3", "data-testid": "sep-fulfillment-hold-banner", children: [
++      /* @__PURE__ */ jsxs12("div", { className: "flex flex-col gap-y-0.5", children: [
++        /* @__PURE__ */ jsx11(Text8, { size: "small", weight: "plus", "data-testid": "sep-fulfillment-hold-reason", children: sepHoldReason }),
++        sepNextCheck && /* @__PURE__ */ jsxs12(Text8, { size: "xsmall", className: "text-ui-fg-subtle", "data-testid": "sep-fulfillment-next-check", children: [
++          "Next check: ",
++          sepNextCheck
++        ] })
++      ] }),
++      /* @__PURE__ */ jsx11(
++        Button6,
++        {
++          size: "small",
++          variant: "secondary",
++          type: "button",
++          disabled: sepShipmentQuery.isFetching,
++          onClick: () => void sepShipmentQuery.refetch(),
++          "data-testid": "sep-fulfillment-recheck-button",
++          children: sepShipmentQuery.isFetching ? "Checking..." : "Recheck"
++        }
++      )
++    ] }),
+     /* @__PURE__ */ jsx11("div", { children: unfulfilledItems.map((item) => /* @__PURE__ */ jsx11(
+       UnfulfilledItem,
+       {
+@@ -1939,6 +2058,13 @@ var Fulfillment = ({
+   );
+   const showShippingButton = !fulfillment.canceled_at && !fulfillment.shipped_at && !fulfillment.delivered_at && fulfillment.requires_shipping && !isPickUpFulfillment;
+   const showDeliveryButton = !fulfillment.canceled_at && !fulfillment.delivered_at;
++  const sepFulfillmentQuery = useSepQuery({
++    queryKey: ["sep-shipment", order.id],
++    enabled: showShippingButton && isSepOrder(order),
++    retry: false,
++    queryFn: () => fetchSepShipmentInfo(order.id)
++  });
++  const sepShipHeld = Boolean(showShippingButton && isSepOrder(order) && (!sepFulfillmentQuery.data || !sepFulfillmentQuery.data.eligible));
+   const [sendNotification, setSendNotification] = useState4(
+     !order.no_notification
+   );
+@@ -2103,6 +2229,7 @@ var Fulfillment = ({
+         {
+           onClick: () => navigate(`./${fulfillment.id}/create-shipment`),
+           variant: "secondary",
++          disabled: sepShipHeld,
+           children: t("orders.fulfillment.markAsShipped")
+         }
+       )
+@@ -2153,12 +2280,111 @@ import {
+ } from "@medusajs/ui";
+ import { useTranslation as useTranslation12 } from "react-i18next";
+ import { jsx as jsx12, jsxs as jsxs13 } from "react/jsx-runtime";
 +var sepStateLabels = {
 +  eligible: { label: "Eligible for wallet cancellation", color: "green" },
 +  recoverable: { label: "Recoverable settlement", color: "orange" },
@@ -173,7 +463,7 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
      const res = await prompt({
        title: t("general.areYouSure"),
        description: t("orders.cancelWarning", {
-@@ -2179,6 +2327,83 @@ var OrderGeneralSection = ({ order }) => {
+@@ -2179,6 +2405,83 @@ var OrderGeneralSection = ({ order }) => {
        }
      });
    };
@@ -257,7 +547,7 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
    return /* @__PURE__ */ jsxs13(Container8, { className: "flex items-center justify-between px-6 py-4", children: [
      /* @__PURE__ */ jsxs13("div", { children: [
        /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-x-1", children: [
-@@ -2208,7 +2433,8 @@ var OrderGeneralSection = ({ order }) => {
+@@ -2208,7 +2511,8 @@ var OrderGeneralSection = ({ order }) => {
                  {
                    label: t("actions.cancel"),
                    onClick: handleCancel,
@@ -267,7 +557,7 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
                    icon: /* @__PURE__ */ jsx12(XCircle2, {})
                  }
                ]
-@@ -2216,7 +2442,49 @@ var OrderGeneralSection = ({ order }) => {
+@@ -2216,7 +2520,49 @@ var OrderGeneralSection = ({ order }) => {
            ]
          }
        )
@@ -318,7 +608,20 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
    ] });
  };
  var FulfillmentBadge = ({ order }) => {
-@@ -2295,6 +2563,12 @@ var OrderPaymentSection = ({
+@@ -2229,8 +2575,11 @@ var FulfillmentBadge = ({ order }) => {
+ };
+ var PaymentBadge = ({ order }) => {
+   const { t } = useTranslation12();
++  if (isSepUnpaidOrder(order)) {
++    return /* @__PURE__ */ jsx12(StatusBadge2, { color: "red", className: "text-nowrap", "data-testid": "order-payment-status-badge", children: "Unpaid" });
++  }
+   const { label, color } = getOrderPaymentStatus(t, order.payment_status);
+-  return /* @__PURE__ */ jsx12(StatusBadge2, { color, className: "text-nowrap", children: label });
++  return /* @__PURE__ */ jsx12(StatusBadge2, { color, className: "text-nowrap", "data-testid": "order-payment-status-badge", children: label });
+ };
+ var OrderBadge = ({ order }) => {
+   const { t } = useTranslation12();
+@@ -2295,8 +2644,15 @@ var OrderPaymentSection = ({
  }) => {
    const payments = getPaymentsFromOrder(order);
    const refunds = payments.map((payment) => payment?.refunds).flat(1).filter(Boolean);
@@ -328,20 +631,65 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +    queryFn: () => fetchWalletRefundInfo(order.id)
 +  });
 +  const verifiedWalletRefund = walletRefundQuery.data?.wallet_refund?.status === "completed" ? walletRefundQuery.data.wallet_refund : null;
++  const sepUnpaid = isSepUnpaidOrder(order);
    return /* @__PURE__ */ jsxs15(Container9, { className: "divide-y divide-dashed p-0", children: [
-     /* @__PURE__ */ jsx14(Header2, { order }),
+-    /* @__PURE__ */ jsx14(Header2, { order }),
++    /* @__PURE__ */ jsx14(Header2, { order, sepUnpaid }),
      /* @__PURE__ */ jsx14(
-@@ -2304,7 +2578,8 @@ var OrderPaymentSection = ({
+       PaymentBreakdown,
+       {
+@@ -2304,18 +2660,26 @@ var OrderPaymentSection = ({
          plugins,
          payments,
          refunds,
 -        currencyCode: order.currency_code
 +        currencyCode: order.currency_code,
-+        verifiedWalletRefund
++        verifiedWalletRefund,
++        sepUnpaid
        }
      ),
-     /* @__PURE__ */ jsx14(Total, { order })
-@@ -2426,7 +2701,7 @@ var Payment = ({
+-    /* @__PURE__ */ jsx14(Total, { order })
++    /* @__PURE__ */ jsx14(Total, { order, sepUnpaid })
+   ] });
+ };
+-var Header2 = ({ order }) => {
++var Header2 = ({ order, sepUnpaid }) => {
+   const { t } = useTranslation14();
++  if (sepUnpaid) {
++    return /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between px-6 py-4", children: [
++      /* @__PURE__ */ jsx14(Heading9, { level: "h2", children: t("orders.payment.title") }),
++      /* @__PURE__ */ jsx14(StatusBadge3, { color: "red", className: "text-nowrap", "data-testid": "order-payments-section-status-badge", children: "Unpaid" })
++    ] });
++  }
+   const { label, color } = getOrderPaymentStatus(t, order.payment_status);
+   return /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between px-6 py-4", children: [
+     /* @__PURE__ */ jsx14(Heading9, { level: "h2", children: t("orders.payment.title") }),
+-    /* @__PURE__ */ jsx14(StatusBadge3, { color, className: "text-nowrap", children: label })
++    /* @__PURE__ */ jsx14(StatusBadge3, { color, className: "text-nowrap", "data-testid": "order-payments-section-status-badge", children: label })
+   ] });
+ };
+ var Refund = ({
+@@ -2356,7 +2720,8 @@ var Payment = ({
+   order,
+   payment,
+   refunds,
+-  currencyCode
++  currencyCode,
++  sepUnpaid
+ }) => {
+   const { t } = useTranslation14();
+   const prompt = usePrompt4();
+@@ -2391,6 +2756,9 @@ var Payment = ({
+     );
+   };
+   const getPaymentStatusAttributes = (payment2) => {
++    if (sepUnpaid && payment2.provider_id === SEP_PROVIDER_ID && payment2.captured_at) {
++      return ["Historical capture", "grey"];
++    }
+     if (payment2.canceled_at) {
+       return ["Canceled", "red"];
+     } else if (payment2.captured_at) {
+@@ -2426,7 +2794,7 @@ var Payment = ({
        /* @__PURE__ */ jsx14("div", { className: "hidden items-center justify-end sm:flex", children: /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", className: "capitalize", children: payment.provider_id }) }),
        /* @__PURE__ */ jsx14("div", { className: "flex items-center justify-end", children: /* @__PURE__ */ jsx14(StatusBadge3, { color, className: "text-nowrap", children: status }) }),
        /* @__PURE__ */ jsx14("div", { className: "flex items-center justify-end", children: /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: getLocaleAmount(payment.amount, payment.currency_code) }) }),
@@ -350,7 +698,7 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
          ActionMenu,
          {
            groups: [
-@@ -2509,12 +2784,36 @@ var CreditLine = ({
+@@ -2509,12 +2877,61 @@ var CreditLine = ({
      /* @__PURE__ */ jsx14("div", { className: "flex items-center justify-end", children: /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: getLocaleAmount(creditLine.amount, currencyCode) }) })
    ] }) });
  };
@@ -377,6 +725,30 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +    ]
 +  });
 +};
++var SepUnpaidEntry = ({
++  order
++}) => {
++  const outcome = order?.metadata?.sep_payment_outcome;
++  const formattedDate = outcome?.decided_at ? format2(new Date(outcome.decided_at), "dd MMM, yyyy, HH:mm:ss") : null;
++  return /* @__PURE__ */ jsxs15("div", {
++    className: "bg-ui-bg-subtle text-ui-fg-subtle grid grid-cols-[1fr_1fr_1fr_20px] items-center gap-x-4 px-6 py-4 sm:grid-cols-[1fr_1fr_1fr_1fr_20px]",
++    "data-testid": "payments-sep-unpaid-entry",
++    children: [
++      /* @__PURE__ */ jsxs15("div", { className: "flex flex-row items-center", children: [
++        /* @__PURE__ */ jsx14("div", { className: "self-center pr-3", children: /* @__PURE__ */ jsx14(ArrowDownRightMini, { className: "text-ui-fg-muted" }) }),
++        /* @__PURE__ */ jsxs15("div", { children: [
++          /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", weight: "plus", children: "SEP follow-up failed — Order unpaid" }),
++          formattedDate && /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: formattedDate }),
++          /* @__PURE__ */ jsx14(Text10, { size: "xsmall", className: "text-ui-fg-muted", children: "Original capture preserved as historical evidence. Gateway handles any funds return independently; no gateway refund or wallet credit was issued." })
++        ] })
++      ] }),
++      /* @__PURE__ */ jsx14("div", { className: "hidden items-center justify-end sm:flex", children: /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: "SEP follow-up" }) }),
++      /* @__PURE__ */ jsx14("div", { className: "flex items-center justify-end", children: /* @__PURE__ */ jsx14(StatusBadge3, { color: "red", className: "text-nowrap", children: "Unpaid" }) }),
++      /* @__PURE__ */ jsx14("div", { className: "flex items-center justify-end", children: /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: getLocaleAmount(0, order.currency_code) }) }),
++      /* @__PURE__ */ jsx14("div", { className: "h-5 w-5" })
++    ]
++  });
++};
  var PaymentBreakdown = ({
    order,
    payments,
@@ -384,11 +756,12 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
    currencyCode,
 -  plugins
 +  plugins,
-+  verifiedWalletRefund
++  verifiedWalletRefund,
++  sepUnpaid
  }) => {
    const orderRefunds = refunds.filter((refund) => refund.payment_id === null);
    const creditLines = order.credit_lines ?? [];
-@@ -2530,42 +2829,45 @@ var PaymentBreakdown = ({
+@@ -2530,54 +2947,64 @@ var PaymentBreakdown = ({
      }
      return { event: entry, type };
    });
@@ -440,7 +813,8 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +              refunds: refunds.filter(
 +                (refund) => refund.payment_id === event.id
 +              ),
-+              currencyCode
++              currencyCode,
++              sepUnpaid
 +            },
 +            event.id
 +          );
@@ -465,12 +839,33 @@ index 230638c642ed52bd2cd3307f48f47297b5b46ede..7718a47c836501c5c2ba58f2681f6dfa
 +          );
 +      }
 +    }),
++    sepUnpaid && /* @__PURE__ */ jsx14(SepUnpaidEntry, { order }),
 +    verifiedWalletRefund && /* @__PURE__ */ jsx14(WalletRefundEntry, { walletRefund: verifiedWalletRefund })
 +  ] });
  };
- var Total = ({ order }) => {
+-var Total = ({ order }) => {
++var Total = ({ order, sepUnpaid }) => {
    const { t } = useTranslation14();
-@@ -2847,7 +3149,7 @@ var OrderSummarySection = ({
+   const totalPending = getTotalPending(order.payment_collections);
++  const totalCaptured = getTotalCaptured(order.payment_collections);
+   return /* @__PURE__ */ jsxs15("div", { className: "flex flex-col gap-y-4 px-6 py-4", children: [
+     /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between", children: [
+       /* @__PURE__ */ jsx14(Text10, { size: "small", weight: "plus", leading: "compact", children: t("orders.payment.totalPaidByCustomer") }),
+-      /* @__PURE__ */ jsx14(Text10, { size: "small", weight: "plus", leading: "compact", children: getStylizedAmount(
+-        getTotalCaptured(order.payment_collections),
++      /* @__PURE__ */ jsx14(Text10, { size: "small", weight: "plus", leading: "compact", "data-testid": "order-payment-total-paid", children: getStylizedAmount(
++        sepUnpaid ? 0 : totalCaptured,
+         order.currency_code
+       ) })
+     ] }),
++    sepUnpaid && totalCaptured > 0 && /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between text-ui-fg-subtle", children: [
++      /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: "Historical capture (unpaid)" }),
++      /* @__PURE__ */ jsx14(Text10, { size: "small", leading: "compact", children: getStylizedAmount(totalCaptured, order.currency_code) })
++    ] }),
+     order.status !== "canceled" && totalPending > 0 && /* @__PURE__ */ jsxs15("div", { className: "flex items-center justify-between", children: [
+       /* @__PURE__ */ jsx14(Text10, { size: "small", weight: "plus", leading: "compact", children: "Total pending" }),
+       /* @__PURE__ */ jsx14(Text10, { size: "small", weight: "plus", leading: "compact", children: getStylizedAmount(totalPending, order.currency_code) })
+@@ -2847,7 +3274,7 @@ var OrderSummarySection = ({
      order.currency_code
    );
    const showPayment = unpaidPaymentCollection && pendingDifference > 0 && isAmountSignificant;

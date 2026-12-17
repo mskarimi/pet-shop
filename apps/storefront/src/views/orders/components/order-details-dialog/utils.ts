@@ -255,7 +255,24 @@ const isPaymentCaptured = (payment: PaymentWithGatewayData) =>
     payment.data?.transaction_status === "success",
   )
 
+export function isOrderPaymentUnpaid(order: AccountOrder): boolean {
+  const metadata = getOrderMetadata(order)
+  const sepOutcome =
+    metadata && typeof metadata.sep_payment_outcome === "object" && metadata.sep_payment_outcome !== null
+      ? (metadata.sep_payment_outcome as Record<string, unknown>)
+      : null
+  if (sepOutcome?.status === "unpaid") {
+    return true
+  }
+
+  return (order.payment_status as string | undefined) === "not_paid"
+}
+
 export function isOrderPaymentCaptured(order: AccountOrder) {
+  if (isOrderPaymentUnpaid(order)) {
+    return false
+  }
+
   const paymentStatus = order.payment_status as string | undefined
 
   if (paymentStatus === "captured" || paymentStatus === "paid") {
