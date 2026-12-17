@@ -98,10 +98,14 @@ The review step suppresses the generic disabled-payment notice while a payment s
 
 | Task | Status | Acceptance criteria |
 | --- | --- | --- |
-| CHECKOUT-WALLET-02 | Verified | While a wallet payment submission is pending, hide the address and free-shipping preparation message. Use the existing localized button label `checkout.paymentMethod.walletSubmitting` (**در حال پرداخت کامل سفارش با کیف پول...**) as the only submission progress text. Keep the submit button disabled and preserve existing validation and payment error feedback. In isolated Chrome, hold the wallet submission pending, verify the label and absence of the preparation message, and verify that an error response restores the existing error and retry behavior. |
+| CHECKOUT-WALLET-02 | Closed | While a wallet payment submission is pending, hide the address and free-shipping preparation message. Use the existing localized button label `checkout.paymentMethod.walletSubmitting` (**در حال پرداخت کامل سفارش با کیف پول...**) as the only submission progress text. Keep the submit button disabled and preserve existing validation and payment error feedback. In isolated Chrome, hold the wallet submission pending, verify the label and absence of the preparation message, and verify that an error response restores the existing error and retry behavior. |
 
 **Verification:** All `CHECKOUT-WALLET-02` acceptance criteria verified with synthetic fixtures in isolated Chrome (no unverified criteria):
 - `node apps/storefront/scripts/test-account-checkout-browser.mjs checkout` (with `PLAYWRIGHT_MODULE` pointing to local Playwright): passed all 8 scenarios, including `CHECKOUT-WALLET-02`, `CHECKOUT-QUOTE-08`, and removed-line checkout regressions.
 - `node apps/storefront/scripts/test-checkout-line-item-pricing.mjs`: passed 17/17 tests.
 - `pnpm --filter @petshop/storefront lint`: passed (0 errors).
 - `git diff --check`: passed (no output).
+
+**Production release.** Storefront release `ed1d2bc` includes the fix from `2d8b9ca`. The running image `pet-shop-storefront:source-ed1d2bce46a7` reported healthy.
+
+**Closure evidence.** The isolated Chrome scenario held the wallet checkout request pending and verified that the disabled button displayed the wallet submission label while the address and free-shipping preparation message stayed hidden. A synthetic HTTP 400 response cleared the loading state and displayed the error. One explicit retry sent exactly one additional request. The deployment check was read-only. Payment submission behavior was verified in isolation.
