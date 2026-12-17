@@ -10,6 +10,7 @@ import swaggerUi from "swagger-ui-express";
 
 import { sepCheckoutResolutionInput, sepResolutionInput } from "../modules/payment-sep/operator-resolution";
 import { createOpenApiDocument, isApiDocsEnabled } from "./openapi";
+import { AdminCancelOrderToWallet } from "./admin/orders/[id]/cancel-to-wallet/validators";
 import { StoreCancelOrderToWallet } from "./store/orders/[id]/cancel-to-wallet/validators";
 import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/complete-with-store-credit/validators";
 import { StoreRefreshCartPricing } from "./store/carts/[id]/refresh-pricing/validators";
@@ -88,6 +89,19 @@ export default defineMiddlewares({
       method: ["GET", "POST"],
       matcher: "/admin/orders/:id/sep-shipment",
       middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/admin/orders/:id/cancel-to-wallet",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/orders/:id/cancel-to-wallet",
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(AdminCancelOrderToWallet),
+      ],
     },
     {
       method: ["GET"],

@@ -19,7 +19,15 @@ export async function POST(req: MedusaRequest<CancelToWalletBody>, res: MedusaRe
     },
   })
 
-  res.status(200).json({ success: true, ...result })
+  res.status(200).json({
+    success: true,
+    order_id: result.order_id,
+    status: result.status,
+    already_processed: result.already_processed,
+    payment_source: result.payment_source,
+    refund: result.refund,
+    store_credit: result.store_credit,
+  })
 }
 
 export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) {

@@ -1,0 +1,287 @@
+diff --git a/dist/order-detail-B4624AIP.mjs b/dist/order-detail-B4624AIP.mjs
+index 230638c642ed52bd2cd3307f48f47297b5b46ede..46fb2d04347bd7e1f3710e7f7604337e48178e26 100644
+--- a/dist/order-detail-B4624AIP.mjs
++++ b/dist/order-detail-B4624AIP.mjs
+@@ -2143,22 +2143,138 @@ var Fulfillment = ({
+ // src/routes/orders/order-detail/components/order-general-section/order-general-section.tsx
+ import { XCircle as XCircle2 } from "@medusajs/icons";
+ import {
++  Alert as SepAlert,
++  Button as SepButton,
+   Container as Container8,
+   Copy as Copy4,
++  Drawer as SepDrawer,
+   Heading as Heading8,
++  Label as SepLabel,
+   StatusBadge as StatusBadge2,
+   Text as Text9,
++  Textarea as SepTextarea,
+   toast as toast7,
+   usePrompt as usePrompt3
+ } from "@medusajs/ui";
++import { useMutation as useSepMutation, useQuery as useSepQuery } from "@tanstack/react-query";
++import { useState as useSepState } from "react";
+ import { useTranslation as useTranslation12 } from "react-i18next";
+ import { jsx as jsx12, jsxs as jsxs13 } from "react/jsx-runtime";
++var SEP_PROVIDER_ID = "pp_sep_sep";
++var isSepOrder = (order) => {
++  if (order?.metadata?.cancellation_refund?.original_payment_source === "sep") {
++    return true;
++  }
++  const collections = Array.isArray(order?.payment_collections) ? order.payment_collections : [];
++  return collections.some((collection) => {
++    const payments = Array.isArray(collection?.payments) ? collection.payments : [];
++    const sessions = Array.isArray(collection?.payment_sessions) ? collection.payment_sessions : [];
++    return payments.some((payment) => payment?.provider_id === SEP_PROVIDER_ID) || sessions.some((session) => session?.provider_id === SEP_PROVIDER_ID);
++  });
++};
++var getSepCancelUrl = (orderId) => {
++  const base = typeof __BACKEND_URL__ === "string" && __BACKEND_URL__ !== "/" ? __BACKEND_URL__.replace(/\/$/, "") : "";
++  return `${base}/admin/orders/${encodeURIComponent(orderId)}/cancel-to-wallet`;
++};
++var getSepRequestHeaders = (includeJson) => {
++  const headers = includeJson ? { "Content-Type": "application/json" } : {};
++  if (typeof __AUTH_TYPE__ !== "undefined" && __AUTH_TYPE__ === "jwt" && typeof window !== "undefined") {
++    const storageKey = typeof __JWT_TOKEN_STORAGE_KEY__ !== "undefined" && __JWT_TOKEN_STORAGE_KEY__ || "medusa_auth_token";
++    const token = window.localStorage?.getItem(storageKey);
++    if (token) {
++      headers.Authorization = `Bearer ${token}`;
++    }
++  }
++  return headers;
++};
++var sepStateLabels = {
++  eligible: { label: "Eligible for wallet cancellation", color: "green" },
++  recoverable: { label: "Recoverable settlement", color: "orange" },
++  completed: { label: "Completed (Read-only)", color: "blue" },
++  requires_review: { label: "Requires review", color: "red" },
++  unavailable: { label: "Unavailable", color: "grey" }
++};
+ var OrderGeneralSection = ({ order }) => {
+   const { t } = useTranslation12();
+   const prompt = usePrompt3();
+   const { getFullDate } = useDate();
+   const { mutateAsync: cancelOrder } = useCancelOrder(order.id);
++  const sepOrder = isSepOrder(order);
++  const [sepDialogOpen, setSepDialogOpen] = useSepState(false);
++  const [sepReason, setSepReason] = useSepState("");
++  const [sepError, setSepError] = useSepState(null);
++  const sepQuery = useSepQuery({
++    queryKey: ["sep-cancel-to-wallet", order.id],
++    enabled: sepOrder,
++    retry: false,
++    queryFn: async () => {
++      const response = await fetch(getSepCancelUrl(order.id), {
++        credentials: "include",
++        cache: "no-store",
++        headers: getSepRequestHeaders(false)
++      });
++      const body = await response.json().catch(() => null);
++      if (response.status === 403) {
++        return {
++          authorized: false,
++          message: body?.message || "You do not have permission to cancel SEP orders to wallet."
++        };
++      }
++      if (!response.ok) {
++        throw new Error(body?.message || `HTTP ${response.status}`);
++      }
++      return {
++        authorized: true,
++        data: body
++      };
++    }
++  });
++  const sepMutation = useSepMutation({
++    mutationFn: async (payload) => {
++      const response = await fetch(getSepCancelUrl(order.id), {
++        method: "POST",
++        credentials: "include",
++        cache: "no-store",
++        headers: getSepRequestHeaders(true),
++        body: JSON.stringify(payload)
++      });
++      const body = await response.json().catch(() => null);
++      if (!response.ok) {
++        throw new Error(body?.message || `HTTP ${response.status}`);
++      }
++      return body;
++    },
++    onSuccess: async (result) => {
++      setSepError(null);
++      setSepReason("");
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: ordersQueryKeys.detail(order.id) }),
++        queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(order.id) }),
++        queryClient.invalidateQueries({ queryKey: ["sep-shipment", order.id] }),
++        sepQuery.refetch()
++      ]);
++      toast7.success(
++        result?.recovered ? "SEP wallet cancellation settlement resumed." : t("orders.orderCanceled")
++      );
++      setSepDialogOpen(false);
++    },
++    onError: async (err) => {
++      setSepError(err instanceof Error ? err.message : "SEP wallet cancellation failed.");
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: ordersQueryKeys.detail(order.id) }),
++        queryClient.invalidateQueries({ queryKey: ["sep-shipment", order.id] }),
++        sepQuery.refetch()
++      ]);
++    }
++  });
+   const handleCancel = async () => {
++    if (sepOrder) {
++      setSepError(null);
++      setSepReason("");
++      setSepDialogOpen(true);
++      void sepQuery.refetch();
++      return;
++    }
+     const res = await prompt({
+       title: t("general.areYouSure"),
+       description: t("orders.cancelWarning", {
+@@ -2179,6 +2295,82 @@ var OrderGeneralSection = ({ order }) => {
+       }
+     });
+   };
++  const sepUnauthorized = sepOrder && sepQuery.data?.authorized === false;
++  const sepInfo = sepOrder && sepQuery.data?.authorized ? sepQuery.data.data : null;
++  const sepBadge = sepInfo ? sepStateLabels[sepInfo.state] || sepStateLabels.unavailable : null;
++  const cancelDisabled = sepOrder ? sepQuery.isPending || sepUnauthorized : !!order.canceled_at;
++  const renderSepBody = () => {
++    if (sepQuery.isPending && !sepQuery.data) {
++      return /* @__PURE__ */ jsx12(Text9, { size: "small", className: "text-ui-fg-subtle", children: "Checking SEP wallet cancellation eligibility..." });
++    }
++    if (sepQuery.isError) {
++      return /* @__PURE__ */ jsx12(SepAlert, { variant: "error", "data-testid": "sep-cancel-error-alert", children: sepQuery.error instanceof Error ? sepQuery.error.message : "Failed to load SEP cancellation eligibility." });
++    }
++    if (sepUnauthorized) {
++      return /* @__PURE__ */ jsx12(SepAlert, { variant: "warning", children: sepQuery.data?.message });
++    }
++    if (!sepInfo) {
++      return null;
++    }
++    const refundAmountText = sepInfo.refund ? `${Number(sepInfo.refund.amount).toLocaleString("en-US")} ${String(sepInfo.refund.currency_code || "irr").toUpperCase()}` : null;
++    const destinationText = sepInfo.destination ? `${sepInfo.destination.customer_name || sepInfo.destination.customer_email || sepInfo.destination.customer_id || "Customer"}${sepInfo.destination.store_credit_account_id ? ` · Account ${sepInfo.destination.store_credit_account_id}` : " · New IRR customer wallet"}` : null;
++    return /* @__PURE__ */ jsxs13("div", { className: "flex flex-col gap-y-4", children: [
++      sepBadge && /* @__PURE__ */ jsx12("div", { children: /* @__PURE__ */ jsx12(StatusBadge2, { color: sepBadge.color, "data-testid": "sep-cancel-state", children: sepBadge.label }) }),
++      refundAmountText && /* @__PURE__ */ jsxs13("div", { className: "rounded-lg border border-ui-border-base p-3", "data-testid": "sep-cancel-refund-amount", children: [
++        /* @__PURE__ */ jsx12(Text9, { size: "xsmall", className: "text-ui-fg-subtle", children: "Refund amount" }),
++        /* @__PURE__ */ jsx12(Text9, { size: "small", weight: "plus", children: refundAmountText })
++      ] }),
++      destinationText && /* @__PURE__ */ jsxs13("div", { className: "rounded-lg border border-ui-border-base p-3", "data-testid": "sep-cancel-destination", children: [
++        /* @__PURE__ */ jsx12(Text9, { size: "xsmall", className: "text-ui-fg-subtle", children: "Customer wallet destination" }),
++        /* @__PURE__ */ jsx12(Text9, { size: "small", weight: "plus", children: destinationText })
++      ] }),
++      sepInfo.store_credit && /* @__PURE__ */ jsxs13("div", { className: "rounded-lg border border-ui-border-base p-3", "data-testid": "sep-cancel-store-credit", children: [
++        /* @__PURE__ */ jsx12(Text9, { size: "xsmall", className: "text-ui-fg-subtle", children: "Verified wallet credit" }),
++        /* @__PURE__ */ jsxs13(Text9, { size: "small", children: [
++          "Account: ",
++          sepInfo.store_credit.account_id,
++          " · Transaction: ",
++          sepInfo.store_credit.transaction_id
++        ] })
++      ] }),
++      sepInfo.audit && /* @__PURE__ */ jsxs13("div", { className: "rounded-lg border border-ui-border-base p-3 flex flex-col gap-y-1", "data-testid": "sep-cancel-audit", children: [
++        /* @__PURE__ */ jsx12(Text9, { size: "xsmall", className: "text-ui-fg-subtle", children: "Cancellation attribution & audit" }),
++        /* @__PURE__ */ jsxs13(Text9, { size: "small", children: [
++          "Initiating actor: ",
++          sepInfo.audit.initiated_by_actor_type ? `${sepInfo.audit.initiated_by_actor_type}:${sepInfo.audit.initiated_by_actor_id}` : "Legacy / unknown"
++        ] }),
++        /* @__PURE__ */ jsxs13(Text9, { size: "small", children: [
++          "Reason: ",
++          sepInfo.audit.reason || "—"
++        ] }),
++        /* @__PURE__ */ jsxs13(Text9, { size: "small", children: [
++          "Ledger reference: ",
++          sepInfo.audit.ledger_reference_id || "—"
++        ] })
++      ] }),
++      sepInfo.state === "eligible" && /* @__PURE__ */ jsxs13("div", { className: "flex flex-col gap-y-3", children: [
++        /* @__PURE__ */ jsx12(SepAlert, { variant: "info", children: "Refunds are credited to the customer loyalty wallet in IRR. No SEP gateway refund request is sent." }),
++        /* @__PURE__ */ jsxs13("div", { className: "flex flex-col gap-y-1.5", children: [
++          /* @__PURE__ */ jsx12(SepLabel, { htmlFor: "sep-cancel-reason", size: "small", weight: "plus", children: "Cancellation reason" }),
++          /* @__PURE__ */ jsx12(
++            SepTextarea,
++            {
++              id: "sep-cancel-reason",
++              "data-testid": "sep-cancel-reason-input",
++              maxLength: 255,
++              value: sepReason,
++              onChange: (event) => setSepReason(event.target.value),
++              placeholder: "Enter cancellation reason"
++            }
++          )
++        ] })
++      ] }),
++      sepInfo.state === "recoverable" && /* @__PURE__ */ jsx12(SepAlert, { variant: "warning", children: sepInfo.reason || "Original wallet credit is verified. Resume settlement to complete cancellation without creating another credit." }),
++      sepInfo.state === "completed" && /* @__PURE__ */ jsx12("div", { "data-testid": "sep-cancel-readonly-result", children: /* @__PURE__ */ jsx12(SepAlert, { variant: "info", children: "Settlement is completed. This summary is read-only and no further settlement action can be submitted." }) }),
++      (sepInfo.state === "requires_review" || sepInfo.state === "unavailable") && /* @__PURE__ */ jsx12(SepAlert, { variant: "error", children: sepInfo.reason || "This order cannot be canceled to wallet." }),
++      sepError && /* @__PURE__ */ jsx12(SepAlert, { variant: "error", "data-testid": "sep-cancel-error-alert", children: sepError })
++    ] });
++  };
+   return /* @__PURE__ */ jsxs13(Container8, { className: "flex items-center justify-between px-6 py-4", children: [
+     /* @__PURE__ */ jsxs13("div", { children: [
+       /* @__PURE__ */ jsxs13("div", { className: "flex items-center gap-x-1", children: [
+@@ -2208,7 +2400,8 @@ var OrderGeneralSection = ({ order }) => {
+                 {
+                   label: t("actions.cancel"),
+                   onClick: handleCancel,
+-                  disabled: !!order.canceled_at,
++                  disabled: cancelDisabled,
++                  disabledTooltip: sepUnauthorized ? sepQuery.data?.message : void 0,
+                   icon: /* @__PURE__ */ jsx12(XCircle2, {})
+                 }
+               ]
+@@ -2216,7 +2409,49 @@ var OrderGeneralSection = ({ order }) => {
+           ]
+         }
+       )
+-    ] })
++    ] }),
++    sepOrder && /* @__PURE__ */ jsx12(SepDrawer, { open: sepDialogOpen, onOpenChange: setSepDialogOpen, children: /* @__PURE__ */ jsxs13(SepDrawer.Content, { "data-testid": "sep-cancel-dialog", children: [
++      /* @__PURE__ */ jsxs13(SepDrawer.Header, { children: [
++        /* @__PURE__ */ jsx12(SepDrawer.Title, { children: "SEP order wallet cancellation" }),
++        /* @__PURE__ */ jsxs13(SepDrawer.Description, { children: [
++          "Order #",
++          order.display_id
++        ] })
++      ] }),
++      /* @__PURE__ */ jsx12(SepDrawer.Body, { className: "overflow-y-auto", children: renderSepBody() }),
++      /* @__PURE__ */ jsxs13(SepDrawer.Footer, { children: [
++        /* @__PURE__ */ jsx12(SepButton, { type: "button", variant: "secondary", "data-testid": "sep-cancel-close-button", onClick: () => setSepDialogOpen(false), children: "Close" }),
++        sepInfo?.state === "eligible" && /* @__PURE__ */ jsx12(
++          SepButton,
++          {
++            type: "button",
++            "data-testid": "sep-cancel-confirm-button",
++            disabled: !sepReason.trim() || sepMutation.isPending,
++            onClick: () => sepMutation.mutate({ reason: sepReason.trim() }),
++            children: sepMutation.isPending ? "Canceling..." : "Confirm cancellation"
++          }
++        ),
++        sepInfo?.state === "recoverable" && /* @__PURE__ */ jsx12(
++          SepButton,
++          {
++            type: "button",
++            "data-testid": "sep-cancel-resume-button",
++            disabled: sepMutation.isPending,
++            onClick: () => sepMutation.mutate({}),
++            children: sepMutation.isPending ? "Resuming..." : "Resume settlement"
++          }
++        ),
++        (sepInfo?.state === "requires_review" || sepInfo?.state === "unavailable") && /* @__PURE__ */ jsx12(
++          SepButton,
++          {
++            type: "button",
++            "data-testid": "sep-cancel-disabled-submit",
++            disabled: true,
++            children: "Settlement unavailable"
++          }
++        )
++      ] })
++    ] }) })
+   ] });
+ };
+ var FulfillmentBadge = ({ order }) => {

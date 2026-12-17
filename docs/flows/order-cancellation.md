@@ -24,6 +24,23 @@ Fulfillment creation and customer cancellation recheck eligibility under the sam
 
 The eligibility read covers new cancellations. A repeat mutation may recover the same cancellation only from a matching original ledger entry. If the credit cannot be proven, keep the settlement held for review. If credit committed before cancellation or audit finalization failed, recover only the unfinished step under the order settlement lock. Use the unique cancellation ledger reference and the shared customer-and-currency wallet lock. Keep the credit distinct from verified unapplied-payment settlement. Keep an already scheduled SEP inquiry after cancellation for financial review only. If later authoritative evidence shows a SEP discrepancy after credit has committed, preserve the order cancellation and original credit and record the evidence for financial review. Do not issue another credit, automatically debit the wallet, reopen the order, or permit dispatch.
 
+## Planned Medusa Admin cancellation for SEP orders
+
+Use the existing **Cancel order** action on the Medusa order detail page. For SEP orders, route that action to the wallet cancellation dialog and use authenticated Admin eligibility and mutation endpoints at `/admin/orders/{id}/cancel-to-wallet`. The current native Admin cancel endpoint rejects SEP orders. Keep its guard in place, including for direct requests. Preserve the existing native action and endpoint behavior for non-SEP orders. Apply a version-controlled package patch to the pinned `@medusajs/dashboard` version (currently `2.16.0`) through the workspace package manager. Patch the native order detail action in the dashboard build used by Medusa. Verify that a clean install and production Admin build include the patch.
+
+Super Admin has access by default. Selected admins require both the dedicated Medusa cancellation policy and permission to read the order. The backend enforces both permissions on every Admin eligibility and mutation request. Wallet adjustment and payment resolution permissions are independent. Resolve the beneficiary from the order on the server and derive the refund amount from existing captured payment evidence. Take the operator identity from the authenticated Admin session. Require a reason and record the actor type, actor ID and reason on the cancellation audit. Use the initiating actor for cancellation attribution. Preserve the original actor type, actor ID and reason across retries and recovery, including recovery by another admin or the customer. Use a forward migration for new audit fields and support existing audit rows.
+
+Return one of four Admin settlement states for an eligible or previously tracked SEP cancellation:
+
+- **Eligible for new cancellation** when the current order passes all settlement checks and has no existing cancellation audit.
+- **Recoverable settlement** when the existing audit and matching ledger evidence allow safe continuation using the original reference. Resume only the unfinished step.
+- **Completed settlement** when the canceled order and original credit are verified. Return the existing outcome on replay.
+- **Requires review** when the audit, ledger, or order evidence cannot establish a safe continuation. Block financial actions and preserve the settlement hold.
+
+Report ineligible orders as unavailable with a reason. Use the same **Cancel order** entry point for eligible, recoverable, completed and review-required SEP orders when the operator is authorized. Inside the dialog, show **Resume settlement** only for recoverable settlements and show the recorded result for completed settlements. For authorized admins, keep the same **Cancel order** entry point enabled after SEP cancellation and settlement complete so it opens that result in read-only mode. Show no confirmation, resume, or other settlement submission control in this mode. For ineligible or review-required orders, explain the state and disable settlement submission.
+
+Show the eligible refund amount and currency before confirmation. Recheck SEP payment evidence and fulfillment state inside the shared settlement lock before crediting. Apply the same customer-path eligibility rules to Admin SEP cancellations, including cancellation before the 24-hour inquiry when eligible. A missing inventory reservation alone does not disqualify an otherwise eligible order. Preserve existing cancellation and inquiry follow-up rules. Refresh the order and eligibility after the action.
+
 ## Prohibited
 
 - Direct order status mutation, cancellation after fulfillment, mixed-source refund, or automatic retry after an existing credit.

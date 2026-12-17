@@ -741,6 +741,62 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/admin/orders/{id}/cancel-to-wallet" && method === "get") {
+    return {
+      tags: ["Order", "Admin API (custom)"],
+      summary: "Check Admin SEP order cancellation-to-wallet eligibility",
+      description:
+        "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Evaluates whether a SEP order is eligible for a new cancellation to store credit (integer IRR), recoverable from an existing verified credit, completed (read-only), requires financial review, or unavailable with a reason.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      responses: {
+        "200": createSchemaResponse(
+          "Current Admin SEP cancellation-to-wallet eligibility and recorded settlement state.",
+          "#/components/schemas/AdminSepCancelToWalletEligibilityResponse",
+        ),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse(
+          "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+          "#/components/schemas/ErrorResponse",
+        ),
+        "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/admin/orders/{id}/cancel-to-wallet" && method === "post") {
+    return {
+      tags: ["Order", "Admin API (custom)"],
+      summary: "Cancel an eligible SEP order to wallet or resume/replay settlement",
+      description:
+        "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Derives the customer beneficiary and captured integer IRR refund amount on the server, records initiating actor attribution and cancellation reason (required for new cancellations), credits the customer wallet once using ledger reference order_cancellation_refund:{order_id}, cancels the order without sending a gateway refund request, resumes only unfinished steps when an original credit is verified, and returns recorded outcomes on completed replay without modifying original attribution.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      requestBody: createJsonRequestBody({
+        $ref: "#/components/schemas/AdminCancelOrderToWalletInput",
+      }),
+      responses: {
+        "200": createSchemaResponse(
+          "Order canceled and wallet credit settled once (or recorded outcome replayed/resumed).",
+          "#/components/schemas/AdminSepCancelToWalletResponse",
+        ),
+        "400": createSchemaResponse(
+          "Order is ineligible (non-SEP, unpaid, mixed-source, fulfilled, or missing required cancellation reason).",
+          "#/components/schemas/ErrorResponse",
+        ),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse(
+          "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+          "#/components/schemas/ErrorResponse",
+        ),
+        "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+        "409": createSchemaResponse(
+          "Settlement is in progress or requires financial review.",
+          "#/components/schemas/ErrorResponse",
+        ),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   if (apiPath === "/store/orders/{id}/cancel-to-wallet" && method === "get") {
     return {
       tags: ["Order", "Store API (custom)"],
@@ -2323,6 +2379,118 @@ const createComponents = (): OpenApiDocument["components"] => ({
     VerifyOtpResponse: zodToJsonSchema(verifyOtpResponseSchema),
 
     CancelOrderToWalletInput: zodToJsonSchema(cancelOrderToWalletInputSchema),
+    AdminCancelOrderToWalletInput: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        reason: {
+          type: "string",
+          maxLength: 255,
+          description: "Cancellation reason (required when initiating a new Admin SEP cancellation; ignored when resuming or replaying).",
+        },
+      },
+    },
+    AdminSepCancelToWalletDestination: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        settlement_type: { type: "string", enum: ["store_credit"] },
+        customer_id: { type: "string", nullable: true },
+        customer_email: { type: "string", nullable: true },
+        customer_name: { type: "string", nullable: true },
+        store_credit_account_id: { type: "string", nullable: true },
+        currency_code: { type: "string", enum: ["irr"] },
+      },
+      required: ["settlement_type", "customer_id", "customer_email", "customer_name", "store_credit_account_id", "currency_code"],
+    },
+    AdminSepCancelToWalletAuditSummary: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        id: { type: "string" },
+        status: { type: "string" },
+        reason: { type: "string", nullable: true },
+        initiated_by_actor_type: { type: "string", nullable: true },
+        initiated_by_actor_id: { type: "string", nullable: true },
+        ledger_reference_id: { type: "string", nullable: true },
+      },
+      required: ["id", "status", "reason", "initiated_by_actor_type", "initiated_by_actor_id", "ledger_reference_id"],
+    },
+    AdminSepCancelToWalletEligibilityResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        order_id: { type: "string", example: "order_123" },
+        display_id: { type: "integer", nullable: true, example: 101 },
+        sep: { type: "boolean" },
+        state: {
+          type: "string",
+          enum: ["eligible", "recoverable", "completed", "requires_review", "unavailable"],
+        },
+        can_cancel: { type: "boolean" },
+        can_resume: { type: "boolean" },
+        read_only: { type: "boolean" },
+        reason_code: { type: "string", nullable: true },
+        reason: { type: "string", nullable: true },
+        refund: {
+          allOf: [{ $ref: "#/components/schemas/CancelOrderToWalletRefund" }],
+          nullable: true,
+        },
+        destination: {
+          allOf: [{ $ref: "#/components/schemas/AdminSepCancelToWalletDestination" }],
+          nullable: true,
+        },
+        store_credit: {
+          allOf: [{ $ref: "#/components/schemas/CancelOrderToWalletStoreCredit" }],
+          nullable: true,
+        },
+        audit: {
+          allOf: [{ $ref: "#/components/schemas/AdminSepCancelToWalletAuditSummary" }],
+          nullable: true,
+        },
+      },
+      required: [
+        "order_id",
+        "display_id",
+        "sep",
+        "state",
+        "can_cancel",
+        "can_resume",
+        "read_only",
+        "reason_code",
+        "reason",
+        "refund",
+        "destination",
+        "store_credit",
+        "audit",
+      ],
+    },
+    AdminSepCancelToWalletResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        success: { type: "boolean", enum: [true] },
+        order_id: { type: "string", example: "order_123" },
+        status: { type: "string", enum: ["completed"] },
+        already_processed: { type: "boolean" },
+        recovered: { type: "boolean" },
+        payment_source: {
+          type: "string",
+          enum: ["store_credit", "jibimo", "sep", "mixed", "unknown"],
+        },
+        refund: { $ref: "#/components/schemas/CancelOrderToWalletRefund" },
+        store_credit: { $ref: "#/components/schemas/CancelOrderToWalletStoreCredit" },
+        destination: {
+          allOf: [{ $ref: "#/components/schemas/AdminSepCancelToWalletDestination" }],
+          nullable: true,
+        },
+        audit: {
+          allOf: [{ $ref: "#/components/schemas/AdminSepCancelToWalletAuditSummary" }],
+          nullable: true,
+        },
+      },
+      required: ["success", "order_id", "status", "already_processed", "payment_source", "refund"],
+    },
     CancelOrderToWalletRefund: {
       type: "object",
       additionalProperties: false,
