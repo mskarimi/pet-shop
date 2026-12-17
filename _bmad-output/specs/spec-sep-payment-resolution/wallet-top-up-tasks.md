@@ -139,7 +139,7 @@ Show the customer's recent wallet top-up attempts in a dedicated section on the 
 
 The isolated wallet HTTP suite passed 22 tests, including two Chrome cases, with zero failures and zero skips. Backend unit tests passed 267 tests with zero failures and zero skips. Storefront history helpers passed 3 tests, SEP limits passed 4, and session cache passed 9. Backend and Storefront builds, Storefront lint and TypeScript checks, and `git diff --check` passed. Production deployment and live verification are pending.
 
-## Planned wallet list pagination
+## Wallet list pagination
 
 Display two independent lists on the wallet page. Show «تراکنش‌های کیف پول» first and «سوابق شارژ کیف پول» second. Use the same pagination controls and a page size of 10 for both lists. Omit introductory text below both section headings.
 
@@ -153,11 +153,11 @@ Display two independent lists on the wallet page. Show «تراکنش‌های �
 
 | Task | Status | Evidence |
 | --- | --- | --- |
-| TOPUP-24 | Implemented and verified locally | HTTP tests cover defaults, validation, customer isolation, counts, and stable ordering. OpenAPI was regenerated from the isolated Backend. The snapshot diff is limited to the two wallet list contracts and the top-up response schema. |
-| TOPUP-25 | Implemented and verified locally | Chrome confirmed 10 rows per full page, shared pagination controls, independent navigation, financial transactions first, and no introductory text. |
-| TOPUP-26 | Passed in isolated Chrome. Production page-two verification awaits sufficient existing records. | Chrome verified 10 rows on each full page, independent page changes, stable ordering at equal timestamps, and partial final pages with 2 financial transactions and 3 top-up attempts. The success and cancellation history scenarios also passed. |
+| TOPUP-24 | Closed | HTTP tests cover defaults, validation, customer isolation, counts, and stable ordering. OpenAPI was regenerated from the isolated Backend. The snapshot diff is limited to the two wallet list contracts and the top-up response schema. |
+| TOPUP-25 | Closed | Chrome confirmed 10 rows per full page, shared pagination controls, independent navigation, financial transactions first, and no introductory text. |
+| TOPUP-26 | Closed | Chrome verified 10 rows on each full page, independent page changes, stable ordering at equal timestamps, and partial final pages with 2 financial transactions and 3 top-up attempts. The success and cancellation history scenarios also passed. |
 
-Production smoke test for `5795c87` confirmed both lists and their separate pagination controls on page one. A read-only count found that active customer accounts had at most 5 top-up attempts and 1 financial transaction per account. Neither list had enough records to test page two in production.
+Production smoke test for `5795c87` confirmed both lists and their separate pagination controls on page one. A read-only count found that active customer accounts had at most 5 top-up attempts and 1 financial transaction per account. Neither list had enough records to test page two in production. As a follow-up after closure, verify that each list can move to page two independently once an existing customer account has at least 11 records in each list.
 
 Backend and Storefront builds passed. The isolated Storefront build encountered category upstream errors and completed using its fallback. Backend unit tests passed 267 of 267. The preceding targeted wallet run passed 23 of 23, including three Chrome cases. Storefront lint and TypeScript checks passed in that run.
 
