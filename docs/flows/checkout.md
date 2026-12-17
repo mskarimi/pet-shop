@@ -91,3 +91,17 @@ Checkout accepts a revision only with the complete cart from the same response. 
 - Assuming address location validation: checkout currently does not call `/store/locations/validate`.
 
 Related: [shipping](shipping.md), [money](../money-and-currency.md), [React Query](../../apps/storefront/docs/data/data-fetching.md).
+
+## Wallet payment submission feedback
+
+The review step suppresses the generic disabled-payment notice while a payment submission is in flight (`isPlacingOrder`) so the wallet button's `checkout.paymentMethod.walletSubmitting` label (**در حال پرداخت کامل سفارش با کیف پول...**) is the sole submission progress text. [Checkout review](../../apps/storefront/src/views/checkout/components/checkout-review-step.tsx) · [Checkout browser script](../../apps/storefront/scripts/test-account-checkout-browser.mjs)
+
+| Task | Status | Acceptance criteria |
+| --- | --- | --- |
+| CHECKOUT-WALLET-02 | Verified | While a wallet payment submission is pending, hide the address and free-shipping preparation message. Use the existing localized button label `checkout.paymentMethod.walletSubmitting` (**در حال پرداخت کامل سفارش با کیف پول...**) as the only submission progress text. Keep the submit button disabled and preserve existing validation and payment error feedback. In isolated Chrome, hold the wallet submission pending, verify the label and absence of the preparation message, and verify that an error response restores the existing error and retry behavior. |
+
+**Verification:** All `CHECKOUT-WALLET-02` acceptance criteria verified with synthetic fixtures in isolated Chrome (no unverified criteria):
+- `node apps/storefront/scripts/test-account-checkout-browser.mjs checkout` (with `PLAYWRIGHT_MODULE` pointing to local Playwright): passed all 8 scenarios, including `CHECKOUT-WALLET-02`, `CHECKOUT-QUOTE-08`, and removed-line checkout regressions.
+- `node apps/storefront/scripts/test-checkout-line-item-pricing.mjs`: passed 17/17 tests.
+- `pnpm --filter @petshop/storefront lint`: passed (0 errors).
+- `git diff --check`: passed (no output).

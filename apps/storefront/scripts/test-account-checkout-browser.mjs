@@ -68,6 +68,9 @@ let submittedQuote
 let paymentConflict
 let removedLineQuote
 let paymentAttempts
+let walletBalance
+let walletPaymentResponse
+let walletPaymentAttempts
 const homeProduct = {
   id: "prod_home_fixture", title: "Home fixture", handle: "home-fixture",
   variants: [{
@@ -115,8 +118,18 @@ async function fixture(req, res) {
     }
     return reply({ customer })
   }
-  if (pathname === "/store/customers/me/wallet") return reply({ wallet: { balance: 0 } })
+  if (pathname === "/store/customers/me/wallet") return reply({ wallet: { balance: walletBalance } })
   if (pathname === "/store/orders") return reply({ orders: [], count: 0, offset: 0, limit: 10 })
+  if (pathname === "/store/orders/order_wallet_fixture") {
+    return reply({
+      order: {
+        id: "order_wallet_fixture",
+        display_id: 1001,
+        currency_code: "irr",
+        total: cart().total,
+      },
+    })
+  }
   if (pathname === "/store/regions") {
     addressRegionResponse?.started.release()
     await addressRegionResponse?.promise
@@ -215,6 +228,37 @@ async function fixture(req, res) {
     gatewayLinksCreated += 1
     return reply({ status: "ready", payment_url: `${origin}/robots.txt?fixture-payment=1` })
   }
+  if (pathname === `${cartPath}/complete-with-store-credit`) {
+    const submitted = (await body(req)).quote_revision
+    walletPaymentAttempts.push(submitted)
+    if (walletPaymentResponse) {
+      const held = walletPaymentResponse
+      walletPaymentResponse = undefined
+      pendingGates.add(held)
+      held.started.release()
+      let outcome
+      try {
+        outcome = await held.promise
+      } finally {
+        pendingGates.delete(held)
+      }
+      if (outcome?.errorMessage) {
+        return reply({ message: outcome.errorMessage }, outcome.status ?? 400)
+      }
+      return reply({
+        success: true,
+        cart_id: cartId,
+        order_id: outcome?.orderId ?? "order_wallet_fixture",
+        wallet: { balance: Math.max(0, walletBalance - cart().total) },
+      })
+    }
+    return reply({
+      success: true,
+      cart_id: cartId,
+      order_id: "order_wallet_fixture",
+      wallet: { balance: Math.max(0, walletBalance - cart().total) },
+    })
+  }
   if (pathname.startsWith(`${cartPath}/line-items/`)) {
     const id = pathname.split("/").at(-1)
     if (req.method === "DELETE") {
@@ -278,6 +322,8 @@ async function withPage(run) {
   invalidQuote = false
   submittedQuote = paymentConflict = removedLineQuote = undefined
   paymentAttempts = []
+  walletBalance = 0
+  walletPaymentAttempts = []
   const context = await browser.newContext()
   await context.addCookies([
     { name: "_medusa_jwt", value: "fixture", url: origin },
@@ -307,10 +353,11 @@ async function withPage(run) {
     quoteResponse?.release()
     staleQuoteResponse?.release()
     paymentResponse?.release()
+    walletPaymentResponse?.release()
     quantityResponse?.release()
     for (const held of pendingGates) held.release()
     pendingGates.clear()
-    removal = quoteResponse = staleQuoteResponse = paymentResponse = quantityResponse = undefined
+    removal = quoteResponse = staleQuoteResponse = paymentResponse = walletPaymentResponse = quantityResponse = undefined
     delayNextCustomerRead = false
     await context.close()
   }
@@ -825,6 +872,85 @@ async function homeToCart({ guest = false, retryPricing = false } = {}) {
   console.log(`PASS homepage to cart checkout (${guest ? "guest" : retryPricing ? "pricing retry" : "signed in"})`)
 }
 
+async function checkoutWallet02() {
+  await withPage(async (page) => {
+    walletBalance = 1_000_000
+    await page.goto(`${origin}/account/checkout`, { waitUntil: "commit" })
+    const buy = page.getByRole("button", { name: strings.checkout.reviewStep.paymentButton })
+    const enabledBuy = buy.and(page.locator(":enabled"))
+
+    await page.getByRole("button", { name: strings.checkout.addressStep.reviewButton }).click()
+    await enabledBuy.waitFor()
+
+    const walletMethod = page.getByRole("button", {
+      name: new RegExp(strings.checkout.paymentMethod.wallet),
+    })
+    await walletMethod.click()
+    assert.equal(await walletMethod.getAttribute("aria-pressed"), "true")
+
+    const acceptedRevision = `quote-${revision}`
+    const firstPayGate = { ...gate(), started: gate() }
+    walletPaymentResponse = firstPayGate
+    await buy.click()
+    await waitForGate(firstPayGate.started, "pending wallet checkout")
+
+    const submittingButton = page.getByRole("button", {
+      name: strings.checkout.paymentMethod.walletSubmitting,
+      exact: true,
+    })
+    await submittingButton.waitFor()
+    assert.ok(await submittingButton.isDisabled())
+    assert.equal(
+      await page.getByText(strings.checkout.reviewStep.paymentTodo, { exact: true }).count(),
+      0,
+    )
+    assert.equal(
+      await page.getByText(strings.checkout.preparingPayment, { exact: true }).count(),
+      0,
+    )
+    await submittingButton.evaluate((button) => button.click())
+    assert.deepEqual(walletPaymentAttempts, [acceptedRevision])
+
+    firstPayGate.release({
+      status: 400,
+      errorMessage: "Fixture wallet payment failed",
+    })
+    await enabledBuy.waitFor()
+    assert.equal(
+      await page.getByText(strings.checkout.paymentMethod.walletSubmitting, { exact: true }).count(),
+      0,
+    )
+    assert.equal(
+      await page.getByText(strings.checkout.reviewStep.paymentTodo, { exact: true }).count(),
+      0,
+    )
+    const errorAlert = page
+      .locator('[role="alert"]')
+      .filter({ hasText: "Fixture wallet payment failed" })
+    await errorAlert.waitFor()
+    assert.deepEqual(walletPaymentAttempts, [acceptedRevision])
+
+    const retryPayGate = { ...gate(), started: gate() }
+    walletPaymentResponse = retryPayGate
+    await buy.click()
+    await waitForGate(retryPayGate.started, "retry wallet checkout")
+    assert.deepEqual(walletPaymentAttempts, [acceptedRevision, acceptedRevision])
+    await submittingButton.waitFor()
+    assert.ok(await submittingButton.isDisabled())
+    assert.equal(
+      await page.getByText(strings.checkout.reviewStep.paymentTodo, { exact: true }).count(),
+      0,
+    )
+    assert.equal(await errorAlert.count(), 0)
+
+    retryPayGate.release({ orderId: "order_wallet_fixture" })
+    await page.waitForURL("**/payment-result?wallet_success=1&order_id=order_wallet_fixture")
+    assert.deepEqual(walletPaymentAttempts, [acceptedRevision, acceptedRevision])
+    assert.equal(gatewayLinksCreated, 0)
+  })
+  console.log("PASS CHECKOUT-WALLET-02 (pending feedback, error restore, explicit retry)")
+}
+
 try {
   for (let attempt = 0; ; attempt++) {
     if (attempt === 60 || storefront.exitCode !== null) throw new Error("Fixture storefront failed to start")
@@ -835,7 +961,7 @@ try {
   }
   browser = await chromium.launch({ channel: "chrome" })
   const focus = process.argv[2]
-  assert.ok(!focus || ["profile", "addresses", "addresses-cold-navigation", "checkout", "checkout-quote-08", "home-to-cart"].includes(focus), "Unknown browser test focus")
+  assert.ok(!focus || ["profile", "addresses", "addresses-cold-navigation", "checkout", "checkout-quote-08", "checkout-wallet-02", "home-to-cart"].includes(focus), "Unknown browser test focus")
   if (!focus || focus === "home-to-cart") {
     await homeToCart()
     await homeToCart({ retryPricing: true })
@@ -861,6 +987,9 @@ try {
   if (!focus || focus === "checkout" || focus === "checkout-quote-08") {
     await checkoutQuote08(false)
     await checkoutQuote08(true)
+  }
+  if (!focus || focus === "checkout" || focus === "checkout-wallet-02") {
+    await checkoutWallet02()
   }
 } catch (error) {
   console.error(serverLog)

@@ -131,7 +131,7 @@ export function CheckoutReviewStep({
           <p className="font-semibold">{quoteChangeNotice.message}</p>
         </div>
       ) : null}
-      {!canPay && !isRefreshingQuote && !refreshError ? (
+      {!canPay && !isPlacingOrder && !isRefreshingQuote && !refreshError ? (
         <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-700">
           {hasPendingEdits
             ? t("checkout.reviewStep.pendingUpdateDisabled")
