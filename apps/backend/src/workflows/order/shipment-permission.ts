@@ -4,6 +4,7 @@ import { checkoutAdmissions } from "../cart/admission"
 import { classifySepCapture, SEP_PROVIDER_ID } from "../../modules/payment-sep/capture-state"
 import { ORDER_CANCELLATION_MODULE } from "../../modules/order-cancellation"
 import type OrderCancellationService from "../../modules/order-cancellation/service"
+import { resolveOrderAuthoritativePaymentSource } from "../order-cancellation/payment-source"
 
 import type { ShipmentHold } from "./sep-shipment-contract"
 import { hasThreeQualifyingFailures, qualifiesForApproval, readSepFollowUpState } from "./sep-follow-up-state"
@@ -148,6 +149,15 @@ export async function withOrderOperation<T>(
     }
     if (reason === "settlement") {
       throw new MedusaError(MedusaError.Types.CONFLICT, "سفارش در انتظار تعیین نتیجه تسویه است.")
+    }
+    if (!sep && operation === "cancel") {
+      const paymentSource = await resolveOrderAuthoritativePaymentSource(container, orderId)
+      if (paymentSource === "store_credit") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "لغو سفارش پرداخت‌شده با کیف پول باید از مسیر تسویه کیف پول انجام شود.",
+        )
+      }
     }
     if (reason && operation !== "cancel") {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "ارسال سفارش هنوز مجاز نیست.")

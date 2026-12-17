@@ -92,6 +92,11 @@ export default defineMiddlewares({
     },
     {
       method: ["GET"],
+      matcher: "/admin/orders/:id/wallet-refund",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
       matcher: "/admin/orders/:id/cancel-to-wallet",
       middlewares: [authenticate("user", ["session", "bearer"])],
     },

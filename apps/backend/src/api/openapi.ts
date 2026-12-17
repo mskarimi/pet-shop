@@ -741,21 +741,43 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
-  if (apiPath === "/admin/orders/{id}/cancel-to-wallet" && method === "get") {
+  if (apiPath === "/admin/orders/{id}/wallet-refund" && method === "get") {
     return {
       tags: ["Order", "Admin API (custom)"],
-      summary: "Check Admin SEP order cancellation-to-wallet eligibility",
+      summary: "Read verified wallet refund result and authoritative payment source for an order",
       description:
-        "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Evaluates whether a SEP order is eligible for a new cancellation to store credit (integer IRR), recoverable from an existing verified credit, completed (read-only), requires financial review, or unavailable with a reason.",
+        "Requires Super Admin (*:*) or Medusa RBAC policy order:read. Read-only endpoint that resolves the order's authoritative payment source and verifies any completed cancellation audit against the original wallet credit, order, customer beneficiary, and SEP or wallet-debit payment evidence. Returns wallet_refund as null when pending, failed, missing, or mismatched.",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       responses: {
         "200": createSchemaResponse(
-          "Current Admin SEP cancellation-to-wallet eligibility and recorded settlement state.",
+          "Authoritative order payment source and verified completed wallet refund result (or null).",
+          "#/components/schemas/AdminOrderWalletRefundResponse",
+        ),
+        "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse(
+          "Order read (order:read) permission is required.",
+          "#/components/schemas/ErrorResponse",
+        ),
+        "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/admin/orders/{id}/cancel-to-wallet" && method === "get") {
+    return {
+      tags: ["Order", "Admin API (custom)"],
+      summary: "Check Admin order cancellation-to-wallet eligibility (SEP and fully wallet-paid)",
+      description:
+        "Requires Super Admin (*:*) or Medusa RBAC policy order:read plus the matching cancellation policy (order_cancellation_sep:cancel_to_wallet for SEP orders, order_cancellation_wallet:cancel_to_wallet for fully wallet-paid orders). Evaluates whether the order is eligible for a new cancellation to store credit (integer IRR), recoverable from an existing verified credit, completed (read-only), requires financial review, or unavailable with a reason.",
+      security: [{ adminBearerAuth: [] }, { adminSession: [] }],
+      responses: {
+        "200": createSchemaResponse(
+          "Current Admin cancellation-to-wallet eligibility and recorded settlement state.",
           "#/components/schemas/AdminSepCancelToWalletEligibilityResponse",
         ),
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse(
-          "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+          "Order read (order:read) and the source-specific cancellation policy are required.",
           "#/components/schemas/ErrorResponse",
         ),
         "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
@@ -766,9 +788,9 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
   if (apiPath === "/admin/orders/{id}/cancel-to-wallet" && method === "post") {
     return {
       tags: ["Order", "Admin API (custom)"],
-      summary: "Cancel an eligible SEP order to wallet or resume/replay settlement",
+      summary: "Cancel an eligible SEP or fully wallet-paid order to wallet or resume/replay settlement",
       description:
-        "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Derives the customer beneficiary and captured integer IRR refund amount on the server, records initiating actor attribution and cancellation reason (required for new cancellations), credits the customer wallet once using ledger reference order_cancellation_refund:{order_id}, cancels the order without sending a gateway refund request, resumes only unfinished steps when an original credit is verified, and returns recorded outcomes on completed replay without modifying original attribution.",
+        "Requires Super Admin (*:*) or Medusa RBAC policy order:read plus the matching cancellation policy (order_cancellation_sep:cancel_to_wallet for SEP orders, order_cancellation_wallet:cancel_to_wallet for fully wallet-paid orders). Rechecks the authoritative payment source server-side, derives the customer beneficiary and integer IRR refund amount from the order and captured SEP payment or original wallet checkout debit, records initiating actor attribution and cancellation reason (required for new cancellations), credits the customer wallet once using ledger reference order_cancellation_refund:{order_id}, cancels the order without sending a gateway refund request, resumes only unfinished steps when an original credit is verified, and returns recorded outcomes on completed replay without modifying original attribution.",
       security: [{ adminBearerAuth: [] }, { adminSession: [] }],
       requestBody: createJsonRequestBody({
         $ref: "#/components/schemas/AdminCancelOrderToWalletInput",
@@ -779,12 +801,12 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
           "#/components/schemas/AdminSepCancelToWalletResponse",
         ),
         "400": createSchemaResponse(
-          "Order is ineligible (non-SEP, unpaid, mixed-source, fulfilled, or missing required cancellation reason).",
+          "Order is ineligible (unsupported source, unpaid, mixed-source, fulfilled, or missing required cancellation reason).",
           "#/components/schemas/ErrorResponse",
         ),
         "401": createSchemaResponse("Admin authentication required.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse(
-          "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+          "Order read (order:read) and the source-specific cancellation policy are required.",
           "#/components/schemas/ErrorResponse",
         ),
         "404": createSchemaResponse("Order was not found.", "#/components/schemas/ErrorResponse"),
@@ -2386,7 +2408,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
         reason: {
           type: "string",
           maxLength: 255,
-          description: "Cancellation reason (required when initiating a new Admin SEP cancellation; ignored when resuming or replaying).",
+          description: "Cancellation reason (required when initiating a new Admin SEP or wallet-paid cancellation; ignored when resuming or replaying).",
         },
       },
     },
@@ -2423,6 +2445,10 @@ const createComponents = (): OpenApiDocument["components"] => ({
         order_id: { type: "string", example: "order_123" },
         display_id: { type: "integer", nullable: true, example: 101 },
         sep: { type: "boolean" },
+        payment_source: {
+          type: "string",
+          enum: ["store_credit", "jibimo", "sep", "mixed", "unknown"],
+        },
         state: {
           type: "string",
           enum: ["eligible", "recoverable", "completed", "requires_review", "unavailable"],
@@ -2453,6 +2479,7 @@ const createComponents = (): OpenApiDocument["components"] => ({
         "order_id",
         "display_id",
         "sep",
+        "payment_source",
         "state",
         "can_cancel",
         "can_resume",
@@ -2464,6 +2491,54 @@ const createComponents = (): OpenApiDocument["components"] => ({
         "store_credit",
         "audit",
       ],
+    },
+    AdminOrderVerifiedWalletRefund: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        status: { type: "string", enum: ["completed"] },
+        settlement_type: { type: "string", enum: ["store_credit"] },
+        payment_source: { type: "string", enum: ["sep", "store_credit"] },
+        amount: { type: "integer", example: 1200000 },
+        currency_code: { type: "string", enum: ["irr"] },
+        account_id: { type: "string", example: "sc_acc_123" },
+        transaction_id: { type: "string", example: "sc_trx_123" },
+        ledger_reference_id: { type: "string", example: "order_cancellation_refund:order_123" },
+        refunded_at: { type: "string", format: "date-time", nullable: true },
+        initiated_by_actor_type: { type: "string", nullable: true },
+        initiated_by_actor_id: { type: "string", nullable: true },
+        reason: { type: "string", nullable: true },
+      },
+      required: [
+        "status",
+        "settlement_type",
+        "payment_source",
+        "amount",
+        "currency_code",
+        "account_id",
+        "transaction_id",
+        "ledger_reference_id",
+        "refunded_at",
+        "initiated_by_actor_type",
+        "initiated_by_actor_id",
+        "reason",
+      ],
+    },
+    AdminOrderWalletRefundResponse: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        order_id: { type: "string", example: "order_123" },
+        payment_source: {
+          type: "string",
+          enum: ["store_credit", "jibimo", "sep", "mixed", "unknown"],
+        },
+        wallet_refund: {
+          allOf: [{ $ref: "#/components/schemas/AdminOrderVerifiedWalletRefund" }],
+          nullable: true,
+        },
+      },
+      required: ["order_id", "payment_source", "wallet_refund"],
     },
     AdminSepCancelToWalletResponse: {
       type: "object",

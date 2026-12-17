@@ -41,6 +41,24 @@ Report ineligible orders as unavailable with a reason. Use the same **Cancel ord
 
 Show the eligible refund amount and currency before confirmation. Recheck SEP payment evidence and fulfillment state inside the shared settlement lock before crediting. Apply the same customer-path eligibility rules to Admin SEP cancellations, including cancellation before the 24-hour inquiry when eligible. A missing inventory reservation alone does not disqualify an otherwise eligible order. Preserve existing cancellation and inquiry follow-up rules. Refresh the order and eligibility after the action.
 
+## Planned SEP payment display in Medusa Admin
+
+Keep the original SEP capture and amount visible in the order's **Payments** section. Hide the native **Refund** action for `pp_sep_sep` payments regardless of cancellation state. Keep the server-side guard for direct refund requests. Preserve the native Refund behavior for other providers.
+
+Show **Refunded to customer wallet** as a separate read-only result once the order cancellation audit is complete and its original credit is verified and correlated to the order and customer. Display the settled amount and currency from that credit. Keep the original capture status and amount. A canceled order, pending audit, or unverified credit cannot establish a completed wallet refund. Apply the same display to customer- and Admin-initiated settlements, including historical completed settlements with matching evidence.
+
+## Planned Medusa Admin cancellation for wallet-paid orders
+
+Extend the existing **Cancel order** action to fully wallet-paid orders. Before confirmation, show the refund amount and customer wallet destination, and require a cancellation reason. Super Admin has default access. Selected admins require order-read access and a dedicated Medusa policy for canceling wallet-paid orders. Enforce both permissions on the Admin read and mutation endpoints.
+
+Resolve the beneficiary from the order and match the original checkout debit on the server. Reuse the current cancellation workflow, order settlement lock, wallet lock, and order cancellation ledger reference. Reject mixed-source or otherwise ineligible orders. Record the initiating Admin identity and reason in the audit. Preserve the original attribution during replay or recovery across Admin and customer paths. Verify the existing credit before resuming an incomplete settlement and route uncertain evidence to review.
+
+Use the authoritative payment source resolved by the backend to route the existing **Cancel order** action. Resolve the source again on the server when processing a cancellation. Reject direct Admin requests to the native cancellation endpoint for fully wallet-paid orders. Require the authorized wallet settlement route so direct requests cannot bypass permission checks or credit settlement. Preserve the existing native SEP guard.
+
+In the Admin order details, show a read-only **Refunded to customer wallet** entry in the **Payments** section for a verified completed wallet-paid cancellation. Display the exact credited amount and currency, including after reload and for historical cancellations with matching evidence. Render the entry even when there is no native payment row. Apply the same rule whether the customer or an admin initiated the cancellation.
+
+The non-SEP parity requirements in the earlier SEP tasks apply to their implementation scope. ORDER-20 extends the same action specifically for wallet-paid orders. Preserve native cancellation for other payment methods and the existing SEP behavior.
+
 ## Prohibited
 
 - Direct order status mutation, cancellation after fulfillment, mixed-source refund, or automatic retry after an existing credit.

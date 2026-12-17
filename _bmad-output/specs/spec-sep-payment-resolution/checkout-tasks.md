@@ -81,3 +81,30 @@ See the [order cancellation flow](../../../docs/flows/order-cancellation.md) for
 | ORDER-17 | Complete in isolation | Chrome passed 3 of 3 cases against the built Medusa Admin. The existing Cancel order action supports cancellation, recovery, and read-only reopening after completion. Native non-SEP cancellation also passed. |
 
 Backend, Storefront, and CMS Docker image builds passed locally. The Backend image contains the patched Admin bundle. Storefront used its category fallback during isolated prerendering. The passing Docker run used reduced registry download concurrency after the initial network failures. Production deployment is pending.
+
+## Planned Medusa Payments display for SEP wallet refunds
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-18 | Expose the verified wallet settlement outcome for the Admin order Payments view. Depends on ORDER-16. | Reuse the completed cancellation audit and matching original wallet credit to expose a read-only outcome with the settled amount and currency. Verify order, beneficiary and SEP payment correlation. Support customer and Admin cancellations and historical completed audits. Return no completed result for pending, failed, or mismatched evidence. Enforce Admin order-read access. |
+| ORDER-19 | Adapt the native Payments section and verify in isolation. Depends on ORDER-17 and ORDER-18. | Extend the version-controlled Dashboard patch. Preserve Captured and the original amount. Hide native Refund for SEP payments before and after wallet settlement. Show Refunded to customer wallet and the settled amount only for a verified completed settlement. Preserve Refund behavior for non-SEP payments and retain the direct SEP refund guard. Verify in the built Medusa Admin with Chrome that the displayed outcome survives reload, an unverified settlement shows no completion, and viewing the result sends no refund or credit mutation. |
+
+See the [order cancellation flow](../../../docs/flows/order-cancellation.md) for the display and evidence rules.
+
+## Planned Medusa Admin cancellation for wallet-paid orders
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-20 | Cancel an eligible fully wallet-paid order and restore the original debit through the existing Medusa Cancel order action. Depends on ORDER-15 through ORDER-17. | Super Admin inherits access. Both Admin endpoints enforce order-read access and the dedicated wallet-paid cancellation policy for selected operators. Route Cancel order using the authoritative payment source returned by the backend. Recheck the source when processing the mutation. Reject direct native Admin cancellation for fully wallet-paid orders and verify that the rejected request leaves both the order and wallet ledger intact. Preserve the existing native SEP guard. Require a reason and derive the beneficiary and refund amount from the order and its matching original debit. Show the amount and wallet destination before confirmation. Use the existing settlement locks and order-scoped ledger reference. Verify one cancellation and one credit for concurrent Admin and customer requests. Cover recovery after credit, original actor and reason preservation, denial when either permission is absent, and no new credit when the request is replayed. Show the verified wallet refund amount and currency in the Payments section of the Admin order details, including when there is no native payment row. In isolated Chrome, verify the Cancel order dialog, canceled order status, matching wallet credit, read-only refund details after reload for customer- and Admin-initiated cancellations, and preserved behavior for SEP and other payment methods. |
+
+See the [order cancellation flow](../../../docs/flows/order-cancellation.md) for eligibility and settlement rules.
+
+### Payments and wallet cancellation acceptance record
+
+| Task | Status | Isolated verification |
+| --- | --- | --- |
+| ORDER-18 | Complete | The HTTP suite verified order-read access, historical and current settlement evidence, and omission of unverified wallet refunds. |
+| ORDER-19 | Complete | Chrome on the built Admin verified that SEP Refund is hidden before and after cancellation, the original capture remains visible, and the verified wallet refund survives reload without mutations. |
+| ORDER-20 | Complete | HTTP tests verified that direct native cancellation leaves the wallet-paid order and ledger unchanged. Chrome verified cancellation from Cancel order and refund display after reload without a native payment row. HTTP coverage also included authorization, recovery, and a single ledger credit on concurrent requests and replay. |
+
+The isolated implementation run passed 4 of 4 HTTP tests and 2 of 2 Chrome tests for these tasks, with zero failures or skips. Local Docker builds passed for Backend, Storefront, and CMS using pnpm with reduced registry download concurrency for the verification run. The Backend image contains the patched Admin Payments bundle. Storefront used its category fallback during isolated prerendering. Production deployment is pending.

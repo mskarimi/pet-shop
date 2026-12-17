@@ -13405,8 +13405,8 @@
           "Order",
           "Admin API (custom)"
         ],
-        "summary": "Check Admin SEP order cancellation-to-wallet eligibility",
-        "description": "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Evaluates whether a SEP order is eligible for a new cancellation to store credit (integer IRR), recoverable from an existing verified credit, completed (read-only), requires financial review, or unavailable with a reason.",
+        "summary": "Check Admin order cancellation-to-wallet eligibility (SEP and fully wallet-paid)",
+        "description": "Requires Super Admin (*:*) or Medusa RBAC policy order:read plus the matching cancellation policy (order_cancellation_sep:cancel_to_wallet for SEP orders, order_cancellation_wallet:cancel_to_wallet for fully wallet-paid orders). Evaluates whether the order is eligible for a new cancellation to store credit (integer IRR), recoverable from an existing verified credit, completed (read-only), requires financial review, or unavailable with a reason.",
         "parameters": [
           {
             "name": "id",
@@ -13427,7 +13427,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Current Admin SEP cancellation-to-wallet eligibility and recorded settlement state.",
+            "description": "Current Admin cancellation-to-wallet eligibility and recorded settlement state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13447,7 +13447,7 @@
             }
           },
           "403": {
-            "description": "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+            "description": "Order read (order:read) and the source-specific cancellation policy are required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13473,8 +13473,8 @@
           "Order",
           "Admin API (custom)"
         ],
-        "summary": "Cancel an eligible SEP order to wallet or resume/replay settlement",
-        "description": "Requires Super Admin (*:*) or both Medusa RBAC policies order:read and order_cancellation_sep:cancel_to_wallet. Derives the customer beneficiary and captured integer IRR refund amount on the server, records initiating actor attribution and cancellation reason (required for new cancellations), credits the customer wallet once using ledger reference order_cancellation_refund:{order_id}, cancels the order without sending a gateway refund request, resumes only unfinished steps when an original credit is verified, and returns recorded outcomes on completed replay without modifying original attribution.",
+        "summary": "Cancel an eligible SEP or fully wallet-paid order to wallet or resume/replay settlement",
+        "description": "Requires Super Admin (*:*) or Medusa RBAC policy order:read plus the matching cancellation policy (order_cancellation_sep:cancel_to_wallet for SEP orders, order_cancellation_wallet:cancel_to_wallet for fully wallet-paid orders). Rechecks the authoritative payment source server-side, derives the customer beneficiary and integer IRR refund amount from the order and captured SEP payment or original wallet checkout debit, records initiating actor attribution and cancellation reason (required for new cancellations), credits the customer wallet once using ledger reference order_cancellation_refund:{order_id}, cancels the order without sending a gateway refund request, resumes only unfinished steps when an original credit is verified, and returns recorded outcomes on completed replay without modifying original attribution.",
         "parameters": [
           {
             "name": "id",
@@ -13515,7 +13515,7 @@
             }
           },
           "400": {
-            "description": "Order is ineligible (non-SEP, unpaid, mixed-source, fulfilled, or missing required cancellation reason).",
+            "description": "Order is ineligible (unsupported source, unpaid, mixed-source, fulfilled, or missing required cancellation reason).",
             "content": {
               "application/json": {
                 "schema": {
@@ -13535,7 +13535,7 @@
             }
           },
           "403": {
-            "description": "Both order:read and order_cancellation_sep:cancel_to_wallet permissions are required.",
+            "description": "Order read (order:read) and the source-specific cancellation policy are required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15250,6 +15250,76 @@
           },
           "default": {
             "description": "Unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/orders/{id}/wallet-refund": {
+      "get": {
+        "tags": [
+          "Order",
+          "Admin API (custom)"
+        ],
+        "summary": "Read verified wallet refund result and authoritative payment source for an order",
+        "description": "Requires Super Admin (*:*) or Medusa RBAC policy order:read. Read-only endpoint that resolves the order's authoritative payment source and verifies any completed cancellation audit against the original wallet credit, order, customer beneficiary, and SEP or wallet-debit payment evidence. Returns wallet_refund as null when pending, failed, missing, or mismatched.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "adminBearerAuth": []
+          },
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authoritative order payment source and verified completed wallet refund result (or null).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrderWalletRefundResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Admin authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Order read (order:read) permission is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order was not found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -44225,7 +44295,7 @@
           "reason": {
             "type": "string",
             "maxLength": 255,
-            "description": "Cancellation reason (required when initiating a new Admin SEP cancellation; ignored when resuming or replaying)."
+            "description": "Cancellation reason (required when initiating a new Admin SEP or wallet-paid cancellation; ignored when resuming or replaying)."
           }
         }
       },
@@ -44323,6 +44393,16 @@
           "sep": {
             "type": "boolean"
           },
+          "payment_source": {
+            "type": "string",
+            "enum": [
+              "store_credit",
+              "jibimo",
+              "sep",
+              "mixed",
+              "unknown"
+            ]
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -44387,6 +44467,7 @@
           "order_id",
           "display_id",
           "sep",
+          "payment_source",
           "state",
           "can_cancel",
           "can_resume",
@@ -44397,6 +44478,117 @@
           "destination",
           "store_credit",
           "audit"
+        ]
+      },
+      "AdminOrderVerifiedWalletRefund": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed"
+            ]
+          },
+          "settlement_type": {
+            "type": "string",
+            "enum": [
+              "store_credit"
+            ]
+          },
+          "payment_source": {
+            "type": "string",
+            "enum": [
+              "sep",
+              "store_credit"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "example": 1200000
+          },
+          "currency_code": {
+            "type": "string",
+            "enum": [
+              "irr"
+            ]
+          },
+          "account_id": {
+            "type": "string",
+            "example": "sc_acc_123"
+          },
+          "transaction_id": {
+            "type": "string",
+            "example": "sc_trx_123"
+          },
+          "ledger_reference_id": {
+            "type": "string",
+            "example": "order_cancellation_refund:order_123"
+          },
+          "refunded_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "initiated_by_actor_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "initiated_by_actor_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "settlement_type",
+          "payment_source",
+          "amount",
+          "currency_code",
+          "account_id",
+          "transaction_id",
+          "ledger_reference_id",
+          "refunded_at",
+          "initiated_by_actor_type",
+          "initiated_by_actor_id",
+          "reason"
+        ]
+      },
+      "AdminOrderWalletRefundResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "example": "order_123"
+          },
+          "payment_source": {
+            "type": "string",
+            "enum": [
+              "store_credit",
+              "jibimo",
+              "sep",
+              "mixed",
+              "unknown"
+            ]
+          },
+          "wallet_refund": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminOrderVerifiedWalletRefund"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "order_id",
+          "payment_source",
+          "wallet_refund"
         ]
       },
       "AdminSepCancelToWalletResponse": {
