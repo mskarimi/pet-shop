@@ -46,6 +46,7 @@ describe("wallet SEP live adapter and observation correlation", () => {
         status,
         state: state_code,
         terminal: terminal_code,
+        bank_tracking_code: null,
       })
       expect(inquired?.original_request_closed).toBeUndefined()
 
@@ -56,8 +57,39 @@ describe("wallet SEP live adapter and observation correlation", () => {
         status,
         state: state_code,
         terminal: terminal_code,
+        bank_tracking_code: null,
       })
       expect(verified?.original_request_closed).toBeUndefined()
+    },
+  )
+
+  it.each([100, 101])(
+    "maps trace_number preserving leading zeros for Inquiry and Verify on state %i without using rrn or tracking_id",
+    async (stateCode) => {
+      const transport = jest.fn(async () =>
+        Response.json({
+          tracking_id: trx,
+          rrn: "887766554433",
+          trace_number: "00123456",
+          amount,
+          status: 1,
+          state_code: stateCode,
+          terminal_code: "123456",
+        }),
+      )
+      const adapter = createLiveWalletSepAdapter(jibimoClient(liveConfig, transport))
+      const expected = {
+        trx,
+        amount,
+        status: 1,
+        state: stateCode,
+        terminal: "123456",
+        bank_tracking_code: "00123456",
+      }
+      await expect(
+        adapter.inquire({ gateway_transaction_id: trx } as Parameters<typeof adapter.inquire>[0]),
+      ).resolves.toEqual(expected)
+      await expect(adapter.verify(trx, new Date())).resolves.toEqual(expected)
     },
   )
 

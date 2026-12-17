@@ -5,7 +5,28 @@ import { resolveSepTerminalLimiter } from "../../modules/payment-sep/terminal-li
 import { SEP_FOLLOW_UP_TIMEOUT_MS } from "../order/sep-follow-up-state"
 import { reconcileSepFollowUp } from "../order/reconcile-sep-follow-up"
 import { checkoutAdmissions } from "./admission"
-import { reconcileSepPayment } from "./reconcile-sep"
+import { reconcileSepPayment, type SepReconciliationAdapter } from "./reconcile-sep"
+
+export function createLiveCheckoutSepAdapter(
+  gateway: Pick<ReturnType<typeof jibimoClient>, "inquire" | "verify">,
+  clock: () => Date = () => new Date(),
+): SepReconciliationAdapter {
+  return {
+    inquire: (current) => current.gateway_transaction_id
+      ? gateway.inquire(current.gateway_transaction_id, {
+          priority: current.callback_received_at ? "callback" : "fallback",
+          purpose: "checkout",
+          deadlineAt: sepVerifyDeadline(current.callback_received_at) ?? current.next_check_at ?? clock(),
+        })
+      : Promise.resolve(null),
+    verify: (trx, _requestedAt, verifyBefore) => gateway.verify(trx, {
+      priority: "verify",
+      purpose: "checkout",
+      deadlineAt: verifyBefore ?? new Date(clock().getTime() + SEP_VERIFY_WINDOW_MS),
+      beforeSend: verifyBefore ? () => clock().getTime() < verifyBefore.getTime() : undefined,
+    }),
+  }
+}
 
 export async function reconcileLiveSep(container: MedusaContainer, id: string, now: Date) {
   if (!liveSepEnabled()) return
@@ -23,19 +44,5 @@ export async function reconcileLiveSep(container: MedusaContainer, id: string, n
     )
     return
   }
-  await reconcileSepPayment(container, id, now, {
-    inquire: (current) => current.gateway_transaction_id
-      ? gateway.inquire(current.gateway_transaction_id, {
-          priority: current.callback_received_at ? "callback" : "fallback",
-          purpose: "checkout",
-          deadlineAt: sepVerifyDeadline(current.callback_received_at) ?? current.next_check_at ?? now,
-        })
-      : Promise.resolve(null),
-    verify: (trx, _requestedAt, verifyBefore) => gateway.verify(trx, {
-      priority: "verify",
-      purpose: "checkout",
-      deadlineAt: verifyBefore ?? new Date(Date.now() + SEP_VERIFY_WINDOW_MS),
-      beforeSend: verifyBefore ? () => Date.now() < verifyBefore.getTime() : undefined,
-    }),
-  }, () => new Date())
+  await reconcileSepPayment(container, id, now, createLiveCheckoutSepAdapter(gateway), () => new Date())
 }

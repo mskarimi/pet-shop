@@ -1,5 +1,9 @@
 import { reconcileSepPayment, signalSep } from "../../src/workflows/cart/reconcile-sep"
-import { SepGatewayError } from "../../src/modules/payment-sep/jibimo-client"
+import { createLiveCheckoutSepAdapter } from "../../src/workflows/cart/reconcile-live-sep"
+import { resolveOriginalCheckoutSep } from "../../src/workflows/cart/resolve-original-sep"
+import { jibimoClient, SepGatewayError } from "../../src/modules/payment-sep/jibimo-client"
+import { sepIssuanceTiming } from "../../src/modules/payment-sep/reconciliation-timing"
+import { reconcileSepFollowUp } from "../../src/workflows/order/reconcile-sep-follow-up"
 import { reconcileFixtureSep, SEP_RETRY_LIMIT } from "../../src/workflows/cart/reconcile-fixture-sep"
 import { runSepReconciliation } from "../../src/jobs/reconcile-sep"
 import { execFile, spawn } from "node:child_process"
@@ -3045,4 +3049,423 @@ describe("SEP checkout at Medusa Store and Admin boundaries", () => {
     expect(await admissions.retrieveCheckoutAdmission(ambigCase.id)).toMatchObject({ status: "applied", inquiry_slots_completed: 2 })
     expect(await ordersFor(ambigCase.cart.id)).toHaveLength(1)
   })
+
+  it("maps trace_number through live Inquiry/Verify, preserves leading zeros and prior codes, and rejects mismatched evidence (ORDER-22)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+    const liveConfig = {
+      apiKey: "order22-test-key",
+      terminal: "123456",
+      returnUrl: "https://shop.example/api/commerce/payment/gateways/sep/callback",
+    }
+
+    const createLiveAttempt = async (opts?: { terminal?: string; trxSuffix?: string }) => {
+      const customer = await customerFixture()
+      const cart = await cartFixture(customer)
+      const attempt = await startSep(cart.id, customer.id)
+      await attachSepSession(attempt)
+      const trx = `trx_o22_${opts?.trxSuffix ?? randomUUID().replace(/-/g, "").slice(0, 12)}`
+      const link = `https://api.jibimo.com/v2/ipg/redirect/${trx}`
+      const issuedAt = new Date(Date.now() - 30_000)
+      const timing = sepIssuanceTiming(issuedAt)
+      const callbackAt = new Date(issuedAt.getTime() + 5_000)
+      const storeTrackingCode = `ORD22-${randomUUID().slice(0, 8)}`
+      await admissions.claimSepTransaction({
+        namespace: "live",
+        gateway_transaction_id: trx,
+        purpose: "checkout",
+        attempt_id: attempt.id,
+        payable_link: link,
+      })
+      const updated = await admissions.updateCheckoutAdmissions({
+        id: attempt.id,
+        ...timing,
+        gateway_transaction_id: trx,
+        gateway_link: link,
+        gateway_expected_terminal: opts?.terminal ?? liveConfig.terminal,
+        store_tracking_code: storeTrackingCode,
+        callback_received_at: callbackAt,
+        next_check_at: callbackAt,
+      })
+      return { customer, cart, attempt: updated, trx, storeTrackingCode }
+    }
+
+    // 1. Inquiry 99 -> Verify 100 with trace_number="00123456", distinct tracking_id & rrn
+    const case100 = await createLiveAttempt()
+    const rrn100 = "987654321012"
+    const seq100: string[] = []
+    const transport100 = jest.fn(async (url: string) => {
+      seq100.push(url)
+      if (url.endsWith(`/v2/ipg/trx/${case100.trx}`)) {
+        return Response.json({
+          tracking_id: case100.trx,
+          rrn: rrn100,
+          status: 0,
+          state_code: 99,
+          amount,
+          terminal_code: liveConfig.terminal,
+        })
+      }
+      return Response.json({
+        tracking_id: case100.trx,
+        rrn: rrn100,
+        trace_number: "00123456",
+        status: 1,
+        state_code: 100,
+        amount,
+        terminal_code: liveConfig.terminal,
+      })
+    })
+    const adapter100 = createLiveCheckoutSepAdapter(jibimoClient(liveConfig, transport100))
+    await reconcileSepPayment(app.container, case100.attempt.id, case100.attempt.next_check_at!, adapter100)
+    expect(seq100).toEqual([
+      `https://api.jibimo.com/v2/ipg/trx/${case100.trx}`,
+      "https://api.jibimo.com/v2/ipg/verify",
+    ])
+    const applied100 = await admissions.retrieveCheckoutAdmission(case100.attempt.id)
+    expect(applied100).toMatchObject({
+      status: "applied",
+      active: false,
+      bank_tracking_code: "00123456",
+      store_tracking_code: case100.storeTrackingCode,
+      gateway_transaction_id: case100.trx,
+    })
+    expect(await ordersFor(case100.cart.id)).toHaveLength(1)
+
+    const resultRes = await fetch(`${app.baseUrl}/store/payment/results/${case100.attempt.id}`, {
+      headers: { "x-publishable-api-key": publishableKey, Authorization: `Bearer ${case100.customer.token}` },
+    })
+    expect(resultRes.status).toBe(200)
+    const resultJson = await resultRes.json()
+    expect(resultJson).toMatchObject({
+      success: true,
+      status: "success",
+      tracking_id: case100.storeTrackingCode,
+      bank_tracking_id: "00123456",
+      payment: {
+        provider: "sep",
+        tracking_id: case100.storeTrackingCode,
+        order_id: applied100.order_id,
+      },
+    })
+    expect(resultJson.bank_tracking_id).not.toBe(case100.storeTrackingCode)
+    expect(resultJson.bank_tracking_id).not.toBe(case100.trx)
+    expect(resultJson.bank_tracking_id).not.toBe(rrn100)
+
+    // Replay reconciliation and follow-up omitting trace_number preserve confirmed code and create no duplicate order
+    await reconcileSepPayment(app.container, case100.attempt.id, new Date(), adapter100)
+    expect(await ordersFor(case100.cart.id)).toHaveLength(1)
+    const omitFollowUpGateway = jibimoClient(liveConfig, async () => Response.json({
+      tracking_id: case100.trx,
+      status: 1,
+      state_code: 100,
+      amount,
+      terminal_code: liveConfig.terminal,
+    }))
+    await reconcileSepFollowUp(
+      app.container,
+      case100.attempt.id,
+      applied100.follow_up_due_at!,
+      (trx) => omitFollowUpGateway.inquire(trx),
+    )
+    expect((await admissions.retrieveCheckoutAdmission(case100.attempt.id)).bank_tracking_code).toBe("00123456")
+
+    // 2. Direct Inquiry state 101 with trace_number="00987654"
+    const case101 = await createLiveAttempt()
+    const transport101 = jest.fn(async () => Response.json({
+      tracking_id: case101.trx,
+      rrn: "112233445566",
+      trace_number: "00987654",
+      status: 1,
+      state_code: 101,
+      amount,
+      terminal_code: liveConfig.terminal,
+    }))
+    await reconcileSepPayment(
+      app.container,
+      case101.attempt.id,
+      case101.attempt.next_check_at!,
+      createLiveCheckoutSepAdapter(jibimoClient(liveConfig, transport101)),
+    )
+    expect(transport101).toHaveBeenCalledTimes(1)
+    expect(await admissions.retrieveCheckoutAdmission(case101.attempt.id)).toMatchObject({
+      status: "applied",
+      bank_tracking_code: "00987654",
+    })
+    expect(await ordersFor(case101.cart.id)).toHaveLength(1)
+
+    // 3. Admin recovery approve: (a) fills when previously null, (b) preserves confirmed code when later evidence omits it
+    const reviewFill = await createLiveAttempt()
+    const reviewCall = await admissions.startSepGatewayCall({
+      attempt_id: reviewFill.attempt.id,
+      operation: "inquire",
+      requested_at: new Date(),
+    })
+    await admissions.finishSepGatewayCall(
+      reviewCall.id,
+      {
+        trx: reviewFill.trx,
+        amount,
+        status: 1,
+        state: 100,
+        terminal: liveConfig.terminal,
+        bank_tracking_code: "00554433",
+        outcome: "response",
+        http_status: 200,
+        source: "operator",
+      },
+      new Date(),
+      { status: "review", next_check_at: null },
+    )
+    await resolveOriginalCheckoutSep(app.container, reviewFill.attempt.id, "adm_order22", {
+      action: "approve",
+      decision_id: randomUUID(),
+      evidence_call_id: reviewCall.id,
+      reason: "Confirmed paid by inquiry",
+    })
+    expect(await admissions.retrieveCheckoutAdmission(reviewFill.attempt.id)).toMatchObject({
+      status: "applied",
+      bank_tracking_code: "00554433",
+    })
+    expect(await ordersFor(reviewFill.cart.id)).toHaveLength(1)
+
+    const reviewPreserve = await createLiveAttempt()
+    const preserveCall = await admissions.startSepGatewayCall({
+      attempt_id: reviewPreserve.attempt.id,
+      operation: "inquire",
+      requested_at: new Date(),
+    })
+    await admissions.finishSepGatewayCall(
+      preserveCall.id,
+      {
+        trx: reviewPreserve.trx,
+        amount,
+        status: 1,
+        state: 100,
+        terminal: liveConfig.terminal,
+        bank_tracking_code: null,
+        outcome: "response",
+        http_status: 200,
+        source: "operator",
+      },
+      new Date(),
+      { status: "review", next_check_at: null, bank_tracking_code: "00123456" },
+    )
+    await resolveOriginalCheckoutSep(app.container, reviewPreserve.attempt.id, "adm_order22", {
+      action: "approve",
+      decision_id: randomUUID(),
+      evidence_call_id: preserveCall.id,
+      reason: "Approve preserving previously confirmed code",
+    })
+    expect(await admissions.retrieveCheckoutAdmission(reviewPreserve.attempt.id)).toMatchObject({
+      status: "applied",
+      bank_tracking_code: "00123456",
+    })
+
+    // 4. Mismatched evidence (wrong amount / wrong trx / wrong terminal) keeps bank_tracking_code null and escalates to review
+    for (const mismatchPayload of [
+      { tracking_id: "other_trx", amount, terminal_code: liveConfig.terminal },
+      { tracking_id: "__SELF__", amount: amount + 1000, terminal_code: liveConfig.terminal },
+      { tracking_id: "__SELF__", amount, terminal_code: "999999" },
+    ]) {
+      const mismatched = await createLiveAttempt()
+      const payload = {
+        ...mismatchPayload,
+        tracking_id: mismatchPayload.tracking_id === "__SELF__" ? mismatched.trx : mismatchPayload.tracking_id,
+        trace_number: "00777777",
+        status: 1,
+        state_code: 100,
+      }
+      await reconcileSepPayment(
+        app.container,
+        mismatched.attempt.id,
+        mismatched.attempt.next_check_at!,
+        createLiveCheckoutSepAdapter(jibimoClient(liveConfig, async () => Response.json(payload))),
+      )
+      expect(await admissions.retrieveCheckoutAdmission(mismatched.attempt.id)).toMatchObject({
+        status: "review",
+        bank_tracking_code: null,
+      })
+      expect(await ordersFor(mismatched.cart.id)).toHaveLength(0)
+    }
+
+    // 5. Missing trace_number on correlated 100 completes successfully with null bank_tracking_id
+    const missingCode = await createLiveAttempt()
+    await reconcileSepPayment(
+      app.container,
+      missingCode.attempt.id,
+      missingCode.attempt.next_check_at!,
+      createLiveCheckoutSepAdapter(jibimoClient(liveConfig, async () => Response.json({
+        tracking_id: missingCode.trx,
+        status: 1,
+        state_code: 100,
+        amount,
+        terminal_code: liveConfig.terminal,
+      }))),
+    )
+    expect(await admissions.retrieveCheckoutAdmission(missingCode.attempt.id)).toMatchObject({
+      status: "applied",
+      bank_tracking_code: null,
+    })
+    const missingRes = await fetch(`${app.baseUrl}/store/payment/results/${missingCode.attempt.id}`, {
+      headers: { "x-publishable-api-key": publishableKey, Authorization: `Bearer ${missingCode.customer.token}` },
+    })
+    expect(missingRes.status).toBe(200)
+    expect(await missingRes.json()).toMatchObject({
+      success: true,
+      status: "success",
+      tracking_id: missingCode.storeTrackingCode,
+      bank_tracking_id: null,
+    })
+  })
+
+  browserTest("displays leading-zero trace_number and missing-code placeholder on checkout result before and after full reload in Chrome (ORDER-22)", async () => {
+    const admissions = checkoutAdmissions(app.container)
+    const owner = await customerFixture()
+    const liveConfig = {
+      apiKey: "order22-chrome-key",
+      terminal: "123456",
+      returnUrl: "https://shop.example/api/commerce/payment/gateways/sep/callback",
+    }
+
+    const settleLiveCart = async (traceNumber?: string) => {
+      const cart = await cartFixture(owner)
+      const attempt = await startSep(cart.id, owner.id)
+      await attachSepSession(attempt)
+      const trx = `trx_o22_chr_${randomUUID().replace(/-/g, "").slice(0, 10)}`
+      const link = `https://api.jibimo.com/v2/ipg/redirect/${trx}`
+      const issuedAt = new Date(Date.now() - 30_000)
+      const timing = sepIssuanceTiming(issuedAt)
+      const callbackAt = new Date(issuedAt.getTime() + 5_000)
+      const storeTrackingCode = `ORD22-CHR-${randomUUID().slice(0, 8)}`
+      await admissions.claimSepTransaction({
+        namespace: "live",
+        gateway_transaction_id: trx,
+        purpose: "checkout",
+        attempt_id: attempt.id,
+        payable_link: link,
+      })
+      await admissions.updateCheckoutAdmissions({
+        id: attempt.id,
+        ...timing,
+        gateway_transaction_id: trx,
+        gateway_link: link,
+        gateway_expected_terminal: liveConfig.terminal,
+        store_tracking_code: storeTrackingCode,
+        callback_received_at: callbackAt,
+        next_check_at: callbackAt,
+      })
+      const rrn = `99${randomUUID().replace(/\D/g, "").slice(0, 10).padEnd(10, "1")}`
+      await reconcileSepPayment(
+        app.container,
+        attempt.id,
+        callbackAt,
+        createLiveCheckoutSepAdapter(jibimoClient(liveConfig, async (url: string) => Response.json({
+          tracking_id: trx,
+          rrn,
+          ...(traceNumber !== undefined && !url.includes("/v2/ipg/trx/") ? { trace_number: traceNumber } : {}),
+          status: url.includes("/v2/ipg/trx/") ? 0 : 1,
+          state_code: url.includes("/v2/ipg/trx/") ? 99 : 100,
+          amount,
+          terminal_code: liveConfig.terminal,
+        }))),
+      )
+      return { cart, attemptId: attempt.id, storeTrackingCode, trx, rrn }
+    }
+
+    const withCode = await settleLiveCart("00123456")
+    const withoutCode = await settleLiveCart(undefined)
+    expect(await ordersFor(withCode.cart.id)).toHaveLength(1)
+    expect(await ordersFor(withoutCode.cart.id)).toHaveLength(1)
+
+    const probe = createServer()
+    await new Promise<void>((resolve, reject) => {
+      probe.once("error", reject)
+      probe.listen(0, "127.0.0.1", resolve)
+    })
+    const address = probe.address()
+    if (!address || typeof address === "string") throw new Error("No Storefront fixture port")
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    const origin = `http://127.0.0.1:${address.port}`
+    const storefront = spawn("pnpm", ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"], {
+      detached: true,
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        NODE_ENV: "development",
+        MEDUSA_INTERNAL_URL: app.baseUrl,
+        STRAPI_INTERNAL_URL: app.baseUrl,
+        STRAPI_API_TOKEN: "",
+        NEXT_PUBLIC_BASE_URL: origin,
+        NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: publishableKey,
+      },
+    })
+
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (storefront.exitCode !== null || attempt > 60) throw new Error("Fixture Storefront did not start")
+        try {
+          await fetch(`${origin}/payment-result`, { signal: AbortSignal.timeout(1500) })
+          break
+        } catch {
+          await wait(250)
+        }
+      }
+      const { chromium } = require(storefrontBrowser!)
+      const browser = await chromium.launch({ channel: "chrome" })
+      try {
+        const context = await browser.newContext()
+        const page = await context.newPage()
+        await context.addCookies([
+          { name: "_medusa_jwt", value: owner.token, url: origin },
+          { name: "_medusa_cart_id", value: withCode.cart.id, url: origin },
+        ])
+
+        const assertWithCode = async () => {
+          await page.getByRole("heading", { name: "پرداخت با موفقیت انجام شد" }).waitFor({ timeout: 20_000 })
+          await page.getByText("کد پیگیری بانکی", { exact: true }).waitFor()
+          await page.getByText("00123456", { exact: true }).waitFor()
+          await page.getByText(withCode.storeTrackingCode, { exact: true }).waitFor()
+          const mainText = await page.locator('main[dir="rtl"]').innerText()
+          expect(mainText).toContain("00123456")
+          expect(mainText).toContain(withCode.storeTrackingCode)
+          expect(mainText).not.toContain(withCode.trx)
+          expect(mainText).not.toContain(withCode.rrn)
+        }
+
+        await page.goto(`${origin}/payment-result?result_id=${encodeURIComponent(withCode.attemptId)}`, {
+          waitUntil: "domcontentloaded",
+        })
+        await assertWithCode()
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await assertWithCode()
+        expect(await ordersFor(withCode.cart.id)).toHaveLength(1)
+
+        const assertMissingCode = async () => {
+          await page.getByRole("heading", { name: "پرداخت با موفقیت انجام شد" }).waitFor({ timeout: 20_000 })
+          await page.getByText("کد پیگیری بانکی", { exact: true }).waitFor()
+          await page.getByText("هنوز دریافت نشده", { exact: true }).waitFor()
+          await page.getByText(withoutCode.storeTrackingCode, { exact: true }).waitFor()
+        }
+
+        await page.goto(`${origin}/payment-result?result_id=${encodeURIComponent(withoutCode.attemptId)}`, {
+          waitUntil: "domcontentloaded",
+        })
+        await assertMissingCode()
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await assertMissingCode()
+        expect(await ordersFor(withoutCode.cart.id)).toHaveLength(1)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      if (storefront.pid) {
+        try {
+          process.kill(-storefront.pid, "SIGTERM")
+        } catch {
+          // Process already exited.
+        }
+        await promisify(execFile)("pkill", ["-P", String(storefront.pid)]).catch(() => undefined)
+      }
+    }
+  }, 120_000)
 })

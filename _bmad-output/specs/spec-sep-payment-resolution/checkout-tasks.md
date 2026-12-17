@@ -118,9 +118,15 @@ For ORDER-18 and ORDER-19, a read-only check of the existing canceled SEP order 
 | Task | Scope | Acceptance criteria |
 | --- | --- | --- |
 | ORDER-21 | Explain the SEP shipment hold in Medusa Admin. | Use the backend shipment decision to show the hold reason and due time beside fulfillment. Prevent submission while held, including before the due inquiry under the applicable schedule, while preserving the server guard. Verify in isolated Chrome that a captured, allocated SEP order stays held before the required checks, becomes eligible after the applicable checks pass and other conditions are met, and stays held on inconclusive or conflicting evidence. Preserve wallet-paid fulfillment and the existing manual approval rules. |
-| ORDER-22 | Verify and expose the bank reference on successful SEP checkout results. Depends on confirming the provider field and its availability under SEP-01. | Map and persist the exact string from correlated provider evidence when available. Preserve leading zeros and any previously confirmed bank reference when later evidence omits it. Expose it through the existing optional Store result field and verify that Chrome displays it on success and after reload. Cover a missing reference with the existing placeholder, and verify that the Store tracking code and provider transaction ID remain distinct. Test using isolated provider fixtures and preserve existing checkout settlement behavior. |
+| ORDER-22 | Verify and expose the bank reference on successful SEP checkout results using the confirmed Jibimo `trace_number` field. | Trim leading and trailing whitespace from `trace_number` and persist it as a string after correlated confirmation. Preserve leading zeros and retain a confirmed code if later evidence omits it. Expose it through the existing optional Store result field and verify that Chrome displays it on success and after reload. Cover a missing reference with the existing placeholder, and verify that the Store tracking code and provider transaction ID remain distinct. Test using isolated provider fixtures and preserve existing checkout settlement behavior. |
 
 See the [online payment flow](../../../docs/flows/online-payment.md) for the shipment rule and bank reference evidence.
+
+#### ORDER-22 provider evidence
+
+The [Jibimo IPG reference](https://docs.jibimo.com/#ipg) lists `trace_number` as a string tracking number in both Inquiry (`GET /v2/ipg/trx/{trx}`) and Verify (`POST /v2/ipg/verify`). It identifies `tracking_id` as the transaction identifier and `rrn` as the reference number. The project owner confirmed that successful production payments always include `trace_number`. Use it as the bank tracking code for correlated successful gateway evidence.
+
+The live adapter maps `trace_number` from authenticated Inquiry and Verify responses to `bank_tracking_code` and persists it on `checkout_admission` only after correlated `status=1` and `state_code=100|101` confirmation, trimming leading and trailing whitespace, preserving leading zeros, and retaining a confirmed code if later evidence omits it. Checkout exposes the optional `bank_tracking_id` result field and renders a placeholder when it is absent while preserving existing payment settlement behavior.
 
 ## Planned 30-minute and 60-minute SEP shipment checks
 
@@ -134,7 +140,7 @@ See the [online payment flow](../../../docs/flows/online-payment.md) for the shi
 | Task | Status | Isolated verification |
 | --- | --- | --- |
 | ORDER-21 | Complete | Chrome on the built Medusa Admin verified the hold reason, next check time, and disabled fulfillment controls while shipment is held. |
-| ORDER-22 | Open | Await Jibimo confirmation of the authoritative bank reference field and its availability in Verify or Inquiry. |
+| ORDER-22 | Complete in isolation | `jibimoClient` maps `trace_number` on Inquiry and Verify to `bank_tracking_code`; persisted on correlated `100`/`101` confirmation and Admin approval, preserving leading zeros and prior confirmed codes. Unit tests, HTTP integration tests, and isolated Chrome verified `bank_tracking_id` display before and after full reload, missing-code placeholder, and distinct `store_tracking_code`/`trx`/`rrn`. |
 | ORDER-23 | Complete | HTTP tests verified both deadlines, dispatch spacing, delayed and competing workers, replacement cycles, and legacy 24-hour scheduling. |
 | ORDER-24 | Complete | HTTP tests covered all four outcome combinations and recovery. Chrome verified the Unpaid outcome in Admin and Storefront. Terminal unpaid cancellation generated no gateway refund request or wallet credit. |
 
@@ -143,6 +149,15 @@ The full isolated SEP integration run with Chrome passed all 168 tests across 13
 Production verification for ORDER-21, ORDER-23, and ORDER-24 used release `17027ff`. The Backend deployment completed migrations and passed its health check before the separate Storefront deployment. Both health endpoints returned HTTP 200 after rollout. CMS retained its existing release.
 
 A read-only check of SEP order #2 in Medusa Admin verified that shipment remained on hold, the Unfulfilled Items section explained that the 24-hour follow-up inquiry was not due, and the next check was December 18, 2026 at 17:02:11 in the panel's displayed timezone. The order retained its previously assigned 24-hour schedule. The four +30/+60 outcome combinations remain verified by the isolated tests above. This production check used the existing order and initiated no payment, refund, or manual inquiry.
+
+#### ORDER-22 isolated verification record
+
+- **Status:** `Complete in isolation` (zero production access, deployments, or real payments).
+- `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 293/293 tests passed** (0 failed, 0 skipped), including `jibimo-client.unit.spec.ts` and `status.unit.spec.ts`.
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-checkout.spec.ts` (isolated PostgreSQL `sep_integration_local`, Redis DB 15, Playwright Chrome): **55/55 tests passed** (0 failed, 0 skipped), covering synthetic `jibimoClient` + `createLiveCheckoutSepAdapter` Inquiry/Verify for `100`/`101`, leading-zero `00123456`, mismatched evidence, missing code, follow-up/Admin preservation, and isolated Chrome confirmation that `00123456` stayed visible before and after a full reload of the successful checkout result.
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-shipment-two-check.spec.ts`: **10/10 tests passed** (0 failed, 0 skipped).
+- `pnpm --filter @petshop/storefront lint` and `pnpm --filter @petshop/storefront exec tsc --noEmit --incremental false`: passed (0 errors).
+- **Pending outside isolation:** Controlled live production payment observation under SEP-01 remains unverified here because production was not accessed and no real payments were initiated.
 
 ## SEP checkout return session recovery
 

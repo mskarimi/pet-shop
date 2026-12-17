@@ -2,7 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { MathBN, Modules } from "@medusajs/framework/utils"
 import { ORDER_CANCELLATION_MODULE } from "../../modules/order-cancellation"
 import type OrderCancellationService from "../../modules/order-cancellation/service"
-import { type GatewayEvidence, SepGatewayError } from "../../modules/payment-sep/jibimo-client"
+import { type GatewayEvidence, resolveConfirmedBankTrackingCode, SepGatewayError } from "../../modules/payment-sep/jibimo-client"
 import { SepTerminalDeferredError } from "../../modules/payment-sep/terminal-limiter"
 import { checkoutAdmissions } from "../cart/admission"
 import { withSepAttempt } from "../cart/start-fixture-sep"
@@ -353,10 +353,15 @@ export async function reconcileSepFollowUp(container: MedusaContainer, id: strin
                 dispatched_at: active.started_at,
               }
 
+      const nextBankCode =
+        outcome === "success" && order.status !== "canceled"
+          ? resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, evidence?.bank_tracking_code)
+          : null
       await admissions.finishSepGatewayCall(callId, observation, completedAt, {
         follow_up_control: nextState,
         next_check_at: nextCheckAt,
         ...(markFollowUpPassed ? { follow_up_passed_at: completedAt } : {}),
+        ...(nextBankCode && nextBankCode !== attempt.bank_tracking_code ? { bank_tracking_code: nextBankCode } : {}),
       })
 
       if (nextState.outcome === "terminal_unpaid" && !nextState.financial_review) {
@@ -415,10 +420,15 @@ export async function reconcileSepFollowUp(container: MedusaContainer, id: strin
         : failure
           ? { outcome: result, http_status: failure.status ?? null }
           : { ...evidence, outcome: result, http_status: evidence ? 200 : 404 }
+    const nextBankCode =
+      result === "matching" && order?.status !== "canceled"
+        ? resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, evidence?.bank_tracking_code)
+        : null
     await admissions.finishSepGatewayCall(callId, observation, completedAt, {
       follow_up_control: control,
       next_check_at: hadOperator ? null : automaticFollowUpAt(control, due),
       ...(result === "matching" && order?.status !== "canceled" && !attempt.follow_up_passed_at ? { follow_up_passed_at: now } : {}),
+      ...(nextBankCode && nextBankCode !== attempt.bank_tracking_code ? { bank_tracking_code: nextBankCode } : {}),
       ...(discrepancy && !attempt.gateway_disputed_at ? { gateway_disputed_at: now } : {}),
     })
   })

@@ -32,6 +32,8 @@ import { WALLET_TOP_UP_MODULE } from "../../src/modules/wallet-top-up"
 import type WalletTopUpService from "../../src/modules/wallet-top-up/service"
 import { checkoutAdmissions } from "../../src/workflows/cart/admission"
 import { WALLET_TOP_UP_ADJUSTMENT_REFERENCE } from "../../src/workflows/wallet/discrepancy-review"
+import { sepIssuanceTiming } from "../../src/modules/payment-sep/reconciliation-timing"
+import { resolveOriginalWalletSep } from "../../src/workflows/wallet/resolve-original-sep"
 import {
   createLiveWalletSepAdapter,
   reconcileFixtureWalletSep,
@@ -4042,4 +4044,465 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       }
     }
   })
+
+  it("maps trace_number through live wallet Inquiry/Verify, preserves leading zeros and prior codes, and rejects mismatched evidence (TOPUP-28)", async () => {
+    const admissions = admissionService()
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const liveConfig = {
+      apiKey: "topup28-test-key",
+      terminal: "123456",
+      returnUrl: "https://shop.example/api/commerce/payment/wallet/sep/callback",
+    }
+
+    const createLiveTopUp = async (customerId: string, opts?: { terminal?: string }) => {
+      const suffix = randomUUID().replace(/-/g, "").slice(0, 12)
+      const trx = `trx_t28_${suffix}`
+      const link = `https://api.jibimo.com/v2/ipg/redirect/${trx}`
+      const issuedAt = new Date(Date.now() - 30_000)
+      const timing = sepIssuanceTiming(issuedAt)
+      const callbackAt = new Date(issuedAt.getTime() + 5_000)
+      const paymentReference = `wtu_t28_${suffix}`
+      const created = await topUps.createWalletTopUps({
+        ...timing,
+        customer_id: customerId,
+        amount: AMOUNT,
+        currency_code: "irr",
+        gateway: "sep",
+        status: "pending",
+        issuance_state: "issued",
+        active_unresolved: true,
+        payment_reference: paymentReference,
+        gateway_transaction_id: trx,
+        gateway_link: link,
+        gateway_expected_terminal: opts?.terminal ?? liveConfig.terminal,
+        callback_received_at: callbackAt,
+        next_check_at: callbackAt,
+      })
+      const topUp = Array.isArray(created) ? created[0] : created
+      await admissions.claimSepTransaction({
+        namespace: "live",
+        gateway_transaction_id: trx,
+        purpose: "wallet_top_up",
+        attempt_id: topUp.id,
+        payable_link: link,
+      })
+      return { topUp, trx, paymentReference }
+    }
+
+    const customer = await createCustomer()
+
+    // 1. Inquiry 99 -> Verify 100 with trace_number="00123456", distinct tracking_id & rrn
+    const case100 = await createLiveTopUp(customer.id)
+    const rrn100 = "776655443322"
+    const seq100: string[] = []
+    const transport100 = jest.fn(async (url: string) => {
+      seq100.push(url)
+      if (url.endsWith(`/v2/ipg/trx/${case100.trx}`)) {
+        return Response.json({
+          tracking_id: case100.trx,
+          rrn: rrn100,
+          status: 0,
+          state_code: 99,
+          amount: AMOUNT,
+          terminal_code: liveConfig.terminal,
+        })
+      }
+      return Response.json({
+        tracking_id: case100.trx,
+        rrn: rrn100,
+        trace_number: "00123456",
+        status: 1,
+        state_code: 100,
+        amount: AMOUNT,
+        terminal_code: liveConfig.terminal,
+      })
+    })
+    const adapter100 = createLiveWalletSepAdapter(jibimoClient(liveConfig, transport100))
+    await reconcileWalletSepTopUp(app.container, case100.topUp.id, case100.topUp.next_check_at!, adapter100)
+    expect(seq100).toEqual([
+      `https://api.jibimo.com/v2/ipg/trx/${case100.trx}`,
+      "https://api.jibimo.com/v2/ipg/verify",
+    ])
+    const settled100 = await topUps.retrieveWalletTopUp(case100.topUp.id)
+    expect(settled100).toMatchObject({
+      status: "succeeded",
+      issuance_state: "credited",
+      bank_tracking_code: "00123456",
+      gateway_transaction_id: case100.trx,
+      payment_reference: case100.paymentReference,
+    })
+
+    const detailRes = await storeFetch(`/store/wallet/top-up/${case100.topUp.id}`, customer.token)
+    expect(detailRes.status).toBe(200)
+    const detailJson = await detailRes.json()
+    assertSafeStoreProjection(detailJson.top_up)
+    expect(detailJson.top_up).toMatchObject({
+      id: case100.topUp.id,
+      status: "succeeded",
+      bank_tracking_code: "00123456",
+      payment_reference: case100.paymentReference,
+      gateway_transaction_id: case100.trx,
+    })
+    expect(detailJson.top_up.bank_tracking_code).not.toBe(case100.paymentReference)
+    expect(detailJson.top_up.bank_tracking_code).not.toBe(case100.trx)
+    expect(detailJson.top_up.bank_tracking_code).not.toBe(rrn100)
+
+    const listRes = await storeFetch("/store/wallet/top-ups", customer.token)
+    expect(listRes.status).toBe(200)
+    const listJson = await listRes.json()
+    expect(listJson.top_ups.find((row: { id: string }) => row.id === case100.topUp.id)).toMatchObject({
+      bank_tracking_code: "00123456",
+    })
+
+    // Credited-but-held top-up preserves confirmed code when later correlated Inquiry omits trace_number
+    await topUps.updateWalletTopUps({
+      id: case100.topUp.id,
+      link_closed_at: null,
+      active_unresolved: true,
+      next_check_at: new Date(),
+    })
+    const omitFollowUpAdapter = createLiveWalletSepAdapter(jibimoClient(liveConfig, async () => Response.json({
+      tracking_id: case100.trx,
+      status: 1,
+      state_code: 100,
+      amount: AMOUNT,
+      terminal_code: liveConfig.terminal,
+    })))
+    await reconcileWalletSepTopUp(app.container, case100.topUp.id, new Date(), omitFollowUpAdapter)
+    expect(await topUps.retrieveWalletTopUp(case100.topUp.id)).toMatchObject({
+      bank_tracking_code: "00123456",
+      active_unresolved: false,
+    })
+
+    // 2. Direct Inquiry state 101 with trace_number="00654321"
+    const case101 = await createLiveTopUp(customer.id)
+    await reconcileWalletSepTopUp(
+      app.container,
+      case101.topUp.id,
+      case101.topUp.next_check_at!,
+      createLiveWalletSepAdapter(jibimoClient(liveConfig, async () => Response.json({
+        tracking_id: case101.trx,
+        rrn: "554433221100",
+        trace_number: "00654321",
+        status: 1,
+        state_code: 101,
+        amount: AMOUNT,
+        terminal_code: liveConfig.terminal,
+      }))),
+    )
+    expect(await topUps.retrieveWalletTopUp(case101.topUp.id)).toMatchObject({
+      status: "succeeded",
+      issuance_state: "credited",
+      bank_tracking_code: "00654321",
+    })
+
+    // 3. Admin recovery approve: (a) fills when previously null, (b) preserves confirmed code when omitted
+    const reviewFill = await createLiveTopUp(customer.id)
+    const reviewCall = await topUps.startGatewayCall({
+      top_up_id: reviewFill.topUp.id,
+      operation: "inquire",
+      requested_at: new Date(),
+    })
+    await topUps.finishGatewayCall(
+      reviewCall.id,
+      {
+        trx: reviewFill.trx,
+        amount: AMOUNT,
+        status: 1,
+        state: 100,
+        terminal: liveConfig.terminal,
+        bank_tracking_code: "00332211",
+        outcome: "response",
+        http_status: 200,
+        source: "operator",
+      },
+      new Date(),
+      { issuance_state: "review", status: "processing", next_check_at: null },
+    )
+    await resolveOriginalWalletSep(app.container, reviewFill.topUp.id, "adm_topup28", {
+      action: "approve",
+      decision_id: randomUUID(),
+      evidence_call_id: reviewCall.id,
+      reason: "Confirmed paid by inquiry",
+    })
+    expect(await topUps.retrieveWalletTopUp(reviewFill.topUp.id)).toMatchObject({
+      status: "succeeded",
+      issuance_state: "credited",
+      bank_tracking_code: "00332211",
+    })
+
+    await topUps.updateWalletTopUps({
+      id: case100.topUp.id,
+      active_unresolved: true,
+      link_closed_at: null,
+      next_check_at: null,
+    })
+    const preserveCall = await topUps.startGatewayCall({
+      top_up_id: case100.topUp.id,
+      operation: "inquire",
+      requested_at: new Date(),
+    })
+    await topUps.finishGatewayCall(
+      preserveCall.id,
+      {
+        trx: case100.trx,
+        amount: AMOUNT,
+        status: 1,
+        state: 100,
+        terminal: liveConfig.terminal,
+        bank_tracking_code: null,
+        outcome: "response",
+        http_status: 200,
+        source: "operator",
+      },
+      new Date(),
+      {},
+    )
+    await resolveOriginalWalletSep(app.container, case100.topUp.id, "adm_topup28", {
+      action: "approve",
+      decision_id: randomUUID(),
+      evidence_call_id: preserveCall.id,
+      reason: "Close credited hold preserving confirmed code",
+    })
+    expect(await topUps.retrieveWalletTopUp(case100.topUp.id)).toMatchObject({
+      bank_tracking_code: "00123456",
+      active_unresolved: false,
+    })
+
+    // 4. Mismatched evidence keeps bank_tracking_code null, routes to review, and creates 0 credits
+    const [accountBeforeMismatch] = await storeCredit.listStoreCreditAccounts(
+      { customer_id: customer.id, currency_code: "irr" },
+      { take: 1 },
+    )
+    const txBeforeMismatch = await storeCredit.listAccountTransactions({ account_id: accountBeforeMismatch.id })
+    expect(txBeforeMismatch).toHaveLength(3)
+
+    for (const mismatchPayload of [
+      { tracking_id: "other_trx", amount: AMOUNT, terminal_code: liveConfig.terminal },
+      { tracking_id: "__SELF__", amount: AMOUNT + 1000, terminal_code: liveConfig.terminal },
+      { tracking_id: "__SELF__", amount: AMOUNT, terminal_code: "999999" },
+    ]) {
+      const mismatchCustomer = await createCustomer()
+      const mismatched = await createLiveTopUp(mismatchCustomer.id)
+      const payload = {
+        ...mismatchPayload,
+        tracking_id: mismatchPayload.tracking_id === "__SELF__" ? mismatched.trx : mismatchPayload.tracking_id,
+        trace_number: "00888888",
+        status: 1,
+        state_code: 100,
+      }
+      await reconcileWalletSepTopUp(
+        app.container,
+        mismatched.topUp.id,
+        mismatched.topUp.next_check_at!,
+        createLiveWalletSepAdapter(jibimoClient(liveConfig, async () => Response.json(payload))),
+      )
+      expect(await topUps.retrieveWalletTopUp(mismatched.topUp.id)).toMatchObject({
+        issuance_state: "review",
+        bank_tracking_code: null,
+        store_credit_transaction_id: null,
+      })
+      expect(await storeCredit.listStoreCreditAccounts({ customer_id: mismatchCustomer.id, currency_code: "irr" })).toHaveLength(0)
+    }
+    expect(await storeCredit.listAccountTransactions({ account_id: accountBeforeMismatch.id })).toHaveLength(3)
+
+    // 5. Missing trace_number on correlated 100 still credits once with bank_tracking_code=null
+    const missingCode = await createLiveTopUp(customer.id)
+    await reconcileWalletSepTopUp(
+      app.container,
+      missingCode.topUp.id,
+      missingCode.topUp.next_check_at!,
+      createLiveWalletSepAdapter(jibimoClient(liveConfig, async () => Response.json({
+        tracking_id: missingCode.trx,
+        status: 1,
+        state_code: 100,
+        amount: AMOUNT,
+        terminal_code: liveConfig.terminal,
+      }))),
+    )
+    expect(await topUps.retrieveWalletTopUp(missingCode.topUp.id)).toMatchObject({
+      status: "succeeded",
+      issuance_state: "credited",
+      bank_tracking_code: null,
+    })
+    expect(await storeCredit.listAccountTransactions({ account_id: accountBeforeMismatch.id })).toHaveLength(4)
+  })
+
+  browserTest("displays leading-zero trace_number and legacy no-code success on wallet result before and after full reload without extra credit in Chrome (TOPUP-28)", async () => {
+    const admissions = admissionService()
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const customer = await createCustomer()
+    const liveConfig = {
+      apiKey: "topup28-chrome-key",
+      terminal: "123456",
+      returnUrl: "https://shop.example/api/commerce/payment/wallet/sep/callback",
+    }
+
+    const settleLiveTopUp = async (traceNumber?: string) => {
+      const suffix = randomUUID().replace(/-/g, "").slice(0, 10)
+      const trx = `trx_t28_chr_${suffix}`
+      const link = `https://api.jibimo.com/v2/ipg/redirect/${trx}`
+      const issuedAt = new Date(Date.now() - 30_000)
+      const timing = sepIssuanceTiming(issuedAt)
+      const callbackAt = new Date(issuedAt.getTime() + 5_000)
+      const paymentReference = `wtu_t28_chr_${suffix}`
+      const created = await topUps.createWalletTopUps({
+        ...timing,
+        customer_id: customer.id,
+        amount: AMOUNT,
+        currency_code: "irr",
+        gateway: "sep",
+        status: "pending",
+        issuance_state: "issued",
+        active_unresolved: true,
+        payment_reference: paymentReference,
+        gateway_transaction_id: trx,
+        gateway_link: link,
+        gateway_expected_terminal: liveConfig.terminal,
+        callback_received_at: callbackAt,
+        next_check_at: callbackAt,
+      })
+      const topUp = Array.isArray(created) ? created[0] : created
+      await admissions.claimSepTransaction({
+        namespace: "live",
+        gateway_transaction_id: trx,
+        purpose: "wallet_top_up",
+        attempt_id: topUp.id,
+        payable_link: link,
+      })
+      const rrn = `88${randomUUID().replace(/\D/g, "").slice(0, 10).padEnd(10, "2")}`
+      await reconcileWalletSepTopUp(
+        app.container,
+        topUp.id,
+        callbackAt,
+        createLiveWalletSepAdapter(jibimoClient(liveConfig, async (url: string) => Response.json({
+          tracking_id: trx,
+          rrn,
+          ...(traceNumber !== undefined && !url.includes("/v2/ipg/trx/") ? { trace_number: traceNumber } : {}),
+          status: url.includes("/v2/ipg/trx/") ? 0 : 1,
+          state_code: url.includes("/v2/ipg/trx/") ? 99 : 100,
+          amount: AMOUNT,
+          terminal_code: liveConfig.terminal,
+        }))),
+      )
+      return { topUp: await topUps.retrieveWalletTopUp(topUp.id), trx, paymentReference, rrn }
+    }
+
+    const withCode = await settleLiveTopUp("00123456")
+    const legacyNoCode = await settleLiveTopUp(undefined)
+    expect(withCode.topUp).toMatchObject({ status: "succeeded", bank_tracking_code: "00123456" })
+    expect(legacyNoCode.topUp).toMatchObject({ status: "succeeded", bank_tracking_code: null })
+
+    const [account] = await storeCredit.listStoreCreditAccounts(
+      { customer_id: customer.id, currency_code: "irr" },
+      { take: 1 },
+    )
+    const creditsBefore = await storeCredit.listAccountTransactions({ account_id: account.id })
+    expect(creditsBefore).toHaveLength(2)
+    expect(Number((await storeCredit.retrieveAccountStats({ account_id: account.id })).balance)).toBe(AMOUNT * 2)
+
+    const probe = createServer()
+    await new Promise<void>((resolve, reject) => {
+      probe.once("error", reject)
+      probe.listen(0, "127.0.0.1", resolve)
+    })
+    const address = probe.address()
+    if (!address || typeof address === "string") throw new Error("No Storefront fixture port")
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    const origin = `http://127.0.0.1:${address.port}`
+    const oldStorefrontOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    process.env.STOREFRONT_PUBLIC_ORIGIN = origin
+    const storefront = spawn(
+      "pnpm",
+      ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"],
+      {
+        detached: true,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          NODE_ENV: "development",
+          MEDUSA_INTERNAL_URL: app.baseUrl,
+          STRAPI_INTERNAL_URL: app.baseUrl,
+          STRAPI_API_TOKEN: "",
+          NEXT_PUBLIC_BASE_URL: origin,
+          NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: publishableKey,
+        },
+      },
+    )
+
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (storefront.exitCode !== null || attempt > 60) throw new Error("Fixture Storefront did not start")
+        try {
+          await fetch(`${origin}/payment-result`, { signal: AbortSignal.timeout(1500) })
+          break
+        } catch {
+          await wait(250)
+        }
+      }
+
+      const { chromium } = require(storefrontBrowser!)
+      const browser = await chromium.launch({ channel: "chrome" })
+      try {
+        const context = await browser.newContext()
+        const page = await context.newPage()
+        await context.addCookies([{ name: "_medusa_jwt", value: customer.token, url: origin }])
+
+        const assertWithCode = async () => {
+          await page.getByRole("heading", { name: "شارژ کیف پول موفق بود" }).waitFor({ timeout: 20_000 })
+          await page.getByText("کد پیگیری بانکی", { exact: true }).waitFor()
+          await page.getByText("00123456", { exact: true }).waitFor()
+          await page.getByText(withCode.paymentReference, { exact: true }).waitFor()
+          const mainText = await page.locator('main[dir="rtl"]').innerText()
+          expect(mainText).toContain("00123456")
+          expect(mainText).toContain(withCode.paymentReference)
+          expect(mainText).not.toContain(withCode.trx)
+          expect(mainText).not.toContain(withCode.rrn)
+        }
+
+        await page.goto(`${origin}/payment-result?type=wallet_top_up&top_up_id=${encodeURIComponent(withCode.topUp.id)}`, {
+          waitUntil: "domcontentloaded",
+        })
+        await assertWithCode()
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await assertWithCode()
+
+        const assertLegacyNoCode = async () => {
+          await page.getByRole("heading", { name: "شارژ کیف پول موفق بود" }).waitFor({ timeout: 20_000 })
+          await page.getByText(legacyNoCode.paymentReference, { exact: true }).waitFor()
+          expect(await page.getByText("کد پیگیری بانکی", { exact: true }).count()).toBe(0)
+        }
+
+        await page.goto(`${origin}/payment-result?type=wallet_top_up&top_up_id=${encodeURIComponent(legacyNoCode.topUp.id)}`, {
+          waitUntil: "domcontentloaded",
+        })
+        await assertLegacyNoCode()
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await assertLegacyNoCode()
+
+        const [accountAfter] = await storeCredit.listStoreCreditAccounts(
+          { customer_id: customer.id, currency_code: "irr" },
+          { take: 1 },
+        )
+        const creditsAfter = await storeCredit.listAccountTransactions({ account_id: accountAfter.id })
+        expect(creditsAfter).toHaveLength(2)
+        expect(Number((await storeCredit.retrieveAccountStats({ account_id: accountAfter.id })).balance)).toBe(AMOUNT * 2)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      if (oldStorefrontOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldStorefrontOrigin
+      if (storefront.pid) {
+        try {
+          process.kill(-storefront.pid, "SIGTERM")
+        } catch {
+          // Process already exited.
+        }
+        await execFileAsync("pkill", ["-P", String(storefront.pid)]).catch(() => undefined)
+      }
+    }
+  }, 120_000)
 })

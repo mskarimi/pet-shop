@@ -104,6 +104,22 @@ export type GatewayEvidence = {
   bank_tracking_code?: string | null
 }
 
+export function normalizeBankTrackingCode(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 128 || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+    return null
+  }
+  return trimmed
+}
+
+export function resolveConfirmedBankTrackingCode(
+  existing: string | null | undefined,
+  observed: unknown,
+): string | null {
+  return normalizeBankTrackingCode(existing) ?? normalizeBankTrackingCode(observed)
+}
+
 export type SepFailureCategory = "timeout" | "connection" | "temporary_outage" | "authentication" | "invalid_response" | "unknown"
 
 export type SepPartialEvidence = {
@@ -312,7 +328,14 @@ export function jibimoClient(config: Config, transport: typeof fetch = fetch, li
       ![0, -3, -4, -6, -7, 99, 100, 101, 102].includes(data.state_code) ||
       (terminal !== null && !/^[1-9]\d{0,31}$/.test(terminal))
     ) throw new SepGatewayError("unknown")
-    return { trx: returnedTrx, amount: data.amount, status: data.status, state: data.state_code, terminal }
+    return {
+      trx: returnedTrx,
+      amount: data.amount,
+      status: data.status,
+      state: data.state_code,
+      terminal,
+      bank_tracking_code: normalizeBankTrackingCode(data.trace_number),
+    }
   }
 
   return {

@@ -172,3 +172,17 @@ The isolated SEP regression passed all 141 tests across seven suites with Chrome
 See the [SEP return session recovery specification](../../../docs/flows/online-payment.md#customer-session-recovery-after-sep-return).
 
 TOPUP-27 is complete in isolation. Chrome passed 7 of 7 wallet cases, including successful and canceled returns, guest and invalid sessions, transient failure recovery, owner isolation, and logout during recovery.
+
+## SEP wallet receipt bank tracking code
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| TOPUP-28 | Display the bank tracking code on successful SEP wallet top-up results. Reuse the gateway evidence mapping specified by [ORDER-22](checkout-tasks.md#order-22-provider-evidence). | Trim leading and trailing whitespace from `trace_number` and persist it as the string `bank_tracking_code` on the matched top-up after correlated confirmation. Preserve leading zeros and retain a confirmed code if later evidence omits it. Use the existing Store projection and show the code on the successful wallet result and after reload. Cover a legacy record with no code and confirm that it still shows success. Verify with isolated Chrome and confirm that rendering the code creates no extra wallet credit. |
+
+### TOPUP-28 acceptance record
+
+- **Status:** `Complete in isolation` (zero production access, deployments, or real payments).
+- Wallet top-up reconciliation (`reconcile-sep-top-up.ts`) and Admin recovery (`resolve-original-sep.ts`) reuse `resolveConfirmedBankTrackingCode` from `jibimo-client.ts` independently of checkout, persisting `trace_number` as `bank_tracking_code` only on correlated `100`/`101` confirmation while trimming leading and trailing whitespace, preserving leading zeros, and retaining a confirmed code if later evidence omits it.
+- `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 293/293 tests passed** (0 failed, 0 skipped), including `reconcile-sep-top-up.unit.spec.ts` (**12/12 passed**).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-wallet-top-up.spec.ts` (isolated PostgreSQL `sep_integration_local`, Redis DB 15, Playwright Chrome): **25/25 tests passed** (0 failed, 0 skipped), covering synthetic `jibimoClient` + `createLiveWalletSepAdapter` Inquiry/Verify for `100`/`101`, leading-zero `00123456`, mismatched evidence, missing/legacy code, credited-hold/Admin preservation, and isolated Chrome confirmation that `00123456` stayed visible before and after a full reload of the successful top-up result, with zero extra wallet credits.
+- **Pending outside isolation:** Live production wallet top-up observation remains unverified here because production was not accessed and no real payments were initiated.

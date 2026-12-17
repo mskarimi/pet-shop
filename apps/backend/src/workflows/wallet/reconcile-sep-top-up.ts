@@ -33,6 +33,7 @@ import {
   jibimoClient,
   liveSepEnabled,
   liveSepWalletTopUpConfig,
+  resolveConfirmedBankTrackingCode,
   SepGatewayError,
   type GatewayEvidence,
 } from "../../modules/payment-sep/jibimo-client"
@@ -218,6 +219,14 @@ export async function reconcileWalletSepTopUp(
           observation.original_request_closed === true ||
           (ownsCreditedClaim && observation.status === 1 && [100, 101].includes(observation.state))
         )
+        const nextBankCode =
+          matches && observation.status === 1 && [100, 101].includes(observation.state)
+            ? resolveConfirmedBankTrackingCode(topUp.bank_tracking_code, observation.bank_tracking_code)
+            : null
+        const bankCodePatch =
+          nextBankCode && nextBankCode !== topUp.bank_tracking_code
+            ? { bank_tracking_code: nextBankCode }
+            : {}
         await topUps.finishGatewayCall(
           call.id,
           {
@@ -226,6 +235,7 @@ export async function reconcileWalletSepTopUp(
             status: observation.status,
             state: observation.state,
             terminal: observation.terminal,
+            bank_tracking_code: observation.bank_tracking_code ?? null,
             http_status: 200,
             outcome: "response",
             correlation_matched: matches,
@@ -235,8 +245,8 @@ export async function reconcileWalletSepTopUp(
           reversalConflict
             ? { failure_reason: "reversal_conflict_requires_reconciliation", next_check_at: null }
             : closed
-              ? { link_closed_at: observedAt, active_unresolved: false, next_check_at: null }
-              : {},
+              ? { link_closed_at: observedAt, active_unresolved: false, next_check_at: null, ...bankCodePatch }
+              : bankCodePatch,
         )
         if (reversalConflict) {
           await ensureWalletTopUpDiscrepancyReview(topUps, topUp, {
@@ -441,7 +451,7 @@ export async function reconcileWalletSepTopUp(
           verified_at: extra.observedAt,
           verified_amount: extra.evidence.amount,
           gateway_terminal_code: extra.evidence.terminal,
-          bank_tracking_code: extra.evidence.bank_tracking_code ?? null,
+          bank_tracking_code: resolveConfirmedBankTrackingCode(current.bank_tracking_code, extra.evidence.bank_tracking_code),
           link_closed_at: extra.observedAt,
           failure_reason: null,
           next_check_at: extra.observedAt,

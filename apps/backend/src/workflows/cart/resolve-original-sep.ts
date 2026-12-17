@@ -1,5 +1,5 @@
 import { claimSepPayableLink } from "../claim-sep-payable-link"
-import { validateSepPayableLink } from "../../modules/payment-sep/jibimo-client"
+import { resolveConfirmedBankTrackingCode, validateSepPayableLink } from "../../modules/payment-sep/jibimo-client"
 import { readSepReconciliationState } from "../../modules/payment-sep/reconciliation-policy"
 import { recordedSepIssuance, sepIssuanceTiming } from "../../modules/payment-sep/reconciliation-timing"
 import type { MedusaContainer } from "@medusajs/framework/types"
@@ -285,7 +285,7 @@ export async function resolveOriginalCheckoutSep(
       id, original_resolution: record, status: "verified", next_check_at: now,
       verified_at: verifiedAt, verified_amount: amount, confirmation_call_id: latest.id,
       gateway_terminal_code: typeof evidence.observation.terminal === "string" ? evidence.observation.terminal : null,
-      bank_tracking_code: typeof evidence.observation.bank_tracking_code === "string" ? evidence.observation.bank_tracking_code : null,
+      bank_tracking_code: resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, evidence.observation.bank_tracking_code),
       gateway_evidence: recordSepGatewayEvidence(attempt.gateway_evidence, evidence.observation),
       reconciliation_state: {
         ...recState,

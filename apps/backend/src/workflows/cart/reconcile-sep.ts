@@ -20,7 +20,7 @@ import {
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MathBN, Modules } from "@medusajs/framework/utils"
 import type { GatewayEvidence } from "../../modules/payment-sep/jibimo-client"
-import { SepGatewayError } from "../../modules/payment-sep/jibimo-client"
+import { resolveConfirmedBankTrackingCode, SepGatewayError } from "../../modules/payment-sep/jibimo-client"
 import { SepTerminalDeferredError, SepVerifyWindowElapsedError } from "../../modules/payment-sep/terminal-limiter"
 import { checkoutAdmissions, withCartAdmission } from "./admission"
 import { completeVerifiedSepWorkflow } from "./complete-verified-sep"
@@ -289,7 +289,7 @@ export async function reconcileSepPayment(
           verified_at: verifiedAt,
           verified_amount: extra.evidence.amount,
           gateway_terminal_code: extra.evidence.terminal,
-          bank_tracking_code: extra.evidence.bank_tracking_code ?? null,
+          bank_tracking_code: resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, extra.evidence.bank_tracking_code),
           ...(initialSchedule
             ? {
                 follow_up_due_at: new Date(initialSchedule.checkpoints[0].due_at),

@@ -1,3 +1,4 @@
+import { resolveConfirmedBankTrackingCode } from "../../modules/payment-sep/jibimo-client"
 import { readSepReconciliationState } from "../../modules/payment-sep/reconciliation-policy"
 import { recordedSepIssuance, sepIssuanceTiming } from "../../modules/payment-sep/reconciliation-timing"
 import { MathBN } from "@medusajs/framework/utils"
@@ -278,6 +279,7 @@ export async function resolveOriginalWalletSep(
           active_unresolved: false,
           next_check_at: null,
           link_closed_at: now,
+          bank_tracking_code: resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, evidence.observation.bank_tracking_code),
           reconciliation_state: {
             ...recState,
             pending_slot: null,
@@ -300,6 +302,7 @@ export async function resolveOriginalWalletSep(
       local_recovery_held: false,
       local_retry_count: 0,
       gateway_terminal_code: typeof evidence.observation.terminal === "string" ? evidence.observation.terminal : null,
+      bank_tracking_code: resolveConfirmedBankTrackingCode(attempt.bank_tracking_code, evidence.observation.bank_tracking_code),
       reconciliation_state: {
         ...recState,
         pending_slot: null,

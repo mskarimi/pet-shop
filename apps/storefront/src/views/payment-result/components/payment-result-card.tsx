@@ -117,7 +117,7 @@ export function PaymentResultCard({
         ? { label: labels.trackingId, value: payment.tracking_id }
         : null,
     result?.tracking_id
-      ? { label: labels.bankTrackingId, value: result.bank_tracking_id ?? labels.bankTrackingPending }
+      ? { label: labels.bankTrackingId, value: result.bank_tracking_id?.trim() || labels.bankTrackingPending }
       : null,
     payment?.reference_id
       ? { label: labels.referenceId, value: payment.reference_id }

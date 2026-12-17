@@ -1,4 +1,4 @@
-import { jibimoClient } from "../jibimo-client"
+import { jibimoClient, normalizeBankTrackingCode, resolveConfirmedBankTrackingCode } from "../jibimo-client"
 
 const config = { apiKey: "fixture-only-key", terminal: "123456", returnUrl: "https://shop.example/payment/gateways/sep/callback" }
 const trx = "00012345678901234567890"
@@ -43,16 +43,69 @@ describe("Jibimo IPG transport", () => {
 
   it("maps verification and inquiry without carrying card or payer fields", async () => {
     const transport = jest.fn(async (_url: string, _init?: RequestInit) => Response.json({
-      tracking_id: trx, status: 1, state_code: 100, amount, card_hash: "ignored", mobile_number: "ignored",
+      tracking_id: trx, status: 1, state_code: 100, amount, rrn: "998877665544", card_hash: "ignored", mobile_number: "ignored",
     }))
     const client = jibimoClient(config, transport)
-    const evidence = { trx, amount, status: 1, state: 100, terminal: null }
+    const evidence = { trx, amount, status: 1, state: 100, terminal: null, bank_tracking_code: null }
     expect(await client.verify(trx)).toEqual(evidence)
     expect(await client.inquire(trx)).toEqual(evidence)
     expect(transport.mock.calls[0]).toEqual(["https://api.jibimo.com/v2/ipg/verify", expect.objectContaining({
       method: "POST", body: JSON.stringify({ trx }),
     })])
     expect(transport.mock.calls[1]).toEqual([`https://api.jibimo.com/v2/ipg/trx/${trx}`, expect.objectContaining({ method: "GET" })])
+  })
+
+  it.each([100, 101])(
+    "maps trace_number preserving leading zeros on Inquiry and Verify for state %i without using rrn or tracking_id",
+    async (stateCode) => {
+      const transport = jest.fn(async () => Response.json({
+        tracking_id: trx,
+        rrn: "987654321012",
+        trace_number: "00123456",
+        status: 1,
+        state_code: stateCode,
+        amount,
+        terminal_code: "123456",
+      }))
+      const client = jibimoClient(config, transport)
+      const expected = {
+        trx,
+        amount,
+        status: 1,
+        state: stateCode,
+        terminal: "123456",
+        bank_tracking_code: "00123456",
+      }
+      await expect(client.inquire(trx)).resolves.toEqual(expected)
+      await expect(client.verify(trx)).resolves.toEqual(expected)
+    },
+  )
+
+  it.each([undefined, null, "", "   ", 123456, "bad\nline", "x".repeat(129)])(
+    "returns null bank_tracking_code when trace_number is missing or invalid (%p)",
+    async (traceNumber) => {
+      const transport = jest.fn(async () => Response.json({
+        tracking_id: trx,
+        rrn: "987654321012",
+        ...(traceNumber !== undefined ? { trace_number: traceNumber } : {}),
+        status: 1,
+        state_code: 100,
+        amount,
+      }))
+      const client = jibimoClient(config, transport)
+      await expect(client.inquire(trx)).resolves.toMatchObject({ trx, bank_tracking_code: null })
+      await expect(client.verify(trx)).resolves.toMatchObject({ trx, bank_tracking_code: null })
+    },
+  )
+
+  it("normalizes and preserves previously confirmed bank tracking codes", () => {
+    expect(normalizeBankTrackingCode(" 00123456 ")).toBe("00123456")
+    expect(normalizeBankTrackingCode("")).toBeNull()
+    expect(resolveConfirmedBankTrackingCode("00123456", null)).toBe("00123456")
+    expect(resolveConfirmedBankTrackingCode("00123456", undefined)).toBe("00123456")
+    expect(resolveConfirmedBankTrackingCode("00123456", "99999999")).toBe("00123456")
+    expect(resolveConfirmedBankTrackingCode(null, "00654321")).toBe("00654321")
+    expect(resolveConfirmedBankTrackingCode("   ", "00654321")).toBe("00654321")
   })
 
   it.each([[401, "rejected"], [403, "rejected"], [424, "unknown"], [500, "unknown"]])(
