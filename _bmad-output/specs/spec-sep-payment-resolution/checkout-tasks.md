@@ -53,20 +53,14 @@ All checks ran against `sep_integration_local` PostgreSQL and local Redis DB 15 
   - `sep-rollout-rehearsal.spec.ts`: 27/27 passed
   - `sep-wallet-top-up.spec.ts`: 18/18 passed (including Chrome Storefront browser case)
 
-### User Manual Production Checkout Test Checklist (ORDER-5)
+### ORDER-5 production evidence and remaining manual checks
 
-Run only after separate deployment/admission authorization (`SEP_LIVE_ADMISSION=true` on an approved controlled test):
-1. Record UTC time of `POST /store/carts/{cart_id}/sep-payment`, `attempt_id`/`result_id`, `trx`, and Store tracking code (`tracking_id`) without recording `gateway_link` or `X-API-KEY`.
-2. Confirm the SEP gateway page displays the exact integer Rial cart total (zero customer fee).
-3. Capture browser return behavior on `${APP_PUBLIC_URL}/api/commerce/payment/gateways/sep/callback`: UTC arrival time, HTTP status, sanitized query parameter names/values (`status`, `state_code`, `trx`, `amount`, etc.), or explicitly record if no callback arrived (confirming +11 fallback recovery).
-4. Record `POST /v2/ipg/verify` and `GET /v2/ipg/trx/{trx}` UTC timestamps, HTTP status, `status`, `state_code`, `tracking_id` (type/leading zeros), integer Rial `amount`, `terminal_code` presence/value, and bank tracking field if returned.
-5. Verify in Medusa Admin (`/app/sep-payments` & order detail) that **exactly 1 order** and **1 exact full capture** were created and cart cleared once; capture the outcome of the applicable shipment follow-up schedule and any `429`/latency observations. Fresh orders use the +30/+60-minute checks.
+**Recorded success.** On release `37460fa`, the user completed SEP checkout for order #3. The callback was recorded at 21:23:56.106 UTC on December 17, 2026. Inquiry returned HTTP 200/state 99, and Verify returned HTTP 200/state 100. The cart completed at 21:23:57.236 UTC. The cart had one linked order and the SEP payment had one capture of 11,000 IRR. Shipment Inquiries dispatched at 21:54:00.103 and 22:24:00.144 UTC both returned HTTP 200/state 100 and matched the two checkpoints. The shipment follow-up passed at 22:24:00.264 UTC. The Storefront receipt showed `10682` before and after reload, matching Medusa evidence. See [ORDER-22 production evidence](#order-22-and-topup-28-production-rollout).
 
-### Recent production evidence and remaining acceptance
+**Remaining manual checks.** Exercise bank cancellation, bank error, and browser exit without return. For each outcome record the attempt and transaction references, UTC timestamps, callback delivery or absence, sanitized gateway response, and final attempt status. For a missing return, verify the fallback Inquiry at or after +11 minutes and confirm no duplicate order or capture. For an unpaid outcome, confirm release and zero orders and captures. The recorded successful checkout and shipment follow-ups satisfy those test cases.
 
-On release `37460fa`, the user completed a successful SEP checkout. Order #3 appeared as Captured in Medusa. The customer reached the successful Storefront receipt. Bank tracking code `10682` matched the linked Medusa payment and recorded gateway evidence before and after a full Chrome reload. This covers the successful return and receipt portion of J5. See the [ORDER-22 production evidence](#order-22-and-topup-28-production-rollout).
+**Shared evidence.** Complete J6 merchant limit and timing evidence with TOPUP-5. J7 lookup or support attestation applies if an unidentified historical or interrupted issuance record or a support-only closure is encountered.
 
-- **ORDER-5 remaining.** Use the existing successful transaction to complete the sanitized callback and gateway record, confirm one order and one full capture, and record the applicable shipment follow-up outcome where evidence is available. Verify the return behavior for bank cancel, bank error, and browser exit without callback. For the missing-return case, record the +11 fallback and confirm that the attempt settles without a duplicate order or capture. Complete the shared J6 merchant limit and timing evidence with TOPUP-5. J7 provider lookup evidence is conditional on an unidentified historical or interrupted issuance record or a support-only closure.
 - **ORDER-20 manual acceptance.** Pay for a test order using wallet balance. In Medusa, open the same order and use **Cancel order**. After confirmation and reload, verify the order is Canceled and Payments shows the correct completed wallet return amount. Match the return to one credit for that order in the wallet ledger and confirm the exact balance increase. Reopen the read-only settlement view to verify the same result and that the credit count remains one.
 
 ## Planned Medusa Admin SEP cancellation to wallet
