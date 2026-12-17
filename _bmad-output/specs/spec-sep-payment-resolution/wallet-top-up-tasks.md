@@ -118,3 +118,23 @@ Medusa Admin `admin@test.com` submitted each decision on a separate local test r
 Both successful adjustments preserved the original top-up credit. The latest wallet HTTP run passed 19 tests with zero failures and one skipped Storefront browser test. The Medusa Admin checks ran separately. Credit replay coverage is in commit `ada3b6b`. Debit replay and insufficient-balance coverage are in `23c6f41`. All adjustment decisions and replays in this record used local test data.
 
 Production verification confirmed the deployed adjustment controls for Super Admin on `c7a04c4`. No production ledger mutation or live payment was used for this acceptance record.
+
+## Planned customer top-up history
+
+Show the customer's recent wallet top-up attempts in a dedicated section on the Storefront wallet page. Production confirmed that a gateway cancellation (`status=0/state=-3`) persists a cancelled attempt and creates zero ledger entries. The existing financial transaction list continues to display posted credits and debits.
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| TOPUP-21 | Verify and reuse the Store top-up history contract. | Reuse authenticated `GET /store/wallet/top-ups`, the shared Store projection, and the existing Storefront query. Preserve the current recent-50 limit and sort by newest first with a deterministic ID tie-breaker. Verify customer isolation and one row per persisted attempt. Use the existing status and safe display fields. Keep provider payloads, payable URLs, internal review details, and secrets out of the history. Check the runtime contract against Swagger and generated OpenAPI. Regenerate from a running backend if the contract changes. |
+| TOPUP-22 | Add the Storefront wallet top-up history section. Depends on TOPUP-21. | Render a separate Persian RTL section with amount in Toman, date, and localized outcome. Show `cancelled` as cancelled, `succeeded` as successful, `failed` as unsuccessful, and pending or processing as awaiting outcome. Handle unknown statuses without implying success and omit optional fields when absent. Handle loading, empty and error states independently of the ledger. Refresh history after initiation and after a confirmed wallet return, including cancellation. Use the existing React Query cache and query keys. Opening history must have no payment side effects. |
+| TOPUP-23 | Verify separation and refresh in isolation. Depends on TOPUP-22. | Use synthetic gateway fixtures in the wallet HTTP and Storefront browser suites. Cancel a SEP top-up and verify the cancellation result, one cancelled history row after return and reload, zero corresponding ledger entries, and unchanged balance. Verify a successful top-up appears once in history and has exactly one ledger credit, including after reload. Cover pending and failed statuses, customer isolation, and independent empty/error states. |
+
+### Customer top-up history acceptance record
+
+| Task | Status | Evidence |
+| --- | --- | --- |
+| TOPUP-21 | Complete | The authenticated list returns up to 50 attempts for the active customer in `created_at DESC, id DESC` order. Runtime tests verified isolation, the empty response, and the allowlisted projection. Swagger and the regenerated OpenAPI snapshot reflect the list contract. |
+| TOPUP-22 | Complete | The Persian RTL wallet page displays attempt history separately from financial transactions. History refreshes after initiation and gateway return and has independent loading, empty, and error states. |
+| TOPUP-23 | Complete in isolation | In Chrome, cancellation produced one cancelled history row and zero ledger entries with the balance unchanged. Successful payment produced one successful history row and one ledger credit of 200,000 IRR. Both outcomes persisted after reload. The Chrome run also covered customer isolation and history error recovery. |
+
+The isolated wallet HTTP suite passed 22 tests, including two Chrome cases, with zero failures and zero skips. Backend unit tests passed 267 tests with zero failures and zero skips. Storefront history helpers passed 3 tests, SEP limits passed 4, and session cache passed 9. Backend and Storefront builds, Storefront lint and TypeScript checks, and `git diff --check` passed. Production deployment and live verification are pending.

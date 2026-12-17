@@ -43394,7 +43394,7 @@
           "Store API (custom)"
         ],
         "summary": "List authenticated customer wallet top-ups",
-        "description": "Customer-authenticated wallet top-up history endpoint. It returns only the current customer's top-up history, ordered newest first, with the implementation currently limiting results to 50 records.",
+        "description": "Customer-authenticated wallet top-up history endpoint (Cache-Control: no-store). Returns up to 50 recent top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC), using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array when the customer has no recorded attempts. Amounts are integer Rial (irr).",
         "security": [
           {
             "customerBearerAuth": []
@@ -43405,7 +43405,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Wallet top-up response.",
+            "description": "Authenticated customer wallet top-up history (empty top_ups array when no attempts exist).",
             "content": {
               "application/json": {
                 "schema": {
@@ -43416,26 +43416,6 @@
           },
           "401": {
             "description": "Customer authentication is missing or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The top-up belongs to another customer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Top-up was not found.",
             "content": {
               "application/json": {
                 "schema": {

@@ -15,6 +15,12 @@ export const newFixtureSepPaymentsEnabled = () => fixtureSepEnabled() && process
 export const SEP_FIXTURE_TRX = /^sepfx_[0-9A-Z]+$/i
 export const SEP_FIXTURE_FOLLOW_UP_MS = 24 * 60 * 60 * 1_000
 
+const cancelledFixtureTransactions = new Set<string>()
+
+export function isFixtureSepCancelled(transactionId: string) {
+  return fixtureSepEnabled() && cancelledFixtureTransactions.has(transactionId)
+}
+
 export function requireFixtureSep() {
   if (!fixtureSepEnabled()) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP is unavailable")
 }
@@ -53,10 +59,27 @@ export function fixtureGateway(service: CheckoutAdmissionService) {
       if (!transaction) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP transaction was not found")
       if (transaction.paid_at) return
       const now = new Date()
-      if (transaction.closed_at || now >= sepIssuanceTiming(transaction.created_at).link_expires_at) {
+      if (
+        cancelledFixtureTransactions.has(transaction.id) ||
+        transaction.closed_at ||
+        now >= sepIssuanceTiming(transaction.created_at).link_expires_at
+      ) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "SEP transaction is closed")
       }
       await service.updateSepGatewayFixtures({ id: transaction.id, paid_at: now })
+    },
+
+    async cancel(transactionId: string) {
+      const transaction = await this.inquire(transactionId)
+      if (!transaction) throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP transaction was not found")
+      if (transaction.paid_at || transaction.verified_at) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "SEP transaction is already paid")
+      }
+      const now = new Date()
+      cancelledFixtureTransactions.add(transaction.id)
+      if (!transaction.closed_at) {
+        await service.updateSepGatewayFixtures({ id: transaction.id, closed_at: now })
+      }
     },
   }
 }

@@ -1,6 +1,7 @@
 import { t } from "@lib/i18n"
 
 import { WalletContent } from "../components/wallet-content"
+import { WalletTopUpAttemptsSection } from "../components/wallet-top-up-attempts-section"
 import { WalletTopUpForm } from "../components/wallet-top-up-form"
 import { WalletTopUpHistory } from "../components/wallet-top-up-history"
 
@@ -28,6 +29,7 @@ export function WalletOverviewSection() {
       <div className="space-y-5 pb-24 small:pb-0">
         <WalletContent />
         <WalletTopUpForm />
+        <WalletTopUpAttemptsSection />
         <WalletTopUpHistory />
       </div>
     </section>

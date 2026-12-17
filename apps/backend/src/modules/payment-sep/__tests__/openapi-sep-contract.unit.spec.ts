@@ -25,10 +25,16 @@ function matchesSchema(
   if (Array.isArray(schema.enum) && !schema.enum.includes(value)) return false
   if (schema.type === "string") return typeof value === "string"
   if (schema.type === "boolean") return typeof value === "boolean"
+  if (schema.type === "number") return typeof value === "number" && Number.isFinite(value)
   if (schema.type === "integer") {
     if (typeof value !== "number" || !Number.isInteger(value)) return false
     if (typeof schema.minimum === "number" && value < schema.minimum) return false
     return true
+  }
+  if (schema.type === "array") {
+    if (!Array.isArray(value)) return false
+    const itemSchema = schema.items as JsonSchema | undefined
+    return itemSchema ? value.every((item) => matchesSchema(item, itemSchema, components)) : true
   }
   if (schema.type === "object") {
     if (!value || typeof value !== "object" || Array.isArray(value)) return false
@@ -242,5 +248,47 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
       can_adjust: false,
       adjustment_access_message: "Wallet discrepancy adjustment permission (wallet_top_up_adjustment:review_and_adjust) is required to open or resolve wallet discrepancy reviews.",
     }, listSchema, components)).toBe(true)
+  })
+
+  it("aligns Store GET /store/wallet/top-ups responses without single-attempt 403/404 while preserving detail endpoint", () => {
+    const listOp = doc.paths["/store/wallet/top-ups"].get as unknown as {
+      description: string
+      responses: Record<string, { description?: string; content?: Record<string, { schema: JsonSchema }> }>
+    }
+    const detailOp = doc.paths["/store/wallet/top-up/{id}"].get as unknown as {
+      responses: Record<string, { description?: string; content?: Record<string, { schema: JsonSchema }> }>
+    }
+
+    expect(Object.keys(listOp.responses).sort()).toEqual(["200", "401", "default"])
+    expect(listOp.responses["403"]).toBeUndefined()
+    expect(listOp.responses["404"]).toBeUndefined()
+    expect(listOp.description).toContain("50")
+    expect(listOp.description).toContain("created_at DESC, id DESC")
+
+    expect(Object.keys(detailOp.responses).sort()).toEqual(["200", "401", "403", "404", "default"])
+
+    const listSchema = listOp.responses["200"].content!["application/json"].schema
+    expect(matchesSchema({ top_ups: [] }, listSchema, components)).toBe(true)
+    const safeAttempt = {
+      id: "wtu_01",
+      customer_id: "cus_01",
+      amount: 150000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "cancelled",
+      payment_reference: "wtu_ref_1",
+      gateway_transaction_id: "sepfx_1",
+      bank_tracking_code: null,
+      store_credit_account_id: null,
+      store_credit_transaction_id: null,
+      failure_reason: "payment_cancelled",
+      processed_at: "2026-12-16T12:00:00.000Z",
+      created_at: "2026-12-16T11:59:00.000Z",
+      updated_at: "2026-12-16T12:00:00.000Z",
+    }
+    expect(matchesSchema({ top_ups: [safeAttempt] }, listSchema, components)).toBe(true)
+    expect(matchesSchema({ top_ups: [{ ...safeAttempt, gateway_link: "https://example.test" }] }, listSchema, components)).toBe(false)
+    expect(matchesSchema({ top_ups: [{ ...safeAttempt, gateway_evidence: {} }] }, listSchema, components)).toBe(false)
+    expect(matchesSchema({ top_ups: [{ ...safeAttempt, original_resolution: {} }] }, listSchema, components)).toBe(false)
   })
 })

@@ -93,8 +93,14 @@ export const useInitiateWalletTopUpMutation = () => {
     mutationFn: (input: WalletTopUpInitiateInput) => initiateWalletTopUp(input),
     onMutate: () => ({ sessionEpoch: getSessionCacheEpoch(queryClient) }),
     onSuccess: (data, _variables, context) => {
-      if ("waitSeconds" in data || "sepIssuanceFailed" in data) return
       if (!isCurrentSessionCacheEpoch(queryClient, context?.sessionEpoch)) {
+        return
+      }
+
+      if ("waitSeconds" in data || "sepIssuanceFailed" in data) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.topUps,
+        })
         return
       }
 

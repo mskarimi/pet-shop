@@ -691,15 +691,31 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
-  if ((apiPath === "/store/wallet/top-up/{id}" || apiPath === "/store/wallet/top-ups") && method === "get") {
+  if (apiPath === "/store/wallet/top-ups" && method === "get") {
     return {
       tags: ["Wallet Top Up", "Store API (custom)"],
-      summary: apiPath.endsWith("top-ups") ? "List authenticated customer wallet top-ups" : "Get an authenticated customer wallet top-up",
-      description: apiPath.endsWith("top-ups")
-        ? "Customer-authenticated wallet top-up history endpoint. It returns only the current customer's top-up history, ordered newest first, with the implementation currently limiting results to 50 records."
-        : "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records; another customer's top-up returns an authorization error.",
+      summary: "List authenticated customer wallet top-ups",
+      description:
+        "Customer-authenticated wallet top-up history endpoint (Cache-Control: no-store). Returns up to 50 recent top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC), using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array when the customer has no recorded attempts. Amounts are integer Rial (irr).",
       responses: {
-        "200": createSchemaResponse("Wallet top-up response.", apiPath.endsWith("top-ups") ? "#/components/schemas/WalletTopUpsResponse" : "#/components/schemas/WalletTopUpResponse"),
+        "200": createSchemaResponse(
+          "Authenticated customer wallet top-up history (empty top_ups array when no attempts exist).",
+          "#/components/schemas/WalletTopUpsResponse",
+        ),
+        "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
+  if (apiPath === "/store/wallet/top-up/{id}" && method === "get") {
+    return {
+      tags: ["Wallet Top Up", "Store API (custom)"],
+      summary: "Get an authenticated customer wallet top-up",
+      description:
+        "Customer-authenticated wallet top-up read endpoint. Customers may only access their own independent top-up records; another customer's top-up returns an authorization error.",
+      responses: {
+        "200": createSchemaResponse("Wallet top-up response.", "#/components/schemas/WalletTopUpResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         "403": createSchemaResponse("The top-up belongs to another customer.", "#/components/schemas/ErrorResponse"),
         "404": createSchemaResponse("Top-up was not found.", "#/components/schemas/ErrorResponse"),

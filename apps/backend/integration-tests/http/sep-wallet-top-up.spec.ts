@@ -2267,13 +2267,13 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         await reconcileFixtureWalletSep(app.container, original.id, original.next_check_at!)
         await submitButton.click()
         try {
-          await page.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, { timeout: 20_000 })
+          await page.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, { timeout: 20_000, waitUntil: "domcontentloaded" })
         } catch (err) {
           const bodyText = await page.locator("body").innerText().catch(() => "")
           throw new Error(`Did not redirect from ${page.url()} events=${JSON.stringify(events.slice(-15))}: ${bodyText.slice(-800)} (${String(err)})`)
         }
         await page.getByRole("button", { name: /Pay wallet top-up/i }).click()
-        await page.waitForURL(/\/payment-result\?type=wallet_top_up&top_up_id=wtu_/)
+        await page.waitForURL(/\/payment-result\?type=wallet_top_up&top_up_id=wtu_/, { waitUntil: "domcontentloaded" })
 
         const resultUrl = new URL(page.url())
         expect(resultUrl.origin).toBe(origin)
@@ -2283,7 +2283,7 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         await page.reload({ waitUntil: "domcontentloaded" })
         await page.getByText("شارژ کیف پول موفق بود").waitFor()
         await page.getByRole("link", { name: "مشاهده کیف پول" }).click()
-        await page.waitForURL(/\/account\/wallet/)
+        await page.waitForURL(/\/account\/wallet/, { waitUntil: "domcontentloaded" })
         await page.getByText("15,000 تومان").or(page.getByText("۱۵٬۰۰۰ تومان")).first().waitFor()
       } finally {
         await browser.close()
@@ -3077,6 +3077,518 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       else process.env.WALLET_ADJUSTMENT_OPERATOR_IDS = oldEnvAdjOps
       if (oldEnvSepOps === undefined) delete process.env.SEP_EVIDENCE_OPERATOR_IDS
       else process.env.SEP_EVIDENCE_OPERATOR_IDS = oldEnvSepOps
+    }
+  })
+
+  it("enforces Store top-up history auth, empty list, recent-50 deterministic ordering, isolation, safe projection, and fixture cancellation (TOPUP-21/23)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const pg = app.container.resolve<{ raw(sql: string, bindings?: unknown[]): Promise<unknown> }>(
+      ContainerRegistrationKeys.PG_CONNECTION,
+    )
+
+    // 1. Unauthenticated request returns 401.
+    const unauth = await fetch(`${app.baseUrl}/store/wallet/top-ups`, {
+      headers: { "x-publishable-api-key": publishableKey },
+    })
+    expect(unauth.status).toBe(401)
+
+    // 2. Empty customer list returns 200 { top_ups: [] } with Cache-Control: no-store (never 403/404).
+    const emptyCustomer = await createCustomer()
+    const emptyRes = await storeFetch("/store/wallet/top-ups", emptyCustomer.token)
+    expect(emptyRes.status).toBe(200)
+    expect(emptyRes.headers.get("cache-control")).toBe("no-store")
+    expect(await emptyRes.json()).toEqual({ top_ups: [] })
+
+    // Detail endpoint preserves 404 for missing ID and 403 for another customer's attempt.
+    const missingDetail = await storeFetch("/store/wallet/top-up/wtu_nonexistent_999", emptyCustomer.token)
+    expect(missingDetail.status).toBe(404)
+
+    // 3. Recent-50 limit, deterministic (created_at DESC, id DESC) ordering, customer isolation, and safe projection.
+    const owner = await createCustomer()
+    const other = await createCustomer()
+
+    const otherRow = await topUps.createWalletTopUps({
+      customer_id: other.id,
+      amount: 99_000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "succeeded",
+      payment_reference: `wtu_other_${randomUUID()}`,
+      gateway_link: "https://secret-gateway.example/other",
+      verification_metadata: { secret: "other-secret" },
+      gateway_evidence: [{ secret: "other-evidence" }],
+      original_resolution: { actor_id: "usr_internal", reason: "internal review note" },
+    })
+
+    const forbiddenDetail = await storeFetch(`/store/wallet/top-up/${otherRow.id}`, owner.token)
+    expect(forbiddenDetail.status).toBe(403)
+
+    const statuses = ["pending", "processing", "succeeded", "failed", "cancelled"] as const
+    const createdRows: Array<{ id: string; createdAt: Date }> = []
+    const histRun = randomUUID().replace(/-/g, "").slice(0, 8)
+    const baseMs = Date.UTC(2026, 11, 16, 10, 0, 0)
+    const tiedDate = new Date(Date.UTC(2026, 11, 16, 12, 0, 0))
+
+    for (let i = 0; i < 55; i++) {
+      const row = await topUps.createWalletTopUps({
+        customer_id: owner.id,
+        amount: 10_000 + i * 1_000,
+        currency_code: "irr",
+        gateway: "sep",
+        status: statuses[i % statuses.length],
+        payment_reference: `wtu_hist_${histRun}_${i}`,
+        gateway_transaction_id: `sepfx_hist_${histRun}_${i}`,
+        bank_tracking_code: i % 2 === 0 ? `TRK-${i}` : null,
+        failure_reason: statuses[i % statuses.length] === "cancelled" ? "payment_cancelled" : null,
+        gateway_link: `https://api.jibimo.com/v2/ipg/redirect/secret_${i}`,
+        verification_metadata: { raw_provider_payload: { secret: i } },
+        gateway_evidence: [{ raw: `evidence_${i}` }],
+        original_resolution: { review_note: `internal_${i}` },
+        reconciliation_state: { internal_slot: i },
+        issuance_claim_token: `claim_secret_${i}`,
+        idempotency_key: `idem_secret_${i}`,
+      })
+      const createdAt = i >= 52 ? tiedDate : new Date(baseMs + i * 1_000)
+      await pg.raw('UPDATE "wallet_top_up" SET "created_at" = ? WHERE "id" = ?', [createdAt.toISOString(), row.id])
+      createdRows.push({ id: row.id, createdAt })
+    }
+
+    const expectedTop50Ids = [...createdRows]
+      .sort((a, b) => {
+        const timeDiff = b.createdAt.getTime() - a.createdAt.getTime()
+        if (timeDiff !== 0) return timeDiff
+        return b.id.localeCompare(a.id)
+      })
+      .slice(0, 50)
+      .map((entry) => entry.id)
+
+    const historyRes1 = await storeFetch("/store/wallet/top-ups", owner.token)
+    expect(historyRes1.status).toBe(200)
+    expect(historyRes1.headers.get("cache-control")).toBe("no-store")
+    const historyBody1 = (await historyRes1.json()) as { top_ups: Array<Record<string, unknown>> }
+    expect(historyBody1.top_ups).toHaveLength(50)
+    expect(historyBody1.top_ups.map((row) => row.id)).toEqual(expectedTop50Ids)
+    // Verify the 3 tied-timestamp rows are strictly ordered by id DESC.
+    const tiedIdsReturned = historyBody1.top_ups.slice(0, 3).map((row) => String(row.id))
+    expect(tiedIdsReturned).toEqual([...tiedIdsReturned].sort((a, b) => b.localeCompare(a)))
+    // Customer isolation: never includes other customer's attempt.
+    expect(historyBody1.top_ups.some((row) => row.id === otherRow.id || row.customer_id === other.id)).toBe(false)
+    // One row per attempt (no duplicate IDs).
+    expect(new Set(historyBody1.top_ups.map((row) => row.id)).size).toBe(50)
+    // Exact allowlisted Store projection keys; no payable URLs, raw provider payloads, internal review data, or secrets.
+    const expectedAllowedKeys = [
+      "amount",
+      "bank_tracking_code",
+      "created_at",
+      "currency_code",
+      "customer_id",
+      "failure_reason",
+      "gateway",
+      "gateway_transaction_id",
+      "id",
+      "payment_reference",
+      "processed_at",
+      "status",
+      "store_credit_account_id",
+      "store_credit_transaction_id",
+      "updated_at",
+    ]
+    for (const row of historyBody1.top_ups) {
+      expect(Object.keys(row).sort()).toEqual(expectedAllowedKeys)
+      assertSafeStoreProjection(row)
+      expect(row).not.toHaveProperty("original_resolution")
+      expect(row).not.toHaveProperty("reconciliation_state")
+      expect(row).not.toHaveProperty("idempotency_key")
+    }
+
+    // Re-reading history is deterministic and has zero payment/ledger side effects.
+    const historyRes2 = await storeFetch("/store/wallet/top-ups", owner.token)
+    expect(historyRes2.status).toBe(200)
+    expect(((await historyRes2.json()) as { top_ups: Array<{ id: string }> }).top_ups.map((r) => r.id)).toEqual(
+      expectedTop50Ids,
+    )
+    expect(await storeCredit.listStoreCreditAccounts({ customer_id: owner.id, currency_code: "irr" })).toHaveLength(0)
+
+    // 4. Synthetic fixture gateway cancellation (status=0/state=-3) persists one cancelled attempt, zero ledger entries, unchanged balance.
+    const cancelCustomer = await createCustomer()
+    const cancelInitRes = await storeFetch("/store/wallet/top-up/initiate", cancelCustomer.token, {
+      method: "POST",
+      body: JSON.stringify({ amount: AMOUNT, method: "sep", idempotency_key: `cancel_http_${randomUUID()}` }),
+    })
+    expect(cancelInitRes.status).toBe(200)
+    const cancelInit = await cancelInitRes.json()
+    const cancelTrx = cancelInit.payment.trx as string
+
+    const cancelPost = await fetch(`${app.baseUrl}/payment/wallet/sep/fixture/${cancelTrx}?action=cancel`, {
+      method: "POST",
+      redirect: "manual",
+    })
+    expect(cancelPost.status).toBe(303)
+    const cancelCb = await fetch(`${app.baseUrl}${cancelPost.headers.get("location")}`, { redirect: "manual" })
+    expect(cancelCb.status).toBe(302)
+
+    let cancelledRow = await topUps.retrieveWalletTopUp(cancelInit.top_up.id)
+    for (let poll = 0; poll < 60 && cancelledRow.status !== "cancelled"; poll++) {
+      await wait(25)
+      cancelledRow = await topUps.retrieveWalletTopUp(cancelInit.top_up.id)
+    }
+    if (cancelledRow.status !== "cancelled") {
+      await reconcileFixtureWalletSep(app.container, cancelInit.top_up.id, new Date())
+      cancelledRow = await topUps.retrieveWalletTopUp(cancelInit.top_up.id)
+    }
+    expect(cancelledRow).toMatchObject({
+      id: cancelInit.top_up.id,
+      status: "cancelled",
+      failure_reason: "payment_cancelled",
+      active_unresolved: false,
+      store_credit_transaction_id: null,
+    })
+
+    const cancelHistory = await (await storeFetch("/store/wallet/top-ups", cancelCustomer.token)).json()
+    expect(cancelHistory.top_ups).toHaveLength(1)
+    expect(cancelHistory.top_ups[0]).toMatchObject({
+      id: cancelInit.top_up.id,
+      amount: AMOUNT,
+      currency_code: "irr",
+      status: "cancelled",
+      store_credit_transaction_id: null,
+    })
+    const cancelWallet = await (await storeFetch("/store/customers/me/wallet", cancelCustomer.token)).json()
+    expect(cancelWallet.wallet.balance).toBe(0)
+    const cancelTxRes = await (await storeFetch("/store/customers/me/wallet/transactions", cancelCustomer.token)).json()
+    expect(cancelTxRes.transactions).toHaveLength(0)
+    expect(await storeCredit.listStoreCreditAccounts({ customer_id: cancelCustomer.id, currency_code: "irr" })).toHaveLength(0)
+  })
+
+  browserTest("verifies cancelled and successful SEP top-up history, reload persistence, customer isolation, statuses, and independent empty/error states in Chrome (TOPUP-22/23)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const customerA = await createCustomer()
+    const customerB = await createCustomer()
+
+    // Seed Customer B with pending, processing, failed, and unknown-status attempts (zero ledger credits).
+    const customerBPending = await topUps.createWalletTopUps({
+      customer_id: customerB.id,
+      amount: 30_000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "pending",
+      payment_reference: `wtu_b_pend_${randomUUID().slice(0, 8)}`,
+      bank_tracking_code: null,
+    })
+    const customerBProcessing = await topUps.createWalletTopUps({
+      customer_id: customerB.id,
+      amount: 40_000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "processing",
+      payment_reference: `wtu_b_proc_${randomUUID().slice(0, 8)}`,
+      bank_tracking_code: null,
+    })
+    const customerBFailed = await topUps.createWalletTopUps({
+      customer_id: customerB.id,
+      amount: 50_000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "failed",
+      payment_reference: `wtu_b_fail_${randomUUID().slice(0, 8)}`,
+      failure_reason: "payment_expired_unpaid",
+      bank_tracking_code: null,
+    })
+    const customerBUnknown = await topUps.createWalletTopUps({
+      customer_id: customerB.id,
+      amount: 60_000,
+      currency_code: "irr",
+      gateway: "sep",
+      status: "unexpected_gateway_status",
+      payment_reference: `wtu_b_unk_${randomUUID().slice(0, 8)}`,
+      bank_tracking_code: null,
+    })
+
+    const probe = createServer()
+    await new Promise<void>((resolve, reject) => {
+      probe.once("error", reject)
+      probe.listen(0, "127.0.0.1", resolve)
+    })
+    const address = probe.address()
+    if (!address || typeof address === "string") throw new Error("No Storefront fixture port")
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    const origin = `http://127.0.0.1:${address.port}`
+    const oldStorefrontOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    process.env.STOREFRONT_PUBLIC_ORIGIN = origin
+    const storefront = spawn(
+      "pnpm",
+      ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"],
+      {
+        detached: true,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          NODE_ENV: "development",
+          MEDUSA_INTERNAL_URL: app.baseUrl,
+          STRAPI_INTERNAL_URL: app.baseUrl,
+          STRAPI_API_TOKEN: "",
+          NEXT_PUBLIC_BASE_URL: origin,
+          NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: publishableKey,
+        },
+      },
+    )
+
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (storefront.exitCode !== null || attempt > 60) throw new Error("Fixture Storefront did not start")
+        try {
+          await fetch(`${origin}/account/wallet`, { signal: AbortSignal.timeout(1500) })
+          break
+        } catch {
+          await wait(250)
+        }
+      }
+
+      const { chromium } = require(storefrontBrowser!)
+      const browser = await chromium.launch({ channel: "chrome" })
+      try {
+        // --- Part 1: Customer A cancelled top-up -> return -> reload -> successful top-up -> return -> reload ---
+        const contextA = await browser.newContext()
+        const pageA = await contextA.newPage()
+        await contextA.addCookies([{ name: "_medusa_jwt", value: customerA.token, url: origin }])
+        await pageA.goto(`${origin}/account/wallet`, { waitUntil: "domcontentloaded" })
+
+        expect(await pageA.locator("html").getAttribute("dir")).toBe("rtl")
+        await pageA.getByTestId("wallet-top-up-history-empty").waitFor({ timeout: 20_000 })
+        await pageA.getByTestId("wallet-transactions-empty").waitFor({ timeout: 20_000 })
+
+        const fillAndSubmitToman = async (toman: string, expectedFormatted: string) => {
+          const amountInput = pageA.getByLabel("مبلغ شارژ (تومان)")
+          const submitButton = pageA.locator('form button[type="submit"]')
+          await amountInput.waitFor({ timeout: 20_000 })
+          await pageA.getByText(/محدوده مجاز شارژ با درگاه سپ:/).waitFor({ timeout: 20_000 })
+          for (let attempt = 0; attempt < 10; attempt++) {
+            await amountInput.fill(toman)
+            if ((await amountInput.inputValue()) === expectedFormatted) break
+            await wait(250)
+          }
+          await pageA.waitForFunction(
+            () => {
+              const btn = document.querySelector('form button[type="submit"]') as HTMLButtonElement | null
+              return Boolean(btn && !btn.disabled)
+            },
+            undefined,
+            { timeout: 20_000 },
+          )
+          await submitButton.click()
+          await pageA.waitForURL(/\/payment\/wallet\/sep\/fixture\/sepfx_/, {
+            timeout: 20_000,
+            waitUntil: "domcontentloaded",
+          })
+        }
+
+        // 1a. Cancelled SEP top-up (15,000 Toman = 150,000 Rial)
+        const pageAErrors: string[] = []
+        pageA.on("pageerror", (err: Error) => pageAErrors.push(`pageerror:${err.message}`))
+        pageA.on("requestfailed", (req: { url(): string; failure(): { errorText?: string } | null }) => {
+          pageAErrors.push(`reqfail:${req.url()}:${req.failure()?.errorText ?? ""}`)
+        })
+        await fillAndSubmitToman("15000", "15,000")
+        await pageA.getByRole("button", { name: /Cancel wallet top-up/i }).click()
+        try {
+          await pageA.waitForURL(/\/payment-result\?type=wallet_top_up&top_up_id=wtu_/, {
+            timeout: 20_000,
+            waitUntil: "domcontentloaded",
+          })
+        } catch (err) {
+          throw new Error(`Cancel redirect failed at url=${pageA.url()} errors=${JSON.stringify(pageAErrors)}: ${String(err)}`)
+        }
+        const cancelledTopUpId = new URL(pageA.url()).searchParams.get("top_up_id")!
+        // Wait for async subscriber or ensure reconciliation ran
+        for (let poll = 0; poll < 40; poll++) {
+          if ((await topUps.retrieveWalletTopUp(cancelledTopUpId)).status === "cancelled") break
+          await wait(50)
+        }
+        if ((await topUps.retrieveWalletTopUp(cancelledTopUpId)).status !== "cancelled") {
+          await reconcileFixtureWalletSep(app.container, cancelledTopUpId, new Date())
+        }
+        await pageA.getByText("شارژ کیف پول لغو شد").waitFor({ timeout: 20_000 })
+
+        // Return to /account/wallet via SPA link (verifying React Query invalidation on cancellation!)
+        await pageA.getByRole("link", { name: "بازگشت به کیف پول" }).click()
+        await pageA.waitForURL(/\/account\/wallet/, { timeout: 20_000, waitUntil: "domcontentloaded" })
+        await pageA.getByTestId("wallet-top-up-history-list").waitFor({ timeout: 20_000 })
+
+        const assertCancelledState = async () => {
+          const items = pageA.getByTestId("wallet-top-up-history-item")
+          expect(await items.count()).toBe(1)
+          expect(await items.first().getAttribute("data-top-up-id")).toBe(cancelledTopUpId)
+          expect(await items.first().getAttribute("data-top-up-status")).toBe("cancelled")
+          expect(await items.first().getByTestId("wallet-top-up-status").innerText()).toBe("لغوشده")
+          expect(await items.first().getByTestId("wallet-top-up-amount").innerText()).toMatch(/15,000 تومان|۱۵٬۰۰۰ تومان/)
+          expect(await items.first().locator("time").count()).toBe(1)
+          await pageA.getByTestId("wallet-transactions-empty").waitFor({ timeout: 10_000 })
+          expect(await storeCredit.listStoreCreditAccounts({ customer_id: customerA.id, currency_code: "irr" })).toHaveLength(0)
+        }
+        await assertCancelledState()
+
+        // Reload and verify cancelled row count, zero ledger entries, and unchanged balance persist.
+        await pageA.reload({ waitUntil: "domcontentloaded" })
+        await pageA.getByTestId("wallet-top-up-history-list").waitFor({ timeout: 20_000 })
+        await assertCancelledState()
+
+        // 1b. Successful SEP top-up (20,000 Toman = 200,000 Rial)
+        await fillAndSubmitToman("20000", "20,000")
+        await pageA.getByRole("button", { name: /Pay wallet top-up/i }).click()
+        await pageA.waitForURL(/\/payment-result\?type=wallet_top_up&top_up_id=wtu_/, {
+          timeout: 20_000,
+          waitUntil: "domcontentloaded",
+        })
+        const succeededTopUpId = new URL(pageA.url()).searchParams.get("top_up_id")!
+        for (let poll = 0; poll < 40; poll++) {
+          if ((await topUps.retrieveWalletTopUp(succeededTopUpId)).status === "succeeded") break
+          await wait(50)
+        }
+        if ((await topUps.retrieveWalletTopUp(succeededTopUpId)).status !== "succeeded") {
+          await reconcileFixtureWalletSep(app.container, succeededTopUpId, new Date())
+        }
+        await pageA.getByText("شارژ کیف پول موفق بود").waitFor({ timeout: 20_000 })
+
+        await pageA.getByRole("link", { name: "مشاهده کیف پول" }).click()
+        await pageA.waitForURL(/\/account\/wallet/, { timeout: 20_000, waitUntil: "domcontentloaded" })
+        await pageA.getByTestId("wallet-content").waitFor({ timeout: 20_000 })
+        await pageA.getByTestId("wallet-transactions-list").waitFor({ timeout: 20_000 })
+
+        const assertSucceededPlusCancelledState = async () => {
+          expect(await pageA.getByTestId("wallet-content").innerText()).toMatch(/20,000 تومان|۲۰٬۰۰۰ تومان/)
+          const historyItems = pageA.getByTestId("wallet-top-up-history-item")
+          await pageA.waitForFunction(
+            () => document.querySelectorAll('[data-testid="wallet-top-up-history-item"]').length === 2,
+            undefined,
+            { timeout: 15_000 },
+          )
+          expect(await historyItems.count()).toBe(2)
+          expect(await historyItems.nth(0).getAttribute("data-top-up-id")).toBe(succeededTopUpId)
+          expect(await historyItems.nth(0).getAttribute("data-top-up-status")).toBe("succeeded")
+          expect(await historyItems.nth(0).getByTestId("wallet-top-up-status").innerText()).toBe("موفق")
+          expect(await historyItems.nth(0).getByTestId("wallet-top-up-amount").innerText()).toMatch(/20,000 تومان|۲۰٬۰۰۰ تومان/)
+
+          expect(await historyItems.nth(1).getAttribute("data-top-up-id")).toBe(cancelledTopUpId)
+          expect(await historyItems.nth(1).getAttribute("data-top-up-status")).toBe("cancelled")
+          expect(await historyItems.nth(1).getByTestId("wallet-top-up-status").innerText()).toBe("لغوشده")
+
+          const txArticles = pageA.getByTestId("wallet-transactions-list").locator("article")
+          expect(await txArticles.count()).toBe(1)
+
+          const accounts = await storeCredit.listStoreCreditAccounts({ customer_id: customerA.id, currency_code: "irr" })
+          expect(accounts).toHaveLength(1)
+          const ledgerTxs = await storeCredit.listAccountTransactions({ account_id: accounts[0].id })
+          expect(ledgerTxs).toHaveLength(1)
+          expect(ledgerTxs[0].reference).toBe("wallet_top_up")
+          expect(ledgerTxs[0].reference_id).toBe(succeededTopUpId)
+          expect(Number((await storeCredit.retrieveAccountStats({ account_id: accounts[0].id })).balance)).toBe(200_000)
+        }
+        await assertSucceededPlusCancelledState()
+
+        // Reload and verify history row counts and ledger credit count stay identical.
+        await pageA.reload({ waitUntil: "domcontentloaded" })
+        await pageA.getByTestId("wallet-content").waitFor({ timeout: 20_000 })
+        await pageA.getByTestId("wallet-transactions-list").waitFor({ timeout: 20_000 })
+        await assertSucceededPlusCancelledState()
+        await contextA.close()
+
+        // --- Part 2: Customer B isolation, pending/processing/failed/unknown statuses, omitted optional fields, independent empty ledger ---
+        const contextB = await browser.newContext()
+        const pageB = await contextB.newPage()
+        await contextB.addCookies([{ name: "_medusa_jwt", value: customerB.token, url: origin }])
+        await pageB.goto(`${origin}/account/wallet`, { waitUntil: "domcontentloaded" })
+        await pageB.getByTestId("wallet-top-up-history-list").waitFor({ timeout: 20_000 })
+        await pageB.getByTestId("wallet-transactions-empty").waitFor({ timeout: 20_000 })
+
+        const bHistorySection = pageB.getByTestId("wallet-top-up-history-section")
+        const bItems = bHistorySection.getByTestId("wallet-top-up-history-item")
+        expect(await bItems.count()).toBe(4)
+
+        const bIds = await bItems.evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-top-up-id")))
+        expect(bIds).not.toContain(cancelledTopUpId)
+        expect(bIds).not.toContain(succeededTopUpId)
+        expect(new Set(bIds)).toEqual(
+          new Set([customerBPending.id, customerBProcessing.id, customerBFailed.id, customerBUnknown.id]),
+        )
+
+        const statusById = async (id: string) => {
+          const item = bHistorySection.locator(`[data-top-up-id="${id}"]`)
+          return {
+            attr: await item.getAttribute("data-top-up-status"),
+            label: await item.getByTestId("wallet-top-up-status").innerText(),
+            text: await item.innerText(),
+          }
+        }
+        expect(await statusById(customerBPending.id)).toMatchObject({ attr: "pending", label: "در انتظار پرداخت" })
+        expect(await statusById(customerBProcessing.id)).toMatchObject({ attr: "processing", label: "در حال پردازش" })
+        expect(await statusById(customerBFailed.id)).toMatchObject({ attr: "failed", label: "ناموفق" })
+        const unknownState = await statusById(customerBUnknown.id)
+        expect(unknownState.attr).toBe("unknown")
+        expect(unknownState.label).toBe("وضعیت نامشخص")
+        expect(unknownState.label).not.toContain("موفق")
+
+        // Absent optional bank_tracking_code and internal failure_reason must not render.
+        const bHistoryText = await bHistorySection.innerText()
+        expect(bHistoryText).not.toContain("کد پیگیری بانکی")
+        expect(bHistoryText).not.toContain("payment_expired_unpaid")
+        await contextB.close()
+
+        // --- Part 3: Independent history error state while balance & financial transactions continue working ---
+        const contextErr = await browser.newContext()
+        const pageErr = await contextErr.newPage()
+        await contextErr.addCookies([{ name: "_medusa_jwt", value: customerA.token, url: origin }])
+        const origListTopUps = topUps.listWalletTopUps.bind(topUps)
+        let failedHistoryCalls = 0
+        const listSpy = jest
+          .spyOn(topUps, "listWalletTopUps")
+          .mockImplementation((filters, config) => {
+            const isHistoryListCall =
+              Boolean(filters) &&
+              typeof filters === "object" &&
+              !("store_credit_transaction_id" in filters)
+            if (isHistoryListCall && failedHistoryCalls < 2) {
+              failedHistoryCalls++
+              return Promise.reject(new Error(`Simulated history outage ${failedHistoryCalls}`))
+            }
+            return origListTopUps(filters, config)
+          })
+
+        try {
+          await pageErr.goto(`${origin}/account/wallet`, { waitUntil: "domcontentloaded" })
+          await pageErr.getByTestId("wallet-top-up-history-error").waitFor({ timeout: 20_000 })
+          expect(await pageErr.getByTestId("wallet-top-up-history-error").innerText()).toContain(
+            "دریافت سوابق شارژ کیف پول ناموفق بود.",
+          )
+          // Balance and financial transaction list remain intact independently of history failure!
+          await pageErr.getByTestId("wallet-content").waitFor({ timeout: 10_000 })
+          expect(await pageErr.getByTestId("wallet-content").innerText()).toMatch(/20,000 تومان|۲۰٬۰۰۰ تومان/)
+          await pageErr.getByTestId("wallet-transactions-list").waitFor({ timeout: 10_000 })
+          expect(await pageErr.getByTestId("wallet-transactions-list").locator("article").count()).toBe(1)
+
+          // Retry recovers history cleanly without side effects.
+          await pageErr.getByTestId("wallet-top-up-history-error").getByRole("button", { name: "تلاش دوباره" }).click()
+          await pageErr.getByTestId("wallet-top-up-history-list").waitFor({ timeout: 20_000 })
+          expect(await pageErr.getByTestId("wallet-top-up-history-item").count()).toBe(2)
+        } finally {
+          listSpy.mockRestore()
+          await contextErr.close()
+        }
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      if (oldStorefrontOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldStorefrontOrigin
+      if (storefront.pid) {
+        try {
+          process.kill(-storefront.pid, "SIGTERM")
+        } catch {
+          // Process already exited.
+        }
+        await execFileAsync("pkill", ["-P", String(storefront.pid)]).catch(() => undefined)
+      }
     }
   })
 })

@@ -27,7 +27,10 @@ export function WalletTopUpHistory() {
   }, [limit])
 
   return (
-    <section className="rounded-3xl border border-slate-100 bg-white p-5 text-right shadow-[0_20px_70px_-42px_rgba(15,23,42,0.35)] small:p-7">
+    <section
+      className="rounded-3xl border border-slate-100 bg-white p-5 text-right shadow-[0_20px_70px_-42px_rgba(15,23,42,0.35)] small:p-7"
+      data-testid="wallet-transactions-section"
+    >
       <div className="mb-5">
         <h2 className="text-xl font-black text-slate-950">
           {t("wallet.transactionsTitle")}
@@ -43,7 +46,10 @@ export function WalletTopUpHistory() {
           <div className="h-16 animate-pulse rounded-2xl bg-slate-100" />
         </div>
       ) : query.isError ? (
-        <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm leading-7 text-amber-700">
+        <div
+          data-testid="wallet-transactions-error"
+          className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm leading-7 text-amber-700"
+        >
           <p>{t("wallet.transactions.error")}</p>
           <Button
             type="button"
@@ -56,11 +62,14 @@ export function WalletTopUpHistory() {
           </Button>
         </div>
       ) : !transactions.length ? (
-        <p className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm leading-7 text-slate-500">
+        <p
+          data-testid="wallet-transactions-empty"
+          className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm leading-7 text-slate-500"
+        >
           {t("wallet.transactions.empty")}
         </p>
       ) : (
-        <>
+        <div data-testid="wallet-transactions-list">
           <WalletTransactionList transactions={transactions} />
           <WalletTransactionPagination
             page={Math.floor(offset / limit) + 1}
@@ -70,7 +79,7 @@ export function WalletTopUpHistory() {
             onPreviousPage={handlePreviousPage}
             onNextPage={handleNextPage}
           />
-        </>
+        </div>
       )}
     </section>
   )

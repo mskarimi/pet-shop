@@ -11,6 +11,7 @@ import {
   isCurrentSessionCacheEpoch,
 } from "@queries/session-cache"
 import { useWalletTopUpStatusQuery, WALLET_TOP_UP_POLL_LIMIT } from "@queries/wallet"
+import { normalizeWalletTopUpHistoryStatus } from "@views/wallet/utils/top-up-history"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { PaymentResultCard } from "./components/payment-result-card"
@@ -55,7 +56,7 @@ export function PaymentResultView({
     walletTopUpMode ? walletTopUpId : undefined,
   )
   const clearedResultIdRef = useRef<string | null>(null)
-  const invalidatedWalletTopUpIdRef = useRef<string | null>(null)
+  const invalidatedWalletTopUpOutcomeRef = useRef<string | null>(null)
 
   const labels = useMemo(
     () => ({
@@ -91,27 +92,34 @@ export function PaymentResultView({
   useEffect(() => {
     const topUp = walletTopUpQuery.data?.top_up
 
-    if (
-      !walletTopUpMode ||
-      topUp?.status !== "succeeded" ||
-      !topUp.id ||
-      invalidatedWalletTopUpIdRef.current === topUp.id
-    ) {
+    if (!walletTopUpMode || !topUp?.id) {
       return
     }
 
-    invalidatedWalletTopUpIdRef.current = topUp.id
+    const normalizedStatus = normalizeWalletTopUpHistoryStatus(topUp.status)
+    const outcomeKey = `${topUp.id}:${normalizedStatus}`
 
-    void Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.me }),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.wallet.storeCreditAccounts,
-      }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.wallet.transactionsAll,
-      }),
-    ])
+    if (invalidatedWalletTopUpOutcomeRef.current === outcomeKey) {
+      return
+    }
+
+    invalidatedWalletTopUpOutcomeRef.current = outcomeKey
+
+    if (normalizedStatus === "succeeded") {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.me }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.storeCreditAccounts,
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.wallet.transactionsAll,
+        }),
+      ])
+      return
+    }
+
+    void queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps })
   }, [queryClient, walletTopUpMode, walletTopUpQuery.data?.top_up])
 
   useEffect(() => {
@@ -160,7 +168,9 @@ export function PaymentResultView({
     const status = walletTopUpId
       ? walletTopUpQuery.isError
         ? "unknown"
-        : (topUp?.status ?? "unknown")
+        : topUp
+          ? normalizeWalletTopUpHistoryStatus(topUp.status)
+          : "unknown"
       : "unknown"
     const description = !walletTopUpId
       ? t("wallet.result.unknown.missingIdDescription")

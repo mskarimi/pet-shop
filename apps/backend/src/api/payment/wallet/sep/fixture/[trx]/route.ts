@@ -21,7 +21,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP wallet top-up transaction was not found")
   }
   res.setHeader("Cache-Control", "no-store")
-  res.type("html").send('<form method="post"><button type="submit">Pay wallet top-up with SEP fixture</button></form>')
+  res.type("html").send(
+    '<form method="post"><button type="submit">Pay wallet top-up with SEP fixture</button></form>' +
+      '<form method="post" action="?action=cancel"><button type="submit">Cancel wallet top-up with SEP fixture</button></form>',
+  )
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
@@ -35,6 +38,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (!claim || claim.purpose !== "wallet_top_up") {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "SEP wallet top-up transaction was not found")
   }
-  await fixtureGateway(admissions).pay(trx)
+  if (req.query.action === "cancel") {
+    await fixtureGateway(admissions).cancel(trx)
+  } else {
+    await fixtureGateway(admissions).pay(trx)
+  }
   res.redirect(303, `/payment/wallet/sep/callback?trx=${encodeURIComponent(trx)}`)
 }

@@ -25,6 +25,7 @@ import type CheckoutAdmissionService from "../../modules/checkout-admission/serv
 import { creditSettlementOnce, recoverSettlementCredit } from "./settlement-credit"
 import {
   fixtureGateway,
+  isFixtureSepCancelled,
   requireFixtureSep,
   walletFixturePaymentLink,
 } from "../../modules/payment-sep/fixture-gateway"
@@ -1188,15 +1189,16 @@ export async function reconcileFixtureWalletSep(
   const gateway = fixtureGateway(admissions)
   function observe(transaction: Awaited<ReturnType<typeof gateway.inquire>>) {
     if (!transaction || transaction.attempt_id !== id) return null
+    const cancelled = !transaction.verified_at && !transaction.paid_at && isFixtureSepCancelled(transaction.id)
     return {
       trx: transaction.id,
       amount: MathBN.convert(transaction.amount).toNumber(),
       terminal: null,
       status: transaction.verified_at ? 1 : 0,
-      state: transaction.verified_at ? 100 : transaction.paid_at ? 99 : 0,
+      state: transaction.verified_at ? 100 : transaction.paid_at ? 99 : cancelled ? -3 : 0,
       paid_at: transaction.paid_at,
       bank_tracking_code: transaction.bank_tracking_code ?? null,
-      original_request_closed: Boolean(transaction.closed_at && transaction.closed_at <= now),
+      original_request_closed: cancelled || Boolean(transaction.closed_at && transaction.closed_at <= now),
       no_outstanding_payment: !transaction.paid_at && !transaction.verified_at,
     }
   }
