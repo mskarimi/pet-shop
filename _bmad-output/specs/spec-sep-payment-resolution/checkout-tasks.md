@@ -112,3 +112,11 @@ The isolated implementation run passed 4 of 4 HTTP tests and 2 of 2 Chrome tests
 The Backend release `3f49cd0` was deployed to production. Migration `20261217000001` completed and the Backend health endpoint returned HTTP 200. Storefront and CMS retained their existing releases.
 
 For ORDER-18 and ORDER-19, a read-only check of the existing canceled SEP order #1 in Medusa Admin confirmed that Payments retained the original **Captured** payment of 11,000 IRR, hid the native **Refund** action, and displayed **Refunded to customer wallet** for 11,000 IRR with status **Completed**. ORDER-20 was included in the release. Wallet-paid cancellation remains verified by the isolated tests above. This production check used an existing settlement and initiated no payment or refund.
+
+## SEP checkout return session recovery
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-25 | Recover the customer session in the Storefront checkout result after a cross-site SEP return. | Recheck the session once from the loaded result page before showing the sign-in state or fetching protected result data. Preserve Strict cookie attributes and owner checks. In isolated Chrome with distinct sites, verify that a signed-in customer returns through the checkout callback and sees their session and result without signing in again. Cover an expired session, a guest, and a different customer's result. Verify that session recovery makes no payment mutation and requires no manual reload. |
+
+ORDER-25 is complete in isolation. Chrome passed 6 of 6 checkout cases, including cross-site return without reload, guest and invalid sessions, transient failure recovery, owner isolation, and logout during recovery.

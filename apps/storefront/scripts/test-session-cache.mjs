@@ -22,7 +22,9 @@ const {
   classifyCustomerBridgeAuthState,
   clearSessionQueryCache,
   executeCustomerLogout,
+  fetchCustomerSessionWithEpoch,
   getSessionCacheEpoch,
+  isAuthenticatedCustomer,
   isCurrentSessionCacheEpoch,
   runWithSessionEpoch,
   subscribeSessionCacheEpoch,
@@ -657,6 +659,15 @@ test("static Next.js, public catalog, and cache separation contracts hold", () =
     cookiesSource,
     /_medusa_cache_id|CACHE_TAGS|revalidateCacheTag|getCacheTag|getCacheOptions/,
   )
+  assert.match(cookiesSource, /sameSite:\s*"strict"/)
+  assert.match(cookiesSource, /httpOnly:\s*true/)
+  assert.match(cookiesSource, /secure:\s*process\.env\.NODE_ENV === "production"/)
+
+  const paymentResultPageSource = readFileSync(
+    new URL("../src/app/(main)/payment-result/page.tsx", import.meta.url),
+    "utf8",
+  )
+  assert.doesNotMatch(paymentResultPageSource, /getAuthHeaders|redirect\(/)
 
   const publicCatalogFiles = [
     "../src/views/home/index.tsx",
@@ -701,7 +712,11 @@ test("static Next.js, public catalog, and cache separation contracts hold", () =
   )
   assert.match(paymentResultHookSource, /useIsSessionActiveForId/)
   assert.match(paymentResultHookSource, /runWithSessionEpoch/)
-  assert.match(paymentResultHookSource, /if \(!isSessionActive \|\| \(requiresCustomer && customer === null\)\)/)
+  assert.match(paymentResultHookSource, /isAuthenticatedCustomer\(customer\)/)
+  assert.match(
+    paymentResultHookSource,
+    /if \(\s*!isEnabled \|\|\s*!isSessionActive \|\|\s*\(requiresCustomer && !isAuthenticated\)/,
+  )
 
   const walletHookSource = readFileSync(
     new URL("../src/queries/wallet.ts", import.meta.url),
@@ -709,7 +724,11 @@ test("static Next.js, public catalog, and cache separation contracts hold", () =
   )
   assert.match(walletHookSource, /useIsSessionActiveForId/)
   assert.match(walletHookSource, /runWithSessionEpoch/)
-  assert.match(walletHookSource, /if \(!isSessionActive \|\| customer === null\)/)
+  assert.match(walletHookSource, /isAuthenticatedCustomer\(customer\)/)
+  assert.match(
+    walletHookSource,
+    /if \(!isEnabled \|\| !isSessionActive \|\| !isAuthenticated\)/,
+  )
 
   for (const callerPath of [
     "../src/modules/account/components/account-nav/index.tsx",
@@ -925,4 +944,114 @@ test("regular cart pricing refresh invalidates fresh unmounted checkout cache, r
     total: 50_000,
   })
   assert.equal(queryClient.getQueryState(queryKeys.carts.checkout)?.isInvalidated, false)
+})
+
+test("isAuthenticatedCustomer rejects null, undefined, and malformed objects without a customer ID", () => {
+  assert.equal(isAuthenticatedCustomer(undefined), false)
+  assert.equal(isAuthenticatedCustomer(null), false)
+  assert.equal(isAuthenticatedCustomer({}), false)
+  assert.equal(isAuthenticatedCustomer({ id: "" }), false)
+  assert.equal(isAuthenticatedCustomer({ id: null }), false)
+  assert.equal(isAuthenticatedCustomer({ id: "cus_A" }), true)
+})
+
+test("fetchCustomerSessionWithEpoch distinguishes 200, 401, transient failures, and logout epoch cancellation", async () => {
+  // 1. Valid 200 response resolves customer
+  {
+    const queryClient = createTestClient()
+    const customer = await queryClient.fetchQuery({
+      queryKey: queryKeys.customers.me,
+      retry: false,
+      queryFn: ({ client, signal }) =>
+        fetchCustomerSessionWithEpoch({
+          queryClient: client,
+          signal,
+          retrieveMeFromBridge: async () => ({
+            customer: { id: "cus_A", first_name: "Ali" },
+          }),
+        }),
+    })
+    assert.deepEqual(customer, { id: "cus_A", first_name: "Ali" })
+  }
+
+  // 2. Definitive 401 resolves null (guest/expired)
+  {
+    const queryClient = createTestClient()
+    const customer = await queryClient.fetchQuery({
+      queryKey: queryKeys.customers.me,
+      retry: false,
+      queryFn: ({ client, signal }) =>
+        fetchCustomerSessionWithEpoch({
+          queryClient: client,
+          signal,
+          retrieveMeFromBridge: async () => {
+            throw new ApiError("Unauthenticated", { status: 401 })
+          },
+        }),
+    })
+    assert.equal(customer, null)
+  }
+
+  // 3. Transient 502/503/504/network/timeout/malformed failures reject (never coerced to null)
+  for (const failure of [
+    () => {
+      throw new ApiError("Bad gateway", { status: 502 })
+    },
+    () => {
+      throw new ApiError("Service unavailable", { status: 503 })
+    },
+    () => {
+      throw new ApiError("Gateway timeout", { status: 504 })
+    },
+    () => {
+      throw new ApiError("Client timeout", { code: "ECONNABORTED" })
+    },
+    () => ({ customer: null }),
+    () => ({ customer: { id: "" } }),
+  ]) {
+    const queryClient = createTestClient()
+    await assert.rejects(
+      queryClient.fetchQuery({
+        queryKey: queryKeys.customers.me,
+        retry: false,
+        queryFn: ({ client, signal }) =>
+          fetchCustomerSessionWithEpoch({
+            queryClient: client,
+            signal,
+            retrieveMeFromBridge: async () => failure(),
+          }),
+      }),
+    )
+    assert.equal(queryClient.getQueryData(queryKeys.customers.me), undefined)
+  }
+
+  // 4. Logout during in-flight 200 or 503 cancels stale completion and keeps customers.me === null
+  for (const outcome of ["resolve_200", "reject_503"]) {
+    const queryClient = createTestClient()
+    let finishBridge
+    const bridgePromise = queryClient.fetchQuery({
+      queryKey: queryKeys.customers.me,
+      retry: false,
+      queryFn: ({ client, signal }) =>
+        fetchCustomerSessionWithEpoch({
+          queryClient: client,
+          signal,
+          retrieveMeFromBridge: () =>
+            new Promise((resolve, reject) => {
+              finishBridge = () => {
+                if (outcome === "resolve_200") {
+                  resolve({ customer: { id: "cus_A" } })
+                } else {
+                  reject(new ApiError("Upstream 503", { status: 503 }))
+                }
+              }
+            }),
+        }),
+    })
+
+    await clearSessionQueryCache(queryClient)
+    finishBridge()
+    await assert.rejects(bridgePromise, (err) => isCancelledError(err))
+    assert.equal(queryClient.getQueryData(queryKeys.customers.me), null)
+  }
 })

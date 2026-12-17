@@ -1,4 +1,8 @@
-import { CancelledError, type QueryClient } from "@tanstack/react-query"
+import {
+  CancelledError,
+  isCancelledError,
+  type QueryClient,
+} from "@tanstack/react-query"
 
 import { ApiError } from "../lib/api/errors"
 import { clearAllSepIdempotencyKeys } from "../views/wallet/utils/sep-idempotency"
@@ -60,6 +64,16 @@ export const subscribeSessionCacheEpoch = (
 }
 
 /**
+ * Checks that a customer payload represents a resolved, authenticated customer.
+ */
+export const isAuthenticatedCustomer = <
+  TCustomer extends { id?: string | null },
+>(
+  customer: TCustomer | null | undefined,
+): customer is TCustomer =>
+  Boolean(customer && typeof customer.id === "string" && customer.id.length > 0)
+
+/**
  * Runs an async query task under the current session epoch and discards stale completions.
  */
 export const runWithSessionEpoch = async <TResult>(
@@ -67,14 +81,70 @@ export const runWithSessionEpoch = async <TResult>(
   task: () => Promise<TResult>,
 ): Promise<TResult> => {
   const capturedEpoch = getSessionCacheEpoch(queryClient)
-  const result = await task()
 
-  if (!isCurrentSessionCacheEpoch(queryClient, capturedEpoch)) {
-    throw new CancelledError({ silent: true })
+  try {
+    const result = await task()
+
+    if (!isCurrentSessionCacheEpoch(queryClient, capturedEpoch)) {
+      throw new CancelledError({ silent: true })
+    }
+
+    return result
+  } catch (error) {
+    if (!isCurrentSessionCacheEpoch(queryClient, capturedEpoch)) {
+      throw new CancelledError({ silent: true })
+    }
+
+    throw error
   }
-
-  return result
 }
+
+type FetchCustomerSessionParams<TCustomer extends { id?: string | null }> = {
+  queryClient: QueryClient
+  retrieveMeFromBridge: () => Promise<
+    { customer?: TCustomer | null } | null | undefined
+  >
+  signal?: AbortSignal
+}
+
+/**
+ * Fetches the active customer from the same-origin session bridge under the
+ * current session epoch, mapping HTTP 401 to null while propagating transient failures.
+ */
+export const fetchCustomerSessionWithEpoch = async <
+  TCustomer extends { id?: string | null },
+>({
+  queryClient,
+  retrieveMeFromBridge,
+  signal,
+}: FetchCustomerSessionParams<TCustomer>): Promise<TCustomer | null> =>
+  runWithSessionEpoch(queryClient, async () => {
+    try {
+      const response = await retrieveMeFromBridge()
+
+      if (
+        response &&
+        typeof response === "object" &&
+        isAuthenticatedCustomer(response.customer)
+      ) {
+        return response.customer
+      }
+
+      throw new ApiError("Invalid customer session response", {
+        code: "invalid_customer_session",
+      })
+    } catch (error) {
+      if (isCancelledError(error) || signal?.aborted) {
+        throw error
+      }
+
+      if (error instanceof ApiError && error.status === 401) {
+        return null
+      }
+
+      throw error
+    }
+  })
 
 /**
  * Invalidates the active session epoch, cancels and removes session queries,

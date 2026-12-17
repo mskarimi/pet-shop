@@ -904,6 +904,13 @@
     "goHome": "بازگشت به صفحه اصلی",
     "retry": "بررسی دوباره",
     "loading": "در حال دریافت نتیجه پرداخت...",
+    "sessionSignInTitle": "ورود به حساب کاربری",
+    "sessionSignInDescription": "برای مشاهده نتیجه پرداخت، لطفاً دوباره وارد حساب کاربری خود شوید.",
+    "walletSessionSignInDescription": "برای مشاهده نتیجه شارژ کیف پول، لطفاً دوباره وارد حساب کاربری خود شوید.",
+    "signInAction": "ورود به حساب کاربری",
+    "sessionCheckErrorTitle": "خطا در بررسی نشست کاربری",
+    "sessionCheckErrorDescription": "امکان بررسی وضعیت ورود به حساب کاربری در این لحظه وجود نداشت. لطفاً دوباره تلاش کنید.",
+    "sessionRetryAction": "تلاش دوباره",
     "statusValues": {
       "success": "موفق",
       "failed": "ناموفق",

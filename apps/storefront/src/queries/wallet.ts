@@ -17,7 +17,7 @@ import {
   retrieveWalletTopUp,
 } from "@lib/data/wallet"
 
-import { useCustomerAuthState } from "./customers"
+import { isAuthenticatedCustomer, useCustomerAuthState } from "./customers"
 import { queryKeys } from "./keys"
 import {
   getSessionCacheEpoch,
@@ -72,17 +72,22 @@ export const useWalletTransactionsQuery = (offset = 0) =>
     placeholderData: keepPreviousData,
   })
 
-export const useWalletTopUpStatusQuery = (id?: string | null) => {
+export const useWalletTopUpStatusQuery = (
+  id?: string | null,
+  options?: { enabled?: boolean },
+) => {
   const customer = useCustomerAuthState()
   const isSessionActive = useIsSessionActiveForId(id)
+  const isAuthenticated = isAuthenticatedCustomer(customer)
+  const isEnabled = options?.enabled ?? true
 
   return useQuery({
     queryKey: queryKeys.wallet.topUp(id ?? undefined),
     queryFn: ({ client }) =>
       runWithSessionEpoch(client, () => retrieveWalletTopUp(id ?? "")),
-    enabled: Boolean(id) && isSessionActive && customer !== null,
+    enabled: isEnabled && Boolean(id) && isSessionActive && isAuthenticated,
     refetchInterval: (query) => {
-      if (!isSessionActive || customer === null) {
+      if (!isEnabled || !isSessionActive || !isAuthenticated) {
         return false
       }
 

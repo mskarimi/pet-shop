@@ -1,7 +1,4 @@
 import { Metadata } from "next"
-import { redirect } from "next/navigation"
-
-import { getAuthHeaders } from "@lib/data/cookies"
 
 import { t } from "@lib/i18n"
 import { PaymentResultView } from "@views/payment-result"
@@ -50,10 +47,6 @@ export default async function PaymentResultPage({
     firstParam(params.payment_type) ??
     firstParam(params.flow)
   const isWalletTopUp = resultType ? WALLET_TOP_UP_TYPES.has(resultType) : false
-  if (!isWalletTopUp && resultId?.startsWith("ckad_") && !(await getAuthHeaders()).authorization) {
-    const callback = `/payment-result?result_id=${encodeURIComponent(resultId)}`
-    redirect(`/account?callbackUrl=${encodeURIComponent(callback)}`)
-  }
   const walletTopUpId =
     firstParam(params.top_up_id) ??
     firstParam(params.topUpId) ??

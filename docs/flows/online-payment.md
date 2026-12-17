@@ -128,3 +128,13 @@ The transport tests use synthetic responses. **SEP-01 remains open.** Keep `SEP_
 8. Obtain the documented recovery procedure when creation reached Jibimo but the response was lost. Require the supported merchant reference or idempotency key, matching scope and retention window, lookup/replay semantics and a fixture proving that recovery identifies the original transaction without creating another payable link. For a no-match or closed result, require an authoritative statement that no outstanding payment or payable link remains for the exact request. Supply the request time, merchant/terminal, amount/currency, and provider-recognized request identifier through the approved support channel. Keep the reservation held until both facts are proven.
 
 Keep exact transaction IDs and terminal values in the restricted evidence record. Use consistent aliases in shared fixtures and reports. Record merchant confirmation and fixture references without API keys, authorization headers, payable links, card data, customer identifiers, or raw bodies containing them. [Jibimo IPG documentation](https://docs.jibimo.com/#ipg)
+
+## customer session recovery after SEP return
+
+The Storefront sets its customer JWT and cart cookies to SameSite=Strict. Both SEP callbacks redirect to the Storefront payment-result page. A cross-site return can omit the cookies even when the browser still holds them.
+
+An isolated Chrome reproduction used a synthetic Storefront at localhost and a synthetic gateway at 127.0.0.1. Both checkout and wallet callback redirect chains omitted both Strict cookies on the initial result request. An immediate reload also omitted them in this run. A subsequent same-origin fetch from the loaded result page sent both cookies. A Lax auth-cookie control sent the auth cookie on the initial GET in both flows. The reproduction used synthetic cookies and mocked redirect routes to test browser behavior.
+
+The implementation uses a bounded same-origin session recheck after the result page loads, using the existing authenticated Storefront session read and React Query state. Preserve Strict, HttpOnly, and Secure cookie settings, result ownership checks, and server-only credentials. Wait for the session recheck before presenting an anonymous state or fetching owner-only result data. An absent, expired, or invalid session must still resolve to the normal sign-in state. The recheck must not initiate or settle payments.
+
+Implementation verification passed all 13 Chrome cases on the actual Next.js Storefront with localhost and 127.0.0.1 as distinct browser sites and synthetic gateway and Backend fixtures. Six cases covered checkout and seven covered wallet top-up. No cases failed or were skipped.

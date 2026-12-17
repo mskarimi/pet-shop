@@ -1,13 +1,11 @@
 "use client"
 
 import {
-  isCancelledError,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
 
-import { ApiError } from "@lib/api"
 import { customerService } from "@lib/api/services/customers"
 import { signout } from "@lib/data/customer"
 
@@ -15,8 +13,11 @@ import { queryKeys } from "./keys"
 import {
   classifyCustomerBridgeAuthState,
   executeCustomerLogout,
-  runWithSessionEpoch,
+  fetchCustomerSessionWithEpoch,
+  isAuthenticatedCustomer,
 } from "./session-cache"
+
+export { isAuthenticatedCustomer }
 
 let logoutPromise: Promise<void> | null = null
 
@@ -36,27 +37,13 @@ const checkLogoutAuthState = () =>
 export const useCustomerQuery = () =>
   useQuery({
     queryKey: queryKeys.customers.me,
+    retry: false,
     queryFn: ({ client, signal }) =>
-      runWithSessionEpoch(client, () =>
-        customerService
-          .retrieveMeFromBridge({ signal })
-          .then(({ customer }) => customer)
-          .catch((error) => {
-            if (isCancelledError(error) || signal.aborted) {
-              throw error
-            }
-
-            if (error instanceof ApiError && error.status === 401) {
-              return null
-            }
-
-            if (client.getQueryData(queryKeys.customers.me)) {
-              throw error
-            }
-
-            return null
-          }),
-      ),
+      fetchCustomerSessionWithEpoch({
+        queryClient: client,
+        retrieveMeFromBridge: () => customerService.retrieveMeFromBridge({ signal }),
+        signal,
+      }),
   })
 
 export const useCustomerAuthState = () => {

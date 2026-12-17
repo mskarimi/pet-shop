@@ -15,8 +15,10 @@ import { normalizeWalletTopUpHistoryStatus } from "@views/wallet/utils/top-up-hi
 import { useQueryClient } from "@tanstack/react-query"
 
 import { PaymentResultCard } from "./components/payment-result-card"
+import { PaymentResultSessionCard } from "./components/payment-result-session-card"
 import { WalletTopUpResultCard } from "./components/wallet-top-up-result-card"
 import { usePaymentResultQuery } from "./services/use-payment-result"
+import { usePaymentResultSessionRecovery } from "./services/use-payment-result-session"
 
 import type { PaymentResultStatus } from "./types"
 
@@ -51,9 +53,32 @@ export function PaymentResultView({
 }: PaymentResultViewProps) {
   const { t } = useTranslate()
   const queryClient = useQueryClient()
-  const query = usePaymentResultQuery(walletTopUpMode ? undefined : resultId)
+  const isProtectedCheckoutResult =
+    !walletTopUpMode && Boolean(resultId?.startsWith("ckad_"))
+  const isProtectedWalletTopUpResult =
+    walletTopUpMode && Boolean(walletTopUpId)
+  const requiresCustomerSession =
+    isProtectedCheckoutResult || isProtectedWalletTopUpResult
+  const protectedTargetId = isProtectedWalletTopUpResult
+    ? walletTopUpId
+    : isProtectedCheckoutResult
+      ? resultId
+      : undefined
+  const sessionRecovery = usePaymentResultSessionRecovery({
+    requiresAuth: requiresCustomerSession,
+    targetId: protectedTargetId,
+  })
+  const query = usePaymentResultQuery(walletTopUpMode ? undefined : resultId, {
+    enabled:
+      !isProtectedCheckoutResult || sessionRecovery.status === "authenticated",
+  })
   const walletTopUpQuery = useWalletTopUpStatusQuery(
     walletTopUpMode ? walletTopUpId : undefined,
+    {
+      enabled:
+        !isProtectedWalletTopUpResult ||
+        sessionRecovery.status === "authenticated",
+    },
   )
   const clearedResultIdRef = useRef<string | null>(null)
   const invalidatedWalletTopUpOutcomeRef = useRef<string | null>(null)
@@ -90,6 +115,10 @@ export function PaymentResultView({
   )
 
   useEffect(() => {
+    if (sessionRecovery.status !== "authenticated") {
+      return
+    }
+
     const topUp = walletTopUpQuery.data?.top_up
 
     if (!walletTopUpMode || !topUp?.id) {
@@ -120,13 +149,21 @@ export function PaymentResultView({
     }
 
     void queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUpsAll })
-  }, [queryClient, walletTopUpMode, walletTopUpQuery.data?.top_up])
+  }, [
+    queryClient,
+    sessionRecovery.status,
+    walletTopUpMode,
+    walletTopUpQuery.data?.top_up,
+  ])
 
   useEffect(() => {
     const payment = query.data?.payment
     const orderId = payment?.order_id?.trim()
+    const canClearConfirmedCart =
+      !isProtectedCheckoutResult || sessionRecovery.status === "authenticated"
     const shouldClearCart =
       !walletTopUpMode &&
+      canClearConfirmedCart &&
       query.data?.status === "success" &&
       Boolean(orderId) &&
       Boolean(resultId)
@@ -156,14 +193,75 @@ export function PaymentResultView({
         clearedResultIdRef.current = null
       })
   }, [
+    isProtectedCheckoutResult,
     query.data?.payment,
     query.data?.status,
     queryClient,
     resultId,
+    sessionRecovery.status,
     walletTopUpMode,
   ])
 
+  const renderSessionGateShell = (content: React.ReactNode) => (
+    <main className="min-h-[70vh] bg-slate-50 px-4 py-10 small:py-16" dir="rtl">
+      <div className="mx-auto max-w-2xl">{content}</div>
+    </main>
+  )
+
+  const renderSessionGate = ({
+    signInDescription,
+    callbackPath,
+  }: {
+    signInDescription: string
+    callbackPath: string
+  }) => {
+    if (sessionRecovery.status === "unauthenticated") {
+      return renderSessionGateShell(
+        <PaymentResultSessionCard
+          mode="sign_in"
+          title={t("paymentResult.sessionSignInTitle")}
+          description={signInDescription}
+          actionLabel={t("paymentResult.signInAction")}
+          homeLabel={t("paymentResult.goHome")}
+          signInHref={`/account?callbackUrl=${encodeURIComponent(callbackPath)}`}
+        />,
+      )
+    }
+
+    if (sessionRecovery.status === "error") {
+      return renderSessionGateShell(
+        <PaymentResultSessionCard
+          mode="error"
+          title={t("paymentResult.sessionCheckErrorTitle")}
+          description={t("paymentResult.sessionCheckErrorDescription")}
+          actionLabel={t("paymentResult.sessionRetryAction")}
+          homeLabel={t("paymentResult.goHome")}
+          isRetrying={sessionRecovery.isRetrying}
+          onRetry={sessionRecovery.retry}
+        />,
+      )
+    }
+
+    return null
+  }
+
   if (walletTopUpMode) {
+    if (isProtectedWalletTopUpResult && walletTopUpId) {
+      if (sessionRecovery.status === "checking") {
+        return renderSessionGateShell(
+          <WalletTopUpResultCard status="unknown" isLoading />,
+        )
+      }
+
+      const gate = renderSessionGate({
+        signInDescription: t("paymentResult.walletSessionSignInDescription"),
+        callbackPath: `/payment-result?type=wallet_top_up&top_up_id=${encodeURIComponent(walletTopUpId)}`,
+      })
+      if (gate) {
+        return gate
+      }
+    }
+
     const topUp = walletTopUpQuery.data?.top_up
     const status = walletTopUpId
       ? walletTopUpQuery.isError
@@ -269,6 +367,32 @@ export function PaymentResultView({
         </div>
       </main>
     )
+  }
+
+  if (isProtectedCheckoutResult && resultId) {
+    if (sessionRecovery.status === "checking") {
+      return (
+        <main
+          className="min-h-[70vh] bg-slate-50 px-4 py-10 small:py-16"
+          dir="rtl"
+        >
+          <div className="mx-auto max-w-2xl rounded-[2rem] bg-white p-8 text-center shadow-xl shadow-slate-200/70 ring-1 ring-slate-100">
+            <div className="mx-auto mb-5 h-16 w-16 animate-pulse rounded-full bg-slate-100" />
+            <p className="text-base font-black text-slate-700">
+              {t("paymentResult.loading")}
+            </p>
+          </div>
+        </main>
+      )
+    }
+
+    const gate = renderSessionGate({
+      signInDescription: t("paymentResult.sessionSignInDescription"),
+      callbackPath: `/payment-result?result_id=${encodeURIComponent(resultId)}`,
+    })
+    if (gate) {
+      return gate
+    }
   }
 
   if (query.isPending) {

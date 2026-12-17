@@ -162,3 +162,13 @@ Production smoke test for `5795c87` confirmed both lists and their separate pagi
 Backend and Storefront builds passed. The isolated Storefront build encountered category upstream errors and completed using its fallback. Backend unit tests passed 267 of 267. The preceding targeted wallet run passed 23 of 23, including three Chrome cases. Storefront lint and TypeScript checks passed in that run.
 
 The isolated SEP regression passed all 141 tests across seven suites with Chrome enabled, with zero failures or skips. The checkout callback ownership and overlap case and both wallet callback settlement cases passed with their original assertions and timeouts. An OpenAPI development backend had consumed test callback events from the same Redis queue with SEP fixtures disabled. Stop any development backend sharing the SEP integration Redis database before starting the suite.
+
+## SEP wallet return session recovery
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| TOPUP-27 | Apply and verify shared Storefront session recovery on the SEP wallet result. Depends on ORDER-25 for the shared session behavior. | In isolated Chrome with distinct sites, verify that a signed-in customer returns through the wallet callback and sees their session and their successful or canceled top-up result without signing in again. Cover an expired session, a guest, and attempts owned by another customer. Preserve Strict cookie attributes, wallet callback isolation, and owner checks. Verify that viewing the result or recovering the session creates no extra payment or ledger credit. |
+
+See the [SEP return session recovery specification](../../../docs/flows/online-payment.md#customer-session-recovery-after-sep-return).
+
+TOPUP-27 is complete in isolation. Chrome passed 7 of 7 wallet cases, including successful and canceled returns, guest and invalid sessions, transient failure recovery, owner isolation, and logout during recovery.
