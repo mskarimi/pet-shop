@@ -88,6 +88,8 @@ In Wallet Top-ups, run **Recheck gateway** against the original transaction. The
 
 **Customer top-up history.** The wallet transaction list reads posted ledger entries. A cancelled top-up is recorded as a payment attempt and creates no ledger entry. The wallet page displays a dedicated **Wallet Top-up History** section using the existing authenticated `GET /store/wallet/top-ups` endpoint. The section shows each attempt once, including cancelled attempts. A successful top-up can appear in both sections. Its attempt shows the payment outcome and its ledger entry shows the posted credit. See [TOPUP-21 through TOPUP-23](../../_bmad-output/specs/spec-sep-payment-resolution/wallet-top-up-tasks.md#customer-top-up-history-acceptance-record).
 
+**Wallet list pagination.** Display financial transactions first and top-up history second, each with independent 10-row pagination and no introductory text under the heading. Both lists use `created_at DESC, id DESC` ordering. The top-up history API always returns a paginated response and defaults to `limit=20` and `offset=0`. See [TOPUP-24 through TOPUP-26](../../_bmad-output/specs/spec-sep-payment-resolution/wallet-top-up-tasks.md#wallet-pagination-acceptance-record).
+
 | Condition | Store response behavior |
 | --- | --- |
 | Valid link persisted and issuance permitted | Return the authorized attempt and the validated redirect. The Storefront redirects only from this response. |

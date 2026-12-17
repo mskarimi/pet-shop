@@ -177,7 +177,7 @@ export function WalletTopUpForm() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.wallet.storeCreditAccounts,
       }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUpsAll }),
       queryClient.invalidateQueries({
         queryKey: queryKeys.wallet.transactionsAll,
       }),

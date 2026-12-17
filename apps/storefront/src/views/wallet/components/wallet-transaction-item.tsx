@@ -33,7 +33,12 @@ export const WalletTransactionItem = memo(function WalletTransactionItem({
   const isDebit = transaction.direction === "debit"
 
   return (
-    <article className="grid gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 small:grid-cols-[minmax(0,1fr)_auto] small:items-center small:gap-4">
+    <article
+      data-testid="wallet-transaction-item"
+      data-transaction-id={transaction.id}
+      data-transaction-type={transaction.type}
+      className="grid gap-2 rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3 small:grid-cols-[minmax(0,1fr)_auto] small:items-center small:gap-4"
+    >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="text-sm font-black text-slate-950 small:text-base">

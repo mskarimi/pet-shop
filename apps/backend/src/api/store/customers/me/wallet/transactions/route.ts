@@ -75,7 +75,11 @@ export async function GET(
       "created_at",
     ],
     filters: { account_id: accountIds },
-    pagination: { skip: offset, take: limit, order: { created_at: "DESC" } },
+    pagination: {
+      skip: offset,
+      take: limit,
+      order: { created_at: "DESC", id: "DESC" },
+    },
   });
   const transactions = data as StoreCreditTransaction[];
   const topUpTransactionIds = transactions

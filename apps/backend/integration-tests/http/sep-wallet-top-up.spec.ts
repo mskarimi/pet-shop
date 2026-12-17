@@ -3093,18 +3093,24 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     })
     expect(unauth.status).toBe(401)
 
-    // 2. Empty customer list returns 200 { top_ups: [] } with Cache-Control: no-store (never 403/404).
+    // 2. Empty customer list returns 200 { top_ups: [], count: 0, limit: 20, offset: 0 } with Cache-Control: no-store (never 403/404).
     const emptyCustomer = await createCustomer()
     const emptyRes = await storeFetch("/store/wallet/top-ups", emptyCustomer.token)
     expect(emptyRes.status).toBe(200)
     expect(emptyRes.headers.get("cache-control")).toBe("no-store")
-    expect(await emptyRes.json()).toEqual({ top_ups: [] })
+    expect(await emptyRes.json()).toEqual({ top_ups: [], count: 0, limit: 20, offset: 0 })
+
+    // Invalid pagination query parameters return HTTP 400.
+    for (const badQuery of ["?limit=0", "?limit=101", "?offset=-1", "?limit=abc", "?offset=1.5"]) {
+      const badRes = await storeFetch(`/store/wallet/top-ups${badQuery}`, emptyCustomer.token)
+      expect(badRes.status).toBe(400)
+    }
 
     // Detail endpoint preserves 404 for missing ID and 403 for another customer's attempt.
     const missingDetail = await storeFetch("/store/wallet/top-up/wtu_nonexistent_999", emptyCustomer.token)
     expect(missingDetail.status).toBe(404)
 
-    // 3. Recent-50 limit, deterministic (created_at DESC, id DESC) ordering, customer isolation, and safe projection.
+    // 3. Paginated top-up history (default limit=20, offset=0), deterministic (created_at DESC, id DESC) ordering across page boundaries, isolation, and safe projection.
     const owner = await createCustomer()
     const other = await createCustomer()
 
@@ -3128,7 +3134,8 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
     const createdRows: Array<{ id: string; createdAt: Date }> = []
     const histRun = randomUUID().replace(/-/g, "").slice(0, 8)
     const baseMs = Date.UTC(2026, 11, 16, 10, 0, 0)
-    const tiedDate = new Date(Date.UTC(2026, 11, 16, 12, 0, 0))
+    const tiedTopDate = new Date(Date.UTC(2026, 11, 16, 12, 0, 0))
+    const tiedBoundaryDate = new Date(baseMs + 44 * 1_000)
 
     for (let i = 0; i < 55; i++) {
       const row = await topUps.createWalletTopUps({
@@ -3149,33 +3156,47 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         issuance_claim_token: `claim_secret_${i}`,
         idempotency_key: `idem_secret_${i}`,
       })
-      const createdAt = i >= 52 ? tiedDate : new Date(baseMs + i * 1_000)
+      // Create tied timestamps both at the top (i >= 52) and straddling the offset=10 page boundary (i in [43..46]).
+      const createdAt =
+        i >= 52
+          ? tiedTopDate
+          : i >= 43 && i <= 46
+            ? tiedBoundaryDate
+            : new Date(baseMs + i * 1_000)
       await pg.raw('UPDATE "wallet_top_up" SET "created_at" = ? WHERE "id" = ?', [createdAt.toISOString(), row.id])
       createdRows.push({ id: row.id, createdAt })
     }
 
-    const expectedTop50Ids = [...createdRows]
+    const expectedOrderedIds = [...createdRows]
       .sort((a, b) => {
         const timeDiff = b.createdAt.getTime() - a.createdAt.getTime()
         if (timeDiff !== 0) return timeDiff
         return b.id.localeCompare(a.id)
       })
-      .slice(0, 50)
       .map((entry) => entry.id)
 
+    // Default page without query parameters -> limit=20, offset=0, count=55.
     const historyRes1 = await storeFetch("/store/wallet/top-ups", owner.token)
     expect(historyRes1.status).toBe(200)
     expect(historyRes1.headers.get("cache-control")).toBe("no-store")
-    const historyBody1 = (await historyRes1.json()) as { top_ups: Array<Record<string, unknown>> }
-    expect(historyBody1.top_ups).toHaveLength(50)
-    expect(historyBody1.top_ups.map((row) => row.id)).toEqual(expectedTop50Ids)
-    // Verify the 3 tied-timestamp rows are strictly ordered by id DESC.
+    const historyBody1 = (await historyRes1.json()) as {
+      top_ups: Array<Record<string, unknown>>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(historyBody1.count).toBe(55)
+    expect(historyBody1.limit).toBe(20)
+    expect(historyBody1.offset).toBe(0)
+    expect(historyBody1.top_ups).toHaveLength(20)
+    expect(historyBody1.top_ups.map((row) => row.id)).toEqual(expectedOrderedIds.slice(0, 20))
+    // Verify the 3 top tied-timestamp rows are strictly ordered by id DESC.
     const tiedIdsReturned = historyBody1.top_ups.slice(0, 3).map((row) => String(row.id))
     expect(tiedIdsReturned).toEqual([...tiedIdsReturned].sort((a, b) => b.localeCompare(a)))
     // Customer isolation: never includes other customer's attempt.
     expect(historyBody1.top_ups.some((row) => row.id === otherRow.id || row.customer_id === other.id)).toBe(false)
     // One row per attempt (no duplicate IDs).
-    expect(new Set(historyBody1.top_ups.map((row) => row.id)).size).toBe(50)
+    expect(new Set(historyBody1.top_ups.map((row) => row.id)).size).toBe(20)
     // Exact allowlisted Store projection keys; no payable URLs, raw provider payloads, internal review data, or secrets.
     const expectedAllowedKeys = [
       "amount",
@@ -3202,13 +3223,124 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
       expect(row).not.toHaveProperty("idempotency_key")
     }
 
+    // Supplying only `limit` defaults `offset` to 0; equal timestamps straddling offset=10 preserve id DESC order across pages.
+    const onlyLimitPage1 = (await (await storeFetch("/store/wallet/top-ups?limit=10", owner.token)).json()) as {
+      top_ups: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(onlyLimitPage1).toMatchObject({ count: 55, limit: 10, offset: 0 })
+    expect(onlyLimitPage1.top_ups.map((r) => r.id)).toEqual(expectedOrderedIds.slice(0, 10))
+
+    const topUpPage2 = (await (await storeFetch("/store/wallet/top-ups?limit=10&offset=10", owner.token)).json()) as {
+      top_ups: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(topUpPage2).toMatchObject({ count: 55, limit: 10, offset: 10 })
+    expect(topUpPage2.top_ups.map((r) => r.id)).toEqual(expectedOrderedIds.slice(10, 20))
+    const boundaryTopUpIds = [...onlyLimitPage1.top_ups.slice(8, 10), ...topUpPage2.top_ups.slice(0, 2)].map((r) => r.id)
+    expect(boundaryTopUpIds).toEqual(expectedOrderedIds.slice(8, 12))
+    expect(boundaryTopUpIds).toEqual([...boundaryTopUpIds].sort((a, b) => b.localeCompare(a)))
+
+    // Supplying only `offset` defaults `limit` to 20.
+    const onlyOffsetRes = (await (await storeFetch("/store/wallet/top-ups?offset=25", owner.token)).json()) as {
+      top_ups: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(onlyOffsetRes).toMatchObject({ count: 55, limit: 20, offset: 25 })
+    expect(onlyOffsetRes.top_ups.map((r) => r.id)).toEqual(expectedOrderedIds.slice(25, 45))
+
+    // Partial final page returns remaining 5 items with full total count.
+    const finalTopUpPage = (await (await storeFetch("/store/wallet/top-ups?limit=10&offset=50", owner.token)).json()) as {
+      top_ups: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(finalTopUpPage).toMatchObject({ count: 55, limit: 10, offset: 50 })
+    expect(finalTopUpPage.top_ups.map((r) => r.id)).toEqual(expectedOrderedIds.slice(50, 55))
+
     // Re-reading history is deterministic and has zero payment/ledger side effects.
     const historyRes2 = await storeFetch("/store/wallet/top-ups", owner.token)
     expect(historyRes2.status).toBe(200)
     expect(((await historyRes2.json()) as { top_ups: Array<{ id: string }> }).top_ups.map((r) => r.id)).toEqual(
-      expectedTop50Ids,
+      expectedOrderedIds.slice(0, 20),
     )
     expect(await storeCredit.listStoreCreditAccounts({ customer_id: owner.id, currency_code: "irr" })).toHaveLength(0)
+
+    // 3b. Financial transactions deterministic ordering (created_at DESC, id DESC) across page boundaries & customer isolation.
+    const txCustomer = await createCustomer()
+    const txOther = await createCustomer()
+    const txWallet = await storeCredit.createStoreCreditAccounts({ customer_id: txCustomer.id, currency_code: "irr" })
+    const txOtherWallet = await storeCredit.createStoreCreditAccounts({ customer_id: txOther.id, currency_code: "irr" })
+    await storeCredit.creditAccounts([
+      { account_id: txOtherWallet.id, amount: 90_000, reference: "wallet_top_up", reference_id: `other_${randomUUID()}` },
+    ])
+
+    const seededTxEntries: Array<{ id: string; createdAt: Date }> = []
+    const txTiedDate = new Date(Date.UTC(2026, 11, 16, 11, 0, 0))
+    for (let i = 0; i < 12; i++) {
+      const refSuffix = `${histRun}_${i}`
+      const isDebit = i % 4 === 1 || i % 4 === 3
+      const created = isDebit
+        ? await storeCredit.debitAccounts([
+            {
+              account_id: txWallet.id,
+              amount: 5_000,
+              reference: i % 4 === 1 ? "cart" : "wallet_top_up_adjustment",
+              reference_id: i % 4 === 1 ? `cart_${refSuffix}` : `adj_${refSuffix}`,
+            },
+          ])
+        : await storeCredit.creditAccounts([
+            {
+              account_id: txWallet.id,
+              amount: 50_000,
+              reference: i % 4 === 0 ? "wallet_top_up" : "order_cancellation",
+              reference_id: i % 4 === 0 ? `wtu_${refSuffix}` : `order_cancellation_refund:ord_${refSuffix}`,
+            },
+          ])
+      const txRow = created[0]
+      const createdAt = i <= 3 ? txTiedDate : new Date(baseMs + i * 1_000)
+      await pg.raw('UPDATE "store_credit_account_transaction" SET "created_at" = ? WHERE "id" = ?', [
+        createdAt.toISOString(),
+        txRow.id,
+      ])
+      seededTxEntries.push({ id: txRow.id, createdAt })
+    }
+
+    const expectedTxIds = [...seededTxEntries]
+      .sort((a, b) => {
+        const timeDiff = b.createdAt.getTime() - a.createdAt.getTime()
+        if (timeDiff !== 0) return timeDiff
+        return b.id.localeCompare(a.id)
+      })
+      .map((entry) => entry.id)
+
+    const txPage1 = (await (await storeFetch("/store/customers/me/wallet/transactions?limit=10&offset=0", txCustomer.token)).json()) as {
+      transactions: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(txPage1).toMatchObject({ count: 12, limit: 10, offset: 0 })
+    expect(txPage1.transactions.map((t) => t.id)).toEqual(expectedTxIds.slice(0, 10))
+
+    const txPage2 = (await (await storeFetch("/store/customers/me/wallet/transactions?limit=10&offset=10", txCustomer.token)).json()) as {
+      transactions: Array<{ id: string }>
+      count: number
+      limit: number
+      offset: number
+    }
+    expect(txPage2).toMatchObject({ count: 12, limit: 10, offset: 10 })
+    expect(txPage2.transactions.map((t) => t.id)).toEqual(expectedTxIds.slice(10, 12))
+    const boundaryTxIds = [...txPage1.transactions.slice(8, 10), ...txPage2.transactions.slice(0, 2)].map((t) => t.id)
+    expect(boundaryTxIds).toEqual(expectedTxIds.slice(8, 12))
+    expect(boundaryTxIds).toEqual([...boundaryTxIds].sort((a, b) => b.localeCompare(a)))
 
     // 4. Synthetic fixture gateway cancellation (status=0/state=-3) persists one cancelled attempt, zero ledger entries, unchanged balance.
     const cancelCustomer = await createCustomer()
@@ -3539,10 +3671,10 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
         const contextErr = await browser.newContext()
         const pageErr = await contextErr.newPage()
         await contextErr.addCookies([{ name: "_medusa_jwt", value: customerA.token, url: origin }])
-        const origListTopUps = topUps.listWalletTopUps.bind(topUps)
+        const origListTopUps = topUps.listAndCountWalletTopUps.bind(topUps)
         let failedHistoryCalls = 0
         const listSpy = jest
-          .spyOn(topUps, "listWalletTopUps")
+          .spyOn(topUps, "listAndCountWalletTopUps")
           .mockImplementation((filters, config) => {
             const isHistoryListCall =
               Boolean(filters) &&
@@ -3576,6 +3708,325 @@ describe("SEP wallet top-up end-to-end and discrepancy review", () => {
           await contextErr.close()
         }
       } finally {
+        await browser.close()
+      }
+    } finally {
+      if (oldStorefrontOrigin === undefined) delete process.env.STOREFRONT_PUBLIC_ORIGIN
+      else process.env.STOREFRONT_PUBLIC_ORIGIN = oldStorefrontOrigin
+      if (storefront.pid) {
+        try {
+          process.kill(-storefront.pid, "SIGTERM")
+        } catch {
+          // Process already exited.
+        }
+        await execFileAsync("pkill", ["-P", String(storefront.pid)]).catch(() => undefined)
+      }
+    }
+  })
+
+  browserTest("verifies independent 10-row pagination, section order, removed intro copy, equal-timestamp ordering, and transaction types in Chrome (TOPUP-25/26)", async () => {
+    const topUps = topUpService()
+    const storeCredit = storeCreditService()
+    const pg = app.container.resolve<{ raw(sql: string, bindings?: unknown[]): Promise<unknown> }>(
+      ContainerRegistrationKeys.PG_CONNECTION,
+    )
+    const customer = await createCustomer()
+    const wallet = await storeCredit.createStoreCreditAccounts({ customer_id: customer.id, currency_code: "irr" })
+    const runTag = randomUUID().replace(/-/g, "").slice(0, 8)
+    const baseMs = Date.UTC(2026, 11, 16, 14, 0, 0)
+    const tiedTxDate = new Date(baseMs)
+    const tiedTopUpDate = new Date(baseMs)
+
+    // Seed 12 financial transactions (wallet_top_up, wallet_payment, order_cancellation_refund, manual_debit).
+    // Indices 0..3 share tiedTxDate so they straddle the 10-row page boundary (rows 9, 10 on page 1; rows 11, 12 on page 2).
+    const txSeeds: Array<{ id: string; createdAt: Date; type: string }> = []
+    for (let i = 0; i < 12; i++) {
+      const mod = i % 4
+      const created =
+        mod === 1 || mod === 3
+          ? await storeCredit.debitAccounts([
+              {
+                account_id: wallet.id,
+                amount: 10_000,
+                reference: mod === 1 ? "cart" : "wallet_top_up_adjustment",
+                reference_id: mod === 1 ? `cart_pg_${runTag}_${i}` : `adj_pg_${runTag}_${i}`,
+              },
+            ])
+          : await storeCredit.creditAccounts([
+              {
+                account_id: wallet.id,
+                amount: 50_000,
+                reference: mod === 0 ? "wallet_top_up" : "order_cancellation",
+                reference_id: mod === 0 ? `wtu_pg_${runTag}_${i}` : `order_cancellation_refund:ord_pg_${runTag}_${i}`,
+              },
+            ])
+      const txRow = created[0]
+      const createdAt = i <= 3 ? tiedTxDate : new Date(baseMs + i * 1_000)
+      await pg.raw('UPDATE "store_credit_account_transaction" SET "created_at" = ? WHERE "id" = ?', [
+        createdAt.toISOString(),
+        txRow.id,
+      ])
+      txSeeds.push({
+        id: txRow.id,
+        createdAt,
+        type:
+          mod === 0
+            ? "wallet_top_up"
+            : mod === 1
+              ? "wallet_payment"
+              : mod === 2
+                ? "order_cancellation_refund"
+                : "manual_debit",
+      })
+    }
+    const expectedTxIds = [...txSeeds]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+      .map((item) => item.id)
+
+    // Seed 13 top-up attempts (including cancelled with no ledger entry, and succeeded with 1 ledger credit).
+    // Indices 1..4 share tiedTopUpDate so they straddle the 10-row page boundary; index 0 is oldest on page 2.
+    const topUpStatuses = ["succeeded", "cancelled", "failed", "pending"] as const
+    const topUpSeeds: Array<{ id: string; createdAt: Date }> = []
+    for (let i = 0; i < 13; i++) {
+      const status = i === 12 ? "succeeded" : topUpStatuses[i % topUpStatuses.length]
+      const row = await topUps.createWalletTopUps({
+        customer_id: customer.id,
+        amount: 20_000 + i * 1_000,
+        currency_code: "irr",
+        gateway: "sep",
+        status,
+        payment_reference: `wtu_br_pg_${runTag}_${i}`,
+        gateway_transaction_id: `sepfx_br_pg_${runTag}_${i}`,
+        store_credit_account_id: i === 12 ? wallet.id : null,
+        store_credit_transaction_id: i === 12 ? txSeeds[8].id : null,
+        failure_reason: status === "cancelled" ? "payment_cancelled" : null,
+      })
+      const createdAt =
+        i === 0
+          ? new Date(baseMs - 10_000)
+          : i >= 1 && i <= 4
+            ? tiedTopUpDate
+            : new Date(baseMs + i * 1_000)
+      await pg.raw('UPDATE "wallet_top_up" SET "created_at" = ? WHERE "id" = ?', [createdAt.toISOString(), row.id])
+      topUpSeeds.push({ id: row.id, createdAt })
+    }
+    const expectedTopUpIds = [...topUpSeeds]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+      .map((item) => item.id)
+
+    const observedTopUpCalls: Array<{ skip?: number; take?: number }> = []
+    const origListAndCount = topUps.listAndCountWalletTopUps.bind(topUps)
+    const topUpListSpy = jest
+      .spyOn(topUps, "listAndCountWalletTopUps")
+      .mockImplementation((filters, config) => {
+        const cfg = (config ?? {}) as { skip?: number; take?: number }
+        observedTopUpCalls.push({ skip: cfg.skip, take: cfg.take })
+        return origListAndCount(filters, config)
+      })
+
+    const probe = createServer()
+    await new Promise<void>((resolve, reject) => {
+      probe.once("error", reject)
+      probe.listen(0, "127.0.0.1", resolve)
+    })
+    const address = probe.address()
+    if (!address || typeof address === "string") throw new Error("No Storefront fixture port")
+    await new Promise<void>((resolve) => probe.close(() => resolve()))
+    const origin = `http://127.0.0.1:${address.port}`
+    const oldStorefrontOrigin = process.env.STOREFRONT_PUBLIC_ORIGIN
+    process.env.STOREFRONT_PUBLIC_ORIGIN = origin
+    const storefront = spawn(
+      "pnpm",
+      ["--dir", "../storefront", "exec", "next", "dev", "-p", String(address.port), "-H", "127.0.0.1"],
+      {
+        detached: true,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          NODE_ENV: "development",
+          MEDUSA_INTERNAL_URL: app.baseUrl,
+          STRAPI_INTERNAL_URL: app.baseUrl,
+          STRAPI_API_TOKEN: "",
+          NEXT_PUBLIC_BASE_URL: origin,
+          NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY: publishableKey,
+        },
+      },
+    )
+
+    try {
+      for (let attempt = 0; ; attempt++) {
+        if (storefront.exitCode !== null || attempt > 60) throw new Error("Fixture Storefront did not start")
+        try {
+          await fetch(`${origin}/account/wallet`, { signal: AbortSignal.timeout(1500) })
+          break
+        } catch {
+          await wait(250)
+        }
+      }
+
+      const { chromium } = require(storefrontBrowser!)
+      const browser = await chromium.launch({ channel: "chrome" })
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      try {
+        await context.addCookies([{ name: "_medusa_jwt", value: customer.token, url: origin }])
+        await page.goto(`${origin}/account/wallet`, { waitUntil: "domcontentloaded" })
+
+        expect(await page.locator("html").getAttribute("dir")).toBe("rtl")
+        await page.getByTestId("wallet-transactions-list").waitFor({ timeout: 20_000 })
+        await page.getByTestId("wallet-top-up-history-list").waitFor({ timeout: 20_000 })
+
+        // Verify section order: «تراکنش‌های کیف پول» first, «سوابق شارژ کیف پول» second.
+        const orderInfo = await page.evaluate(() => {
+          const txSection = document.querySelector('[data-testid="wallet-transactions-section"]')
+          const histSection = document.querySelector('[data-testid="wallet-top-up-history-section"]')
+          if (!txSection || !histSection) return null
+          return {
+            txFollowsHist: Boolean(txSection.compareDocumentPosition(histSection) & Node.DOCUMENT_POSITION_FOLLOWING),
+            txHeading: txSection.querySelector("h2")?.textContent?.trim(),
+            histHeading: histSection.querySelector("h2")?.textContent?.trim(),
+            txText: txSection.textContent ?? "",
+            histText: histSection.textContent ?? "",
+          }
+        })
+        expect(orderInfo).not.toBeNull()
+        expect(orderInfo!.txFollowsHist).toBe(true)
+        expect(orderInfo!.txHeading).toBe("تراکنش‌های کیف پول")
+        expect(orderInfo!.histHeading).toBe("سوابق شارژ کیف پول")
+        expect(orderInfo!.txText).not.toContain("سوابق شارژ، پرداخت، بازگشت وجه و تغییرات اعتبار کیف پول شما.")
+        expect(orderInfo!.histText).not.toContain("درخواست‌های اخیر شارژ کیف پول شما")
+
+        const txItems = () => page.getByTestId("wallet-transaction-item")
+        const topUpItems = () => page.getByTestId("wallet-top-up-history-item")
+        const txPagination = page.getByTestId("wallet-transactions-pagination")
+        const topUpPagination = page.getByTestId("wallet-top-up-history-pagination")
+
+        // Verify shared pagination controls and initial page 1 (10 rows per list).
+        await txPagination.waitFor({ timeout: 10_000 })
+        await topUpPagination.waitFor({ timeout: 10_000 })
+        expect(await txPagination.getAttribute("class")).toBe(await topUpPagination.getAttribute("class"))
+
+        const readTxState = async () => ({
+          ids: await txItems().evaluateAll((els) => els.map((el) => el.getAttribute("data-transaction-id"))),
+          types: await txItems().evaluateAll((els) => els.map((el) => el.getAttribute("data-transaction-type"))),
+          pageText: await txPagination.innerText(),
+          prevDisabled: await txPagination.getByRole("button", { name: "قبلی" }).isDisabled(),
+          nextDisabled: await txPagination.getByRole("button", { name: "بعدی" }).isDisabled(),
+        })
+        const readTopUpState = async () => ({
+          ids: await topUpItems().evaluateAll((els) => els.map((el) => el.getAttribute("data-top-up-id"))),
+          pageText: await topUpPagination.innerText(),
+          prevDisabled: await topUpPagination.getByRole("button", { name: "قبلی" }).isDisabled(),
+          nextDisabled: await topUpPagination.getByRole("button", { name: "بعدی" }).isDisabled(),
+        })
+
+        expect(await readTxState()).toMatchObject({
+          ids: expectedTxIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+        expect(await readTopUpState()).toMatchObject({
+          ids: expectedTopUpIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+        expect((await txPagination.innerText())).toMatch(/صفحه [1۱]/)
+        expect((await topUpPagination.innerText())).toMatch(/صفحه [1۱]/)
+
+        // 1. Navigate transactions to Page 2 (partial final page: 2 rows); top-ups stays on Page 1.
+        await txPagination.getByRole("button", { name: "بعدی" }).click()
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="wallet-transaction-item"]').length === 2,
+          undefined,
+          { timeout: 15_000 },
+        )
+        const txPage2State = await readTxState()
+        expect(txPage2State).toMatchObject({
+          ids: expectedTxIds.slice(10, 12),
+          prevDisabled: false,
+          nextDisabled: true,
+        })
+        expect(txPage2State.pageText).toMatch(/صفحه [2۲]/)
+        expect(await readTopUpState()).toMatchObject({
+          ids: expectedTopUpIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+
+        // Verify all 4 transaction types across page 1 + page 2.
+        const page1TxTypes = txSeeds
+          .filter((s) => expectedTxIds.slice(0, 10).includes(s.id))
+          .map((s) => s.type)
+        expect(new Set([...page1TxTypes, ...txPage2State.types])).toEqual(
+          new Set(["wallet_top_up", "wallet_payment", "order_cancellation_refund", "manual_debit"]),
+        )
+
+        // 2. Navigate top-up history to Page 2 (partial final page: 3 rows); transactions stays on Page 2.
+        await topUpPagination.getByRole("button", { name: "بعدی" }).click()
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="wallet-top-up-history-item"]').length === 3,
+          undefined,
+          { timeout: 15_000 },
+        )
+        const topUpPage2State = await readTopUpState()
+        expect(topUpPage2State).toMatchObject({
+          ids: expectedTopUpIds.slice(10, 13),
+          prevDisabled: false,
+          nextDisabled: true,
+        })
+        expect(topUpPage2State.pageText).toMatch(/صفحه [2۲]/)
+        expect(await readTxState()).toMatchObject({
+          ids: expectedTxIds.slice(10, 12),
+          prevDisabled: false,
+          nextDisabled: true,
+        })
+
+        // 3. Navigate transactions back to Page 1; top-ups stays on Page 2.
+        await txPagination.getByRole("button", { name: "قبلی" }).click()
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="wallet-transaction-item"]').length === 10,
+          undefined,
+          { timeout: 15_000 },
+        )
+        expect(await readTxState()).toMatchObject({
+          ids: expectedTxIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+        expect(await readTopUpState()).toMatchObject({
+          ids: expectedTopUpIds.slice(10, 13),
+          prevDisabled: false,
+          nextDisabled: true,
+        })
+
+        // 4. Navigate top-up history back to Page 1; transactions stays on Page 1.
+        await topUpPagination.getByRole("button", { name: "قبلی" }).click()
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="wallet-top-up-history-item"]').length === 10,
+          undefined,
+          { timeout: 15_000 },
+        )
+        expect(await readTopUpState()).toMatchObject({
+          ids: expectedTopUpIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+        expect(await readTxState()).toMatchObject({
+          ids: expectedTxIds.slice(0, 10),
+          prevDisabled: true,
+          nextDisabled: false,
+        })
+
+        // Verify Storefront requested limit=10 with independent offsets.
+        expect(observedTopUpCalls).toEqual(
+          expect.arrayContaining([
+            { skip: 0, take: 10 },
+            { skip: 10, take: 10 },
+          ]),
+        )
+      } finally {
+        topUpListSpy.mockRestore()
+        await context.close()
         await browser.close()
       }
     } finally {

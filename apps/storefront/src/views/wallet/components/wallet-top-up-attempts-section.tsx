@@ -1,6 +1,6 @@
 "use client"
 
-import { memo } from "react"
+import { memo, useCallback, useState } from "react"
 
 import { Button } from "@components/ui"
 import type { WalletTopUp } from "@lib/api/services/wallet"
@@ -13,6 +13,7 @@ import {
   formatWalletAmount,
   formatWalletDate,
 } from "../utils"
+import { WalletTransactionPagination } from "./wallet-transaction-pagination"
 import {
   getOptionalTrimmedText,
   getWalletTopUpGatewayKey,
@@ -131,8 +132,19 @@ const WalletTopUpAttemptItem = memo(function WalletTopUpAttemptItem({
 
 export function WalletTopUpAttemptsSection() {
   const { t } = useTranslate()
-  const query = useWalletTopUpsQuery()
+  const [offset, setOffset] = useState(0)
+  const query = useWalletTopUpsQuery(offset)
   const topUps = query.data?.top_ups ?? EMPTY_TOP_UPS
+  const limit = query.data?.limit ?? 10
+  const count = query.data?.count ?? 0
+  const hasPreviousPage = offset > 0
+  const hasNextPage = offset + topUps.length < count
+  const handlePreviousPage = useCallback(() => {
+    setOffset((currentOffset) => Math.max(0, currentOffset - limit))
+  }, [limit])
+  const handleNextPage = useCallback(() => {
+    setOffset((currentOffset) => currentOffset + limit)
+  }, [limit])
 
   return (
     <section
@@ -147,9 +159,6 @@ export function WalletTopUpAttemptsSection() {
         >
           {t("wallet.topUp.historyTitle")}
         </h2>
-        <p className="mt-2 text-sm leading-7 text-slate-500">
-          {t("wallet.topUp.historyDescription")}
-        </p>
       </div>
 
       {query.isLoading ? (
@@ -189,14 +198,25 @@ export function WalletTopUpAttemptsSection() {
           {t("wallet.topUp.historyEmpty")}
         </p>
       ) : (
-        <ul
-          className="space-y-3"
-          data-testid="wallet-top-up-history-list"
-        >
-          {topUps.map((topUp) => (
-            <WalletTopUpAttemptItem key={topUp.id} topUp={topUp} />
-          ))}
-        </ul>
+        <div>
+          <ul
+            className="space-y-3"
+            data-testid="wallet-top-up-history-list"
+          >
+            {topUps.map((topUp) => (
+              <WalletTopUpAttemptItem key={topUp.id} topUp={topUp} />
+            ))}
+          </ul>
+          <WalletTransactionPagination
+            page={Math.floor(offset / limit) + 1}
+            hasPreviousPage={hasPreviousPage}
+            hasNextPage={hasNextPage}
+            isFetching={query.isFetching}
+            onPreviousPage={handlePreviousPage}
+            onNextPage={handleNextPage}
+            testId="wallet-top-up-history-pagination"
+          />
+        </div>
       )}
     </section>
   )

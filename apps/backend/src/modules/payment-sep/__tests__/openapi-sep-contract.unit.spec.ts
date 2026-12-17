@@ -250,25 +250,49 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
     }, listSchema, components)).toBe(true)
   })
 
-  it("aligns Store GET /store/wallet/top-ups responses without single-attempt 403/404 while preserving detail endpoint", () => {
+  it("aligns Store GET /store/wallet/top-ups pagination, parameters, and responses without single-attempt 403/404 while preserving detail endpoint", () => {
     const listOp = doc.paths["/store/wallet/top-ups"].get as unknown as {
       description: string
+      parameters?: Array<{
+        name: string
+        in: string
+        required?: boolean
+        schema?: { type?: string; minimum?: number; maximum?: number; default?: number }
+      }>
       responses: Record<string, { description?: string; content?: Record<string, { schema: JsonSchema }> }>
     }
     const detailOp = doc.paths["/store/wallet/top-up/{id}"].get as unknown as {
       responses: Record<string, { description?: string; content?: Record<string, { schema: JsonSchema }> }>
     }
 
-    expect(Object.keys(listOp.responses).sort()).toEqual(["200", "401", "default"])
+    expect(Object.keys(listOp.responses).sort()).toEqual(["200", "400", "401", "default"])
     expect(listOp.responses["403"]).toBeUndefined()
     expect(listOp.responses["404"]).toBeUndefined()
-    expect(listOp.description).toContain("50")
+    expect(listOp.description).toContain("limit=20")
+    expect(listOp.description).toContain("offset=0")
     expect(listOp.description).toContain("created_at DESC, id DESC")
+    expect(listOp.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: expect.objectContaining({ type: "integer", minimum: 1, maximum: 100, default: 20 }),
+        }),
+        expect.objectContaining({
+          name: "offset",
+          in: "query",
+          required: false,
+          schema: expect.objectContaining({ type: "integer", minimum: 0, default: 0 }),
+        }),
+      ]),
+    )
 
     expect(Object.keys(detailOp.responses).sort()).toEqual(["200", "401", "403", "404", "default"])
 
     const listSchema = listOp.responses["200"].content!["application/json"].schema
-    expect(matchesSchema({ top_ups: [] }, listSchema, components)).toBe(true)
+    expect(matchesSchema({ top_ups: [], count: 0, limit: 20, offset: 0 }, listSchema, components)).toBe(true)
+    expect(matchesSchema({ top_ups: [] }, listSchema, components)).toBe(false)
     const safeAttempt = {
       id: "wtu_01",
       customer_id: "cus_01",
@@ -286,9 +310,15 @@ describe("SEP OpenAPI 409 oneOf & 502 contract", () => {
       created_at: "2026-12-16T11:59:00.000Z",
       updated_at: "2026-12-16T12:00:00.000Z",
     }
-    expect(matchesSchema({ top_ups: [safeAttempt] }, listSchema, components)).toBe(true)
-    expect(matchesSchema({ top_ups: [{ ...safeAttempt, gateway_link: "https://example.test" }] }, listSchema, components)).toBe(false)
-    expect(matchesSchema({ top_ups: [{ ...safeAttempt, gateway_evidence: {} }] }, listSchema, components)).toBe(false)
-    expect(matchesSchema({ top_ups: [{ ...safeAttempt, original_resolution: {} }] }, listSchema, components)).toBe(false)
+    expect(matchesSchema({ top_ups: [safeAttempt], count: 1, limit: 20, offset: 0 }, listSchema, components)).toBe(true)
+    expect(
+      matchesSchema({ top_ups: [{ ...safeAttempt, gateway_link: "https://example.test" }], count: 1, limit: 20, offset: 0 }, listSchema, components),
+    ).toBe(false)
+    expect(
+      matchesSchema({ top_ups: [{ ...safeAttempt, gateway_evidence: {} }], count: 1, limit: 20, offset: 0 }, listSchema, components),
+    ).toBe(false)
+    expect(
+      matchesSchema({ top_ups: [{ ...safeAttempt, original_resolution: {} }], count: 1, limit: 20, offset: 0 }, listSchema, components),
+    ).toBe(false)
   })
 })

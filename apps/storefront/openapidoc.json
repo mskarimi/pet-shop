@@ -40404,7 +40404,7 @@
           "Store API (custom)"
         ],
         "summary": "List authenticated customer wallet transactions",
-        "description": "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions newest first. Amounts are integer Rial values.",
+        "description": "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions ordered newest first (created_at DESC, id DESC) before pagination. Amounts are integer Rial values.",
         "parameters": [
           {
             "name": "limit",
@@ -43394,7 +43394,32 @@
           "Store API (custom)"
         ],
         "summary": "List authenticated customer wallet top-ups",
-        "description": "Customer-authenticated wallet top-up history endpoint (Cache-Control: no-store). Returns up to 50 recent top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC), using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array when the customer has no recorded attempts. Amounts are integer Rial (irr).",
+        "description": "Customer-authenticated, paginated wallet top-up history endpoint (Cache-Control: no-store). Returns top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC) before pagination, defaulting to limit=20 and offset=0 independently, using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array with count=0 when the customer has no recorded attempts. Amounts are integer Rial (irr).",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": "Maximum number of top-up attempts to return."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            },
+            "description": "Number of newest top-up attempts to skip."
+          }
+        ],
         "security": [
           {
             "customerBearerAuth": []
@@ -43405,11 +43430,21 @@
         ],
         "responses": {
           "200": {
-            "description": "Authenticated customer wallet top-up history (empty top_ups array when no attempts exist).",
+            "description": "Authenticated customer paginated wallet top-up history (empty top_ups array when no attempts exist).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WalletTopUpsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pagination query parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -43595,10 +43630,22 @@
             "items": {
               "$ref": "#/components/schemas/WalletTopUp"
             }
+          },
+          "count": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
           }
         },
         "required": [
-          "top_ups"
+          "top_ups",
+          "count",
+          "limit",
+          "offset"
         ]
       },
       "WalletTopUpPaymentRedirect": {

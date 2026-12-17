@@ -145,8 +145,16 @@ export type WalletTopUpResponse = {
   status?: string
 }
 
+export type WalletTopUpsParams = {
+  limit?: number
+  offset?: number
+}
+
 export type WalletTopUpsResponse = {
   top_ups: WalletTopUp[]
+  count: number
+  limit: number
+  offset: number
 }
 
 export type WalletTopUpInitiateResponse = WalletTopUpResponse & {
@@ -192,8 +200,11 @@ export const customerWalletService = {
     ),
   retrieveTopUp: (id: string, config?: ApiRequestOptions) =>
     apiGet<WalletTopUpResponse>(`/store/wallet/top-up/${id}`, config),
-  listTopUps: (config?: ApiRequestOptions) =>
-    apiGet<WalletTopUpsResponse>("/store/wallet/top-ups", config),
+  listTopUps: (params: WalletTopUpsParams = {}, config?: ApiRequestOptions) =>
+    apiGet<WalletTopUpsResponse>("/store/wallet/top-ups", {
+      ...config,
+      params,
+    }),
   completeCartWithStoreCredit: (
     cartId: string,
     body: CompleteCartWithStoreCreditInput = { reason: "wallet_payment" },

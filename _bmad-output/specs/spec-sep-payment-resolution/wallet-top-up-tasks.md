@@ -138,3 +138,25 @@ Show the customer's recent wallet top-up attempts in a dedicated section on the 
 | TOPUP-23 | Complete in isolation | In Chrome, cancellation produced one cancelled history row and zero ledger entries with the balance unchanged. Successful payment produced one successful history row and one ledger credit of 200,000 IRR. Both outcomes persisted after reload. The Chrome run also covered customer isolation and history error recovery. |
 
 The isolated wallet HTTP suite passed 22 tests, including two Chrome cases, with zero failures and zero skips. Backend unit tests passed 267 tests with zero failures and zero skips. Storefront history helpers passed 3 tests, SEP limits passed 4, and session cache passed 9. Backend and Storefront builds, Storefront lint and TypeScript checks, and `git diff --check` passed. Production deployment and live verification are pending.
+
+## Planned wallet list pagination
+
+Display two independent lists on the wallet page. Show «تراکنش‌های کیف پول» first and «سوابق شارژ کیف پول» second. Use the same pagination controls and a page size of 10 for both lists. Omit introductory text below both section headings.
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| TOPUP-24 | Paginate the customer top-up history API. | Keep customer scoping and the safe projection. Always paginate the top-up history response. Accept `limit` and `offset` and return `top_ups`, `count`, `limit`, and `offset`. Default an omitted `limit` to 20 and an omitted `offset` to 0. Order both the top-up history and financial transaction lists by `created_at DESC, id DESC` before applying pagination. Keep the financial transactions API independent. Update Swagger and regenerate OpenAPI from a running backend if the contract changes. |
+| TOPUP-25 | Align both wallet lists. Depends on TOPUP-24. | Render the financial transaction list first and top-up history second, with no introductory text below either heading. Use the existing transaction pagination controls for both lists with independent page state. Request `limit=10` with each list’s own offset and display up to 10 rows in the server-provided `created_at DESC, id DESC` order. Preserve loading, empty and error states, Persian RTL, and status and amount formatting. |
+| TOPUP-26 | Verify both paginated lists. Depends on TOPUP-25. | Verify the paginated response and defaults for requests specifying neither parameter, only `offset`, or only `limit`. With more than 10 records per list, verify `created_at DESC, id DESC` ordering across page boundaries, including equal creation timestamps, independent navigation, and the final partial page. Verify cancelled attempts appear only in top-up history. A successful top-up appears once per applicable list and creates exactly one ledger credit. Preserve purchase, debit and refund rows in financial transactions. Verify section order and absence of introductory copy in the Storefront test. |
+
+### Wallet pagination acceptance record
+
+| Task | Status | Evidence |
+| --- | --- | --- |
+| TOPUP-24 | Implemented and verified locally | HTTP tests cover defaults, validation, customer isolation, counts, and stable ordering. OpenAPI was regenerated from the isolated Backend. The snapshot diff is limited to the two wallet list contracts and the top-up response schema. |
+| TOPUP-25 | Implemented and verified locally | Chrome confirmed 10 rows per full page, shared pagination controls, independent navigation, financial transactions first, and no introductory text. |
+| TOPUP-26 | Implemented and verified locally | Chrome verified partial pages with 2 financial transactions and 3 top-up attempts, stable ordering at equal timestamps, and independent page changes. The success and cancellation history scenarios also passed. |
+
+Backend and Storefront builds passed. The isolated Storefront build encountered category upstream errors and completed using its fallback. Backend unit tests passed 267 of 267. The preceding targeted wallet run passed 23 of 23, including three Chrome cases. Storefront lint and TypeScript checks passed in that run.
+
+The isolated SEP regression passed all 141 tests across seven suites with Chrome enabled, with zero failures or skips. The checkout callback ownership and overlap case and both wallet callback settlement cases passed with their original assertions and timeouts. An OpenAPI development backend had consumed test callback events from the same Redis queue with SEP fixtures disabled. Stop any development backend sharing the SEP integration Redis database before starting the suite. Production deployment is pending.

@@ -9,6 +9,7 @@ type WalletTransactionPaginationProps = {
   isFetching: boolean
   onPreviousPage: () => void
   onNextPage: () => void
+  testId?: string
 }
 
 export const WalletTransactionPagination = memo(
@@ -19,11 +20,12 @@ export const WalletTransactionPagination = memo(
     isFetching,
     onPreviousPage,
     onNextPage,
+    testId = "wallet-transactions-pagination",
   }: WalletTransactionPaginationProps) {
     return (
       <div
         className="mt-5 flex items-center justify-between gap-3"
-        data-testid="wallet-transactions-pagination"
+        data-testid={testId}
       >
         <Button
           type="button"

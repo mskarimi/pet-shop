@@ -70,7 +70,7 @@ const nodeRequire = createRequire(__filename)
 
 const HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"] as const
 const METHOD_EXPORT_PATTERN =
-  /exports\.(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=|export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=/g
+  /exports\.(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*=|export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\(|export\s+const\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*(?::\s*typeof\s+\w+\s*)?=|export\s*\{\s*(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s*\}/g
 
 const requestOtpSchema = z.object({
   phone: z.string().min(1).describe("Customer mobile phone number."),
@@ -209,7 +209,7 @@ const getRouteMethods = (routeFilePath: string) => {
   METHOD_EXPORT_PATTERN.lastIndex = 0
 
   while ((match = METHOD_EXPORT_PATTERN.exec(source))) {
-    const method = (match[1] || match[2] || match[3]) as (typeof HTTP_METHODS)[number]
+    const method = (match[1] || match[2] || match[3] || match[4]) as (typeof HTTP_METHODS)[number]
 
     methods.add(method.toLowerCase() as HttpMethod)
   }
@@ -696,12 +696,29 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Wallet Top Up", "Store API (custom)"],
       summary: "List authenticated customer wallet top-ups",
       description:
-        "Customer-authenticated wallet top-up history endpoint (Cache-Control: no-store). Returns up to 50 recent top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC), using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array when the customer has no recorded attempts. Amounts are integer Rial (irr).",
+        "Customer-authenticated, paginated wallet top-up history endpoint (Cache-Control: no-store). Returns top-up attempts belonging to the signed-in customer, ordered newest first (created_at DESC, id DESC) before pagination, defaulting to limit=20 and offset=0 independently, using the safe allowlisted Store projection without payable links, raw provider payloads, or internal review data. Returns an empty top_ups array with count=0 when the customer has no recorded attempts. Amounts are integer Rial (irr).",
+      parameters: [
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          description: "Maximum number of top-up attempts to return.",
+        },
+        {
+          name: "offset",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 0, default: 0 },
+          description: "Number of newest top-up attempts to skip.",
+        },
+      ],
       responses: {
         "200": createSchemaResponse(
-          "Authenticated customer wallet top-up history (empty top_ups array when no attempts exist).",
+          "Authenticated customer paginated wallet top-up history (empty top_ups array when no attempts exist).",
           "#/components/schemas/WalletTopUpsResponse",
         ),
+        "400": createSchemaResponse("Invalid pagination query parameters.", "#/components/schemas/ErrorResponse"),
         "401": createSchemaResponse("Customer authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
         default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
       },
@@ -1684,7 +1701,7 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
       tags: ["Store Credit", "Store API (custom)"],
       summary: "List authenticated customer wallet transactions",
       description:
-        "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions newest first. Amounts are integer Rial values.",
+        "Customer-authenticated, paginated wallet history. The backend resolves the current customer from authentication, finds only that customer's store-credit accounts, and returns their persistent loyalty-plugin account transactions ordered newest first (created_at DESC, id DESC) before pagination. Amounts are integer Rial values.",
       security: [{ customerBearerAuth: [] }, { customerSession: [] }],
       parameters: [
         {
@@ -2164,8 +2181,11 @@ const createComponents = (): OpenApiDocument["components"] => ({
           type: "array",
           items: { $ref: "#/components/schemas/WalletTopUp" },
         },
+        count: { type: "number" },
+        limit: { type: "number" },
+        offset: { type: "number" },
       },
-      required: ["top_ups"],
+      required: ["top_ups", "count", "limit", "offset"],
     },
     WalletTopUpPaymentRedirect: {
       type: "object",

@@ -27,7 +27,7 @@ import {
 import { useIsSessionActiveForId } from "./use-session-epoch"
 import { walletQueryOptions } from "./wallet-options"
 
-const WALLET_TRANSACTIONS_PAGE_SIZE = 10
+const WALLET_LIST_PAGE_SIZE = 10
 export const WALLET_TOP_UP_POLL_LIMIT = 20
 const WALLET_TOP_UP_POLL_INTERVAL_MS = 3_000
 
@@ -40,23 +40,32 @@ export const useCustomerWalletQuery = () =>
       runWithSessionEpoch(client, () => retrieveCustomerWallet()),
   })
 
-export const useWalletTopUpsQuery = () =>
+export const useWalletTopUpsQuery = (offset = 0) =>
   useQuery({
-    queryKey: queryKeys.wallet.topUps,
+    queryKey: queryKeys.wallet.topUps({
+      limit: WALLET_LIST_PAGE_SIZE,
+      offset,
+    }),
     queryFn: ({ client }) =>
-      runWithSessionEpoch(client, () => listWalletTopUps()),
+      runWithSessionEpoch(client, () =>
+        listWalletTopUps({
+          limit: WALLET_LIST_PAGE_SIZE,
+          offset,
+        }),
+      ),
+    placeholderData: keepPreviousData,
   })
 
 export const useWalletTransactionsQuery = (offset = 0) =>
   useQuery({
     queryKey: queryKeys.wallet.transactions({
-      limit: WALLET_TRANSACTIONS_PAGE_SIZE,
+      limit: WALLET_LIST_PAGE_SIZE,
       offset,
     }),
     queryFn: ({ client }) =>
       runWithSessionEpoch(client, () =>
         listWalletTransactions({
-          limit: WALLET_TRANSACTIONS_PAGE_SIZE,
+          limit: WALLET_LIST_PAGE_SIZE,
           offset,
         }),
       ),
@@ -99,13 +108,13 @@ export const useInitiateWalletTopUpMutation = () => {
 
       if ("waitSeconds" in data || "sepIssuanceFailed" in data) {
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.wallet.topUps,
+          queryKey: queryKeys.wallet.topUpsAll,
         })
         return
       }
 
       void Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUps }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.wallet.topUpsAll }),
         queryClient.invalidateQueries({
           queryKey: queryKeys.wallet.transactionsAll,
         }),

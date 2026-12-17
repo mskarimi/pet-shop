@@ -15,6 +15,7 @@ import { StoreCompleteCartWithStoreCredit } from "./store/carts/[cart_id]/comple
 import { StoreRefreshCartPricing } from "./store/carts/[id]/refresh-pricing/validators";
 import { StoreStartSepPayment } from "./store/carts/[cart_id]/sep-payment/validators";
 import { StoreWalletTopUpInitiate } from "./store/wallet/top-up/initiate/validators";
+import { StoreGetWalletTopUps } from "./store/wallet/top-ups/validators";
 import { StoreGetWalletTransactions } from "./store/customers/me/wallet/transactions/validators";
 
 // Development-only API documentation. Visit http://localhost:9000/swagger for
@@ -170,7 +171,13 @@ export default defineMiddlewares({
     {
       method: ["GET"],
       matcher: "/store/wallet/top-ups",
-      middlewares: [authenticate("customer", ["session", "bearer"])],
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformQuery(StoreGetWalletTopUps, {
+          defaults: [],
+          isList: true,
+        }),
+      ],
     },
     {
       method: ["GET"],

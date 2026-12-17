@@ -35,9 +35,6 @@ export function WalletTopUpHistory() {
         <h2 className="text-xl font-black text-slate-950">
           {t("wallet.transactionsTitle")}
         </h2>
-        <p className="mt-2 text-sm leading-7 text-slate-500">
-          {t("wallet.transactions.description")}
-        </p>
       </div>
 
       {query.isLoading ? (

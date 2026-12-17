@@ -82,7 +82,7 @@ test("sessionQueryKeyGroups matches all session query keys and excludes public k
     queryKeys.wallet.me,
     queryKeys.wallet.storeCreditAccounts,
     queryKeys.wallet.transactions({ limit: 10, offset: 0 }),
-    queryKeys.wallet.topUps,
+    queryKeys.wallet.topUps({ limit: 10, offset: 0 }),
     queryKeys.wallet.topUp("topup_A"),
     queryKeys.paymentResults.detail("ckad_A"),
   ]
@@ -154,7 +154,12 @@ test("clearSessionQueryCache removes A session entries, keeps customer/cart null
   queryClient.setQueryData(queryKeys.wallet.transactions({ limit: 10, offset: 0 }), {
     transactions: [{ id: "tx_A" }],
   })
-  queryClient.setQueryData(queryKeys.wallet.topUps, { top_ups: [{ id: "wtu_A" }] })
+  queryClient.setQueryData(queryKeys.wallet.topUps({ limit: 10, offset: 0 }), {
+    top_ups: [{ id: "wtu_A" }],
+  })
+  queryClient.setQueryData(queryKeys.wallet.topUps({ limit: 10, offset: 10 }), {
+    top_ups: [{ id: "wtu_B" }],
+  })
   queryClient.setQueryData(queryKeys.wallet.topUp("wtu_A"), {
     top_up: { id: "wtu_A", status: "pending" },
   })
@@ -203,7 +208,14 @@ test("clearSessionQueryCache removes A session entries, keeps customer/cart null
     queryClient.getQueryData(queryKeys.wallet.transactions({ limit: 10, offset: 0 })),
     undefined,
   )
-  assert.equal(queryClient.getQueryData(queryKeys.wallet.topUps), undefined)
+  assert.equal(
+    queryClient.getQueryData(queryKeys.wallet.topUps({ limit: 10, offset: 0 })),
+    undefined,
+  )
+  assert.equal(
+    queryClient.getQueryData(queryKeys.wallet.topUps({ limit: 10, offset: 10 })),
+    undefined,
+  )
   assert.equal(queryClient.getQueryData(queryKeys.wallet.topUp("wtu_A")), undefined)
   assert.equal(queryClient.getQueryData(queryKeys.paymentResults.detail("ckad_A")), undefined)
 

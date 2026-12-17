@@ -66,7 +66,9 @@ export const queryKeys = {
     transactionsAll: ["wallet", "transactions"] as const,
     transactions: (params?: { limit?: number; offset?: number }) =>
       ["wallet", "transactions", params] as const,
-    topUps: ["wallet", "top-ups"] as const,
+    topUpsAll: ["wallet", "top-ups"] as const,
+    topUps: (params?: { limit?: number; offset?: number }) =>
+      ["wallet", "top-ups", params] as const,
     topUp: (id?: string) => ["wallet", "top-up", id] as const,
   },
   orders: {

@@ -14,6 +14,7 @@ import type {
   CompleteCartWithStoreCreditResponse,
   StoreCreditAccountListParams,
   WalletTopUpInitiateInput,
+  WalletTopUpsParams,
   WalletTransactionsParams,
 } from "@lib/api/services/wallet"
 import medusaError from "@lib/util/medusa-error"
@@ -85,11 +86,11 @@ export const retrieveWalletTopUp = async (id: string) => {
     .catch((err) => medusaError(err))
 }
 
-export const listWalletTopUps = async () => {
+export const listWalletTopUps = async (params: WalletTopUpsParams = {}) => {
   const headers = await getStoreRequestHeaders()
 
   return customerWalletService
-    .listTopUps({ headers })
+    .listTopUps(params, { headers })
     .catch((err) => medusaError(err))
 }
 

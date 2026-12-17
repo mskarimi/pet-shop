@@ -29,8 +29,8 @@ export function WalletOverviewSection() {
       <div className="space-y-5 pb-24 small:pb-0">
         <WalletContent />
         <WalletTopUpForm />
-        <WalletTopUpAttemptsSection />
         <WalletTopUpHistory />
+        <WalletTopUpAttemptsSection />
       </div>
     </section>
   )
