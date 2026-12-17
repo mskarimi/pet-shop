@@ -151,3 +151,32 @@ A read-only check of SEP order #2 in Medusa Admin verified that shipment remaine
 | ORDER-25 | Recover the customer session in the Storefront checkout result after a cross-site SEP return. | Recheck the session once from the loaded result page before showing the sign-in state or fetching protected result data. Preserve Strict cookie attributes and owner checks. In isolated Chrome with distinct sites, verify that a signed-in customer returns through the checkout callback and sees their session and result without signing in again. Cover an expired session, a guest, and a different customer's result. Verify that session recovery makes no payment mutation and requires no manual reload. |
 
 ORDER-25 is complete in isolation. Chrome passed 6 of 6 checkout cases, including cross-site return without reload, guest and invalid sessions, transient failure recovery, owner isolation, and logout during recovery.
+
+## Medusa Admin orders list
+
+Production observation. The default Orders page displays **SEP orders eligible for shipment** and **No eligible SEP orders on this page.** above the table. The `order.list.before` widget fetches `GET /admin/sep-shipment-worklist` on mount. Its cursor is independent of the Orders table. An empty result means the bounded worklist scan returned zero eligible IDs for that cursor. A continuation cursor may still be present. The Orders table shows Payment and Fulfillment without an Order status column.
+
+| Task | Scope | Acceptance criteria |
+| --- | --- | --- |
+| ORDER-26 | Move the SEP shipment worklist behind an explicit action on the native Orders page. | The default Orders view displays the table without the standalone worklist heading, empty message, or worklist request. Opening the worklist loads the existing authenticated endpoint and retains order links, loading, error, empty and cursor navigation. An empty or short result with a continuation cursor still offers Next. The same backend shipment decision, route contract and permissions apply. Verify the default view and explicit worklist access in isolated Chrome. |
+| ORDER-27 | Show the current Order status on each row of the native Orders table. | Add a visible **Order status** column using Medusa's current `order.status` from the existing list response. Keep Payment and Fulfillment as independent columns and preserve the SEP Unpaid payment display. Use translated status labels and a neutral fallback for unavailable or unknown values. Reuse list data and existing refresh or invalidation after a status change. Use the versioned dashboard patch for native table changes and cover the standard and configurable table paths when available. In isolated Chrome, verify that an active order and a canceled order show their actual lifecycle statuses, that returning to the list after cancellation shows the updated status, and that statuses agree with order details. Cover a SEP unpaid cancellation and a non-SEP order, including row navigation, filtering and pagination. |
+
+### Orders list acceptance record
+
+| Task | Status | Isolated verification |
+| --- | --- | --- |
+| ORDER-26 | Complete in isolation | Built Admin Chrome verified that default `/app/orders` hides the standalone worklist heading and empty message and makes zero requests to `GET /admin/sep-shipment-worklist`, while opening the `SEP shipment worklist` drawer calls the authenticated endpoint, preserves the 401/400/200 contract, and covers loading, error/retry, empty and short pages with continuation cursor `Next page`, `First page` reset, and order detail links without mutating Orders table pagination (verified on both standard and configurable table paths). |
+| ORDER-27 | Complete in isolation | Built Admin Chrome verified the independent **Order status** column alongside Payment (preserving SEP `Unpaid`) and Fulfillment on both the standard table path (`OrderListTable`) and configurable table path (`MEDUSA_FF_VIEW_CONFIGURATIONS=true`, `ConfigurableOrderListTable`), confirming `fields` requests include `status` and `metadata`, zero per-order list fetches, translated labels (`Pending`, `Canceled`, `Completed`, `Requires action`), neutral fallbacks (`-` for null/missing and neutral badge for unknown), agreement with Order Details, row navigation, filtering, pagination, and immediate `Canceled` status on SPA return without manual reload after SEP, wallet-paid, and native non-SEP cancellations. |
+
+All checks below ran in an isolated environment (`sep_integration_local` PostgreSQL, Redis DB 15, `PAYMENT_PROVIDER_MODE=disabled`, `SEP_PROVIDER_MODE=disabled`, `SEP_TEST_PROVIDER=true`, Playwright Chrome; zero production access, deployments, or real payments/refunds). All acceptance criteria for ORDER-26 and ORDER-27 were verified in isolation; none remain unverified.
+
+- `pnpm install --frozen-lockfile`: passed (verified extended `@medusajs/dashboard@2.16.0` patch and lockfile sync).
+- `pnpm --filter @petshop/backend build`: passed (backend and Admin UI compiled cleanly).
+- `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 280/280 tests passed** (0 failed, 0 skipped).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-admin-orders-list-browser.spec.ts`: **1/1 suite, 2/2 tests passed** (0 failed, 0 skipped; standard table Chrome verification for ORDER-26 and ORDER-27).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-admin-orders-list-configurable-browser.spec.ts`: **1/1 suite, 1/1 test passed** (0 failed, 0 skipped; configurable table Chrome verification with `MEDUSA_FF_VIEW_CONFIGURATIONS=true`).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-shipment-two-check.spec.ts`: **1/1 suite, 10/10 tests passed** (0 failed, 0 skipped).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-shipment-hold-unpaid-browser.spec.ts`: **1/1 suite, 2/2 tests passed** (0 failed, 0 skipped).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-admin-cancellation-browser.spec.ts`: **1/1 suite, 3/3 tests passed** (0 failed, 0 skipped).
+- `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-admin-payments-wallet-cancel-browser.spec.ts`: **1/1 suite, 2/2 tests passed** (0 failed, 0 skipped).
+- `git diff --check`: passed (zero whitespace or conflict marker errors); `apps/storefront/openapidoc.json`, backend API routes, and worklist shipment guards remained unchanged.
