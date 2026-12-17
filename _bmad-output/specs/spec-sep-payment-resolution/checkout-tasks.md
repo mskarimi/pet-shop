@@ -140,7 +140,7 @@ The live adapter maps `trace_number` from authenticated Inquiry and Verify respo
 | Task | Status | Isolated verification |
 | --- | --- | --- |
 | ORDER-21 | Complete | Chrome on the built Medusa Admin verified the hold reason, next check time, and disabled fulfillment controls while shipment is held. |
-| ORDER-22 | Deployed; manual production receipt test open | `jibimoClient` maps `trace_number` on Inquiry and Verify to `bank_tracking_code`; persisted on correlated `100`/`101` confirmation and Admin approval, preserving leading zeros and prior confirmed codes. Unit tests, HTTP integration tests, and isolated Chrome verified `bank_tracking_id` display before and after full reload, missing-code placeholder, and distinct `store_tracking_code`/`trx`/`rrn`. |
+| ORDER-22 | Closed | `jibimoClient` maps `trace_number` on Inquiry and Verify to `bank_tracking_code`; persisted on correlated `100`/`101` confirmation and Admin approval, preserving leading zeros and prior confirmed codes. Unit tests, HTTP integration tests, and isolated Chrome verified `bank_tracking_id` display before and after full reload, missing-code placeholder, and distinct `store_tracking_code`/`trx`/`rrn`. |
 | ORDER-23 | Complete | HTTP tests verified both deadlines, dispatch spacing, delayed and competing workers, replacement cycles, and legacy 24-hour scheduling. |
 | ORDER-24 | Complete | HTTP tests covered all four outcome combinations and recovery. Chrome verified the Unpaid outcome in Admin and Storefront. Terminal unpaid cancellation generated no gateway refund request or wallet credit. |
 
@@ -152,7 +152,7 @@ A read-only check of SEP order #2 in Medusa Admin verified that shipment remaine
 
 #### ORDER-22 isolated verification record
 
-- **Status:** `Complete in isolation` (zero production access, deployments, or real payments).
+- **Isolated run scope:** No production access, deployments, or real payments.
 - `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 293/293 tests passed** (0 failed, 0 skipped), including `jibimo-client.unit.spec.ts` and `status.unit.spec.ts`.
 - `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-checkout.spec.ts` (isolated PostgreSQL `sep_integration_local`, Redis DB 15, Playwright Chrome): **55/55 tests passed** (0 failed, 0 skipped), covering synthetic `jibimoClient` + `createLiveCheckoutSepAdapter` Inquiry/Verify for `100`/`101`, leading-zero `00123456`, mismatched evidence, missing code, follow-up/Admin preservation, and isolated Chrome confirmation that `00123456` stayed visible before and after a full reload of the successful checkout result.
 - `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-shipment-two-check.spec.ts`: **10/10 tests passed** (0 failed, 0 skipped).
@@ -163,7 +163,7 @@ Release `37460fa` was deployed to the Backend first. Both the schema and script 
 
 The separate Storefront deployment started after Backend verification. The resource check passed with 2,360 MiB of available RAM and 4,362 MiB of free swap immediately before its build. The Storefront container became healthy and the public home page returned HTTP 200 before and after the temporary 1 GiB swap was removed. CMS retained its running release. The rollout and health checks initiated no real payments.
 
-**ORDER-22 manual production receipt test is open.** After a successful SEP order payment, verify the displayed bank tracking code matches the provider's `trace_number` and remains visible after a full browser reload.
+**ORDER-22 is closed.** The user completed a successful SEP payment for order #3. The Storefront receipt showed bank tracking code `10682` before and after a full Chrome reload. The code matched the stored bank tracking code and the gateway evidence shown in Medusa Payments for the same checkout attempt. Verification was read-only and initiated no additional payment.
 
 ## SEP checkout return session recovery
 

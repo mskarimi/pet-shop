@@ -181,7 +181,7 @@ TOPUP-27 is complete in isolation. Chrome passed 7 of 7 wallet cases, including 
 
 ### TOPUP-28 acceptance record
 
-- **Status:** `Complete in isolation` (zero production access, deployments, or real payments).
+- **Isolated run scope:** No production access, deployments, or real payments.
 - Wallet top-up reconciliation (`reconcile-sep-top-up.ts`) and Admin recovery (`resolve-original-sep.ts`) reuse `resolveConfirmedBankTrackingCode` from `jibimo-client.ts` independently of checkout, persisting `trace_number` as `bank_tracking_code` only on correlated `100`/`101` confirmation while trimming leading and trailing whitespace, preserving leading zeros, and retaining a confirmed code if later evidence omits it.
 - `pnpm --filter @petshop/backend test:unit`: **36/36 suites, 293/293 tests passed** (0 failed, 0 skipped), including `reconcile-sep-top-up.unit.spec.ts` (**12/12 passed**).
 - `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/sep-wallet-top-up.spec.ts` (isolated PostgreSQL `sep_integration_local`, Redis DB 15, Playwright Chrome): **25/25 tests passed** (0 failed, 0 skipped), covering synthetic `jibimoClient` + `createLiveWalletSepAdapter` Inquiry/Verify for `100`/`101`, leading-zero `00123456`, mismatched evidence, missing/legacy code, credited-hold/Admin preservation, and isolated Chrome confirmation that `00123456` stayed visible before and after a full reload of the successful top-up result, with zero extra wallet credits.
@@ -191,4 +191,4 @@ TOPUP-27 is complete in isolation. Chrome passed 7 of 7 wallet cases, including 
 
 Backend and Storefront release `37460fa` is live. Backend schema and script migrations passed and both services passed health checks. See the [shared production rollout record](checkout-tasks.md#order-22-and-topup-28-production-rollout).
 
-**TOPUP-28 manual production receipt test is open.** After a successful SEP wallet top-up, verify the displayed bank tracking code matches the provider's `trace_number` and remains visible after a full browser reload.
+**TOPUP-28 is closed.** The user completed a successful SEP wallet top-up. The Storefront receipt showed bank tracking code `12848` before and after a full Chrome reload. An exact bank-code search in Medusa Wallet Top-ups returned only the same successful top-up shown on the receipt. Verification was read-only and initiated no additional payment.
