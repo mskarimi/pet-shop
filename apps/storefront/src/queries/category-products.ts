@@ -23,6 +23,12 @@ export type CategoryProductsPage = {
   nextPage: number | null
 }
 
+const CATEGORY_PRODUCT_ORDER: Record<SortOptions, string> = {
+  created_at: "-created_at",
+  price_asc: "price_asc",
+  price_desc: "price_desc",
+}
+
 const getCategoryProductListParams = (
   input: CategoryProductsQueryInput,
   pageParam: number,
@@ -34,7 +40,7 @@ const getCategoryProductListParams = (
     offset,
     region_id: input.regionId,
     ...(input.categoryId ? { category_id: [input.categoryId] } : {}),
-    order: input.sortBy === "created_at" ? "created_at" : undefined,
+    order: CATEGORY_PRODUCT_ORDER[input.sortBy],
     fields: CATEGORY_PRODUCT_FIELDS,
   } satisfies HttpTypes.FindParams & HttpTypes.StoreProductListParams
 }
@@ -58,7 +64,10 @@ export const fetchCategoryProductsPage = async ({
     products: response.products,
     count: response.count,
     nextPage:
-      response.count > offset + CATEGORY_PRODUCT_LIMIT ? pageParam + 1 : null,
+      response.products.length > 0 &&
+      response.count > offset + CATEGORY_PRODUCT_LIMIT
+        ? pageParam + 1
+        : null,
   }
 }
 
@@ -69,9 +78,9 @@ export const categoryProductsInfiniteQueryOptions = (
   infiniteQueryOptions({
     queryKey: queryKeys.products.categoryListing(input),
     initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       fetchCategoryProductsPage({
-        config,
+        config: signal ? { ...config, signal } : config,
         input,
         pageParam,
       }),

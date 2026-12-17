@@ -108,6 +108,22 @@ async function fixture(req, res) {
     return reply({ product_categories: allCategories, count: allCategories.length })
   }
   if (pathname === "/store/products") {
+    const order = searchParams.get("order")
+    if (order === "created_at" || order === "-created_at") {
+      const offset = Number(searchParams.get("offset") ?? 0)
+      const limit = Number(searchParams.get("limit") ?? 12)
+      const products = Array.from({ length: 24 }, (_, index) => {
+        const number = order === "-created_at" ? 24 - index : index + 1
+        return {
+          id: `prod_category_fixture_${number}`,
+          title: `Fixture product ${number}`,
+          handle: `category-fixture-${number}`,
+          created_at: new Date(Date.UTC(2026, 0, number)).toISOString(),
+          variants: [],
+        }
+      })
+      return reply({ products: products.slice(offset, offset + limit), count: products.length, offset, limit })
+    }
     return reply({ products: [], count: 0, offset: 0, limit: 12 })
   }
   if (pathname === "/store/customers/me") {
@@ -354,6 +370,27 @@ async function verifyMobileCategorySidebar(context) {
   }
 }
 
+async function verifyNewestProductsAppend(context) {
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  try {
+    await page.goto(`${origin}/categories`, { waitUntil: "networkidle" })
+    const first = page.getByRole("link", { name: "Fixture product 24", exact: true })
+    await first.waitFor({ state: "visible" })
+    const grid = page.locator('[role="list"].no-scrollbar')
+    const firstRow = await first.evaluate((link) => link.closest("[role=listitem]").getAttribute("aria-posinset"))
+    assert.equal(firstRow, "1")
+
+    await grid.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await page.getByRole("link", { name: "Fixture product 12", exact: true }).waitFor({ state: "attached" })
+    await grid.evaluate((element) => { element.scrollTop = 0 })
+    await first.waitFor({ state: "visible" })
+    assert.equal(await first.evaluate((link) => link.closest("[role=listitem]").getAttribute("aria-posinset")), firstRow)
+  } finally {
+    await page.close()
+  }
+}
+
 let browser
 try {
   for (let attempt = 0; ; attempt++) {
@@ -377,6 +414,9 @@ try {
   console.log("PASS desktop category sidebar (no counts, nested links, indentation, active states) at 1280x900")
   await verifyMobileCategorySidebar(context)
   console.log("PASS mobile BottomSheet category sidebar (no counts, nested links, indentation, active states) at 390x844")
+
+  await verifyNewestProductsAppend(context)
+  console.log("PASS newest category products append without moving the first row")
 
   await context.close()
 } catch (error) {

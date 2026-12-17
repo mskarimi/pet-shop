@@ -1,6 +1,8 @@
 "use client"
 
-import { sortProducts } from "@lib/util/sort-products"
+import "@lib/i18n/react"
+
+import { Button } from "@components/ui"
 import { Skeleton } from "@components/ui/skeleton"
 import ProductCard from "@modules/common/components/product-card"
 import Spinner from "@modules/common/icons/spinner"
@@ -14,6 +16,7 @@ import {
   useState,
   type CSSProperties,
 } from "react"
+import { useTranslation } from "react-i18next"
 import { List } from "react-window"
 import { CATEGORY_GRID_GAP, DEFAULT_CATEGORY_EMPTY_MESSAGE } from "../constants"
 import type { CategoryProductGridProps, ProductRowProps } from "../types"
@@ -76,6 +79,7 @@ const ProductRow = ({
         {rowProducts.map((product) => (
           <div
             key={product.id}
+            data-product-id={product.id}
             className="min-w-0"
             style={{ flex: `0 0 ${cardWidth}`, maxWidth: cardWidth }}
           >
@@ -94,6 +98,7 @@ export default function CategoryProductGrid({
   emptyMessage = DEFAULT_CATEGORY_EMPTY_MESSAGE,
   isCrawler,
 }: CategoryProductGridProps) {
+  const { t } = useTranslation()
   const gridRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState<number>()
 
@@ -133,8 +138,20 @@ export default function CategoryProductGrid({
   const products = useMemo(() => {
     const loadedProducts =
       query.data?.pages.flatMap((page) => page.products) ?? []
-    return sortProducts([...loadedProducts], sortBy)
-  }, [query.data?.pages, sortBy])
+    const seenIds = new Set<string>()
+    const dedupedProducts: typeof loadedProducts = []
+
+    for (const product of loadedProducts) {
+      if (!product?.id || seenIds.has(product.id)) {
+        continue
+      }
+
+      seenIds.add(product.id)
+      dedupedProducts.push(product)
+    }
+
+    return dedupedProducts
+  }, [query.data?.pages])
 
   const rowCount = Math.ceil(products.length / columns)
   const hasProducts = products.length > 0
@@ -143,10 +160,22 @@ export default function CategoryProductGrid({
     920,
   )
 
-  if (query.isError) {
+  if (query.isError && !hasProducts) {
     return (
-      <div className="rounded-large border border-rose-200 bg-rose-50 p-6 text-right text-rose-700">
-        دریافت محصولات با خطا مواجه شد. لطفاً دوباره تلاش کنید.
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-large border border-rose-200 bg-rose-50 p-6 text-right text-rose-700"
+      >
+        <span>{t("category.grid.loadError")}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          {t("category.grid.retry")}
+        </Button>
       </div>
     )
   }
@@ -171,7 +200,12 @@ export default function CategoryProductGrid({
     return (
       <div className="space-y-4" role="list">
         {products.map((product) => (
-          <div key={product.id} role="listitem" className="w-full">
+          <div
+            key={product.id}
+            role="listitem"
+            data-product-id={product.id}
+            className="w-full"
+          >
             <ProductCard product={product} />
           </div>
         ))}
@@ -202,7 +236,8 @@ export default function CategoryProductGrid({
           if (
             stopIndex >= rowCount - 2 &&
             query.hasNextPage &&
-            !query.isFetchingNextPage
+            !query.isFetchingNextPage &&
+            !query.isFetchNextPageError
           ) {
             void query.fetchNextPage()
           }
@@ -212,7 +247,27 @@ export default function CategoryProductGrid({
       {query.isFetchingNextPage && (
         <div className="flex items-center justify-center gap-2 py-4 text-sm text-ui-fg-muted">
           <Spinner />
-          محصولات بیشتر در حال بارگذاری است...
+          {t("category.grid.loadingMore")}
+        </div>
+      )}
+
+      {query.isFetchNextPageError && (
+        <div
+          role="alert"
+          data-testid="category-next-page-error"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-large border border-rose-200 bg-rose-50 px-4 py-3 text-right text-sm text-rose-700"
+        >
+          <span>{t("category.grid.nextPageError")}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="category-next-page-retry"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {t("category.grid.retry")}
+          </Button>
         </div>
       )}
     </div>

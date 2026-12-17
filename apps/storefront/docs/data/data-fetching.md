@@ -59,3 +59,28 @@ The SEP top-up form stores an idempotency key and Rial amount in tab `sessionSto
 ## Repository references inspected
 
 All files in `src/queries`, `src/lib/react-query`, representative route hydration, and commerce mutation callers.
+
+## Category listing pagination tasks
+
+Default to newest first when no sort is selected. Apply catalog filters and sort to the entire eligible result on the backend before selecting a page. For price sorting, use the lowest effective regional price among purchasable variants, consistent with the product card. Place products with no priced purchasable variant at the end in both price directions. With unchanged query inputs and catalog data, loading another page preserves the order and position of every product already displayed. Changing the category, filter, or sort starts a separate result at page one.
+
+| Task | Status | Acceptance criteria |
+| --- | --- | --- |
+| CATEGORY-PAGE-01 | Done | Apply category and other listing filters before pagination. Use newest first by default and support price low to high and high to low across the full filtered result. Rank by the lowest effective regional price of a purchasable variant. Place products with no priced purchasable variant last in both price directions. Break equal timestamps and equal prices by product ID. Preserve published-product and sales-channel constraints. Document and regenerate OpenAPI if the API contract changes. |
+| CATEGORY-PAGE-02 | Done | Render backend products in response order in all three modes. With fixed catalog data and unchanged query inputs, append later pages under the same query key without client-side filtering or sorting, moving existing cards, or producing duplicate cards across page boundaries. Use a separate query key for changed filter or sort inputs and prevent late pages from the previous query from entering the current list. Keep existing cards visible during loading and on next-page failure. Allow retry of the failed page. |
+| CATEGORY-PAGE-03 | Done | Verify backend ordering and filters across multiple pages, including equal keys, a cheaper unavailable variant, products without a priced purchasable variant at the end in both price directions, and a final partial page. In isolated Chrome, use a fixed dataset with at least two pages for each mode. Verify newest first with no sort parameter and test both explicit price directions. Assert that existing product IDs retain their positions and later pages append in global order. Verify that changing a category or sort resets pagination and that a next-page error and retry preserve the loaded cards. |
+
+**Implementation and verification record:**
+- Backend (`apps/backend`): Implemented pure ranking/ordering helpers in `src/api/store/products/listing-sort.ts` and custom `GET /store/products` in `src/api/store/products/route.ts`, documented the contract in `src/api/openapi.ts`, and regenerated `apps/storefront/openapidoc.json` from an isolated local backend against `sep_integration_local` + Redis DB 15 (`STOREFRONT_OPENAPI_URL=http://127.0.0.1:9199/api-docs pnpm --filter @petshop/storefront fetch-openapi`).
+- Storefront (`apps/storefront`): Updated `src/queries/category-products.ts` (maps `created_at` -> `-created_at`, `price_asc`, `price_desc`, forwards `AbortSignal`, guards empty `nextPage`), `src/views/category/index.tsx` (normalizes `sortBy`), `src/lib/i18n/locales/fa/common.json` (`category.grid` strings), and `src/views/category/components/category-product-grid.tsx` (removed client sorting, deduplicates by `product.id` in backend response order, keeps loaded cards visible during next-page loading/error, and renders an inline RTL error alert with Retry).
+- Checks run and passed after edits:
+  - `pnpm --filter @petshop/backend test:unit -- src/api/store/products/__tests__/listing-sort.unit.spec.ts` -> 1 suite, 5 tests passed.
+  - Final API run with isolated PostgreSQL and Redis: `pnpm --filter @petshop/backend test:integration:http -- integration-tests/http/store-products-pagination.spec.ts` passed 3/3 tests. Coverage includes filtering before pagination, deterministic ties, both regional price directions, unavailable variants, the final partial page, missing pricing context, and ascending and descending product IDs via `order=id` and `order=-id`. The suite also checked the served `/api-docs` operation.
+  - The final OpenAPI `order` parameter is a string with default `-created_at`. It documents supported product fields, the `-` prefix for descending order, and both price modes. The snapshot was regenerated from the isolated backend after this update. Its diff is scoped to `GET /store/products`.
+  - `pnpm --filter @petshop/backend build` -> backend and admin builds succeeded.
+  - `pnpm --filter @petshop/storefront lint` -> passed with 0 lint errors.
+  - `pnpm --filter @petshop/storefront exec tsc --noEmit` -> passed with 0 TypeScript errors.
+  - Isolated Chrome (`PLAYWRIGHT_MODULE=... node scripts/test-home-category-browser.mjs`) -> 5/5 checks passed (preserving existing homepage & category sidebar/newest-append regression).
+  - Isolated Chrome (`PLAYWRIGHT_MODULE=... node scripts/test-category-pagination-browser.mjs`) passed 6/6 scenarios in the final rerun. In all three modes, page two appended in the expected order and the original cards kept their positions. The suite also verified category and sort resets, late-response isolation, and next-page error and retry.
+  - `git diff --check` -> clean (0 whitespace/conflict issues).
+- Unverified criteria: None.

@@ -1948,6 +1948,173 @@ const getManualOperation = (apiPath: string, method: HttpMethod): Partial<OpenAp
     } satisfies Partial<OpenApiOperation>
   }
 
+  if (apiPath === "/store/products" && method === "get") {
+    const stringOrStringArray = {
+      oneOf: [
+        { type: "string" },
+        { type: "array", items: { type: "string" } },
+      ],
+    }
+
+    return {
+      tags: ["Product"],
+      summary: "List published store products",
+      description: [
+        "Lists published products visible in the active sales channel(s), applying all category, tag, search, and product filters before sorting and pagination.",
+        "Defaults to newest first (created_at DESC, id ASC) when order is omitted or set to -created_at.",
+        "Supports order=price_asc and order=price_desc using the lowest effective regional price (integer Rial, irr) among purchasable variants (unmanaged inventory, allow_backorder, or inventory_quantity > 0 with a positive regional price); products without a priced purchasable variant are placed last in both price directions.",
+        "Equal timestamps and equal effective prices break ties deterministically by product ID ascending.",
+      ].join(" "),
+      security: [{ publishableApiKey: [] }],
+      parameters: [
+        {
+          name: "limit",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 0, default: 50 },
+          description: "Maximum number of products to return.",
+        },
+        {
+          name: "offset",
+          in: "query",
+          required: false,
+          schema: { type: "integer", minimum: 0, default: 0 },
+          description: "Number of products to skip before selecting the page.",
+        },
+        {
+          name: "order",
+          in: "query",
+          required: false,
+          schema: {
+            type: "string",
+            default: "-created_at",
+          },
+          description:
+            "Sort across the full filtered result before pagination. Use a supported product field such as id for ascending order or prefix it with - for descending order (for example, -id). Defaults to -created_at. Use price_asc or price_desc with regional pricing context to sort by the lowest purchasable regional price.",
+        },
+        {
+          name: "region_id",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description:
+            "Region identifier used to compute variant calculated_price values (integer Rial, irr). Required when order is price_asc or price_desc unless pricing context is derived from country_code or cart_id.",
+        },
+        {
+          name: "country_code",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "ISO-2 country code used for regional pricing and tax context.",
+        },
+        {
+          name: "province",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Province code used for regional tax context.",
+        },
+        {
+          name: "cart_id",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Optional cart ID used to derive pricing/tax context.",
+        },
+        {
+          name: "category_id",
+          in: "query",
+          required: false,
+          schema: stringOrStringArray,
+          description: "Filter by one or more active, non-internal product category IDs.",
+        },
+        {
+          name: "fields",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Comma-separated Medusa fields/relations selection (for example *variants.calculated_price,+variants.inventory_quantity).",
+        },
+        {
+          name: "q",
+          in: "query",
+          required: false,
+          schema: { type: "string" },
+          description: "Search query string.",
+        },
+        {
+          name: "handle",
+          in: "query",
+          required: false,
+          schema: stringOrStringArray,
+          description: "Filter by one or more product handles.",
+        },
+        {
+          name: "id",
+          in: "query",
+          required: false,
+          schema: stringOrStringArray,
+          description: "Filter by one or more product IDs.",
+        },
+        {
+          name: "sales_channel_id",
+          in: "query",
+          required: false,
+          schema: stringOrStringArray,
+          description: "Filter by sales channel ID(s) allowed by the publishable API key.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Paginated published products matching the filters in global sort order.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["products", "count", "offset", "limit"],
+                properties: {
+                  products: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["id", "title", "handle"],
+                      additionalProperties: true,
+                      properties: {
+                        id: { type: "string" },
+                        title: { type: "string" },
+                        handle: { type: "string" },
+                        created_at: { type: "string", format: "date-time" },
+                        updated_at: { type: "string", format: "date-time" },
+                        variants: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            additionalProperties: true,
+                          },
+                        },
+                      },
+                    },
+                  },
+                  count: { type: "integer" },
+                  offset: { type: "integer" },
+                  limit: { type: "integer" },
+                },
+              },
+            },
+          },
+        },
+        "400": createSchemaResponse(
+          "Validation error or missing regional pricing context for price sorting.",
+          "#/components/schemas/ErrorResponse",
+        ),
+        "401": createSchemaResponse("Authentication is missing or invalid.", "#/components/schemas/ErrorResponse"),
+        "403": createSchemaResponse("The authenticated principal is not allowed to access this resource.", "#/components/schemas/ErrorResponse"),
+        "404": createSchemaResponse("Resource not found.", "#/components/schemas/ErrorResponse"),
+        default: createSchemaResponse("Unexpected error response.", "#/components/schemas/ErrorResponse"),
+      },
+    } satisfies Partial<OpenApiOperation>
+  }
+
   return undefined
 }
 

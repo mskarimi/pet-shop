@@ -11,10 +11,14 @@ import {
   getCategoryHref,
   getCategoryTree,
 } from "@lib/util/category-navigation"
+import type { SortOptions } from "types/category-sort"
 import { DEFAULT_CATEGORY_SORT } from "./constants"
 import { CategoryProductsSection } from "@views/category/sections"
 import type { CategoryTemplateProps } from "./types"
 import { getDescendants } from "./utils"
+
+const isValidCategorySort = (value: unknown): value is SortOptions =>
+  value === "created_at" || value === "price_asc" || value === "price_desc"
 
 export default async function CategoryTemplate({
   category,
@@ -24,7 +28,8 @@ export default async function CategoryTemplate({
   countryCode,
   isCrawler,
 }: CategoryTemplateProps) {
-  const sort = sortBy || DEFAULT_CATEGORY_SORT
+  const validatedSort = isValidCategorySort(sortBy) ? sortBy : undefined
+  const sort = validatedSort ?? DEFAULT_CATEGORY_SORT
 
   if (!countryCode) notFound()
 
@@ -58,7 +63,7 @@ export default async function CategoryTemplate({
                   rootHandle,
                   categoryHandle: item.handle,
                   searchParams: new URLSearchParams(
-                    sortBy ? { sortBy } : undefined,
+                    validatedSort ? { sortBy: validatedSort } : undefined,
                   ),
                 })
               : undefined,
