@@ -138,7 +138,11 @@ See the [online payment flow](../../../docs/flows/online-payment.md) for the shi
 | ORDER-23 | Complete | HTTP tests verified both deadlines, dispatch spacing, delayed and competing workers, replacement cycles, and legacy 24-hour scheduling. |
 | ORDER-24 | Complete | HTTP tests covered all four outcome combinations and recovery. Chrome verified the Unpaid outcome in Admin and Storefront. Terminal unpaid cancellation generated no gateway refund request or wallet credit. |
 
-The full isolated SEP integration run with Chrome passed all 168 tests across 13 suites with zero failures or skips. The standalone Storefront TypeScript check passed with `pnpm --filter @petshop/storefront exec tsc --noEmit --incremental false`. Production rollout is pending.
+The full isolated SEP integration run with Chrome passed all 168 tests across 13 suites with zero failures or skips. The standalone Storefront TypeScript check passed with `pnpm --filter @petshop/storefront exec tsc --noEmit --incremental false`.
+
+Production verification for ORDER-21, ORDER-23, and ORDER-24 used release `17027ff`. The Backend deployment completed migrations and passed its health check before the separate Storefront deployment. Both health endpoints returned HTTP 200 after rollout. CMS retained its existing release.
+
+A read-only check of SEP order #2 in Medusa Admin verified that shipment remained on hold, the Unfulfilled Items section explained that the 24-hour follow-up inquiry was not due, and the next check was December 18, 2026 at 17:02:11 in the panel's displayed timezone. The order retained its previously assigned 24-hour schedule. The four +30/+60 outcome combinations remain verified by the isolated tests above. This production check used the existing order and initiated no payment, refund, or manual inquiry.
 
 ## SEP checkout return session recovery
 
