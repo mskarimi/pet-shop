@@ -19,29 +19,31 @@ const projectFiles = [
   "tsconfig.json",
 ]
 
-export function startFixtureStorefront(port, env) {
+export function startFixtureStorefront(port, env, options = {}) {
+  const mode = options.mode ?? process.env.STOREFRONT_MODE ?? "dev"
+  const isProd = mode === "prod"
   // Next's data cache and the navbar snapshot must belong to this fixture.
   const cwd = mkdtempSync(join(tmpdir(), "petshop-browser-"))
   try {
-    for (const name of projectFiles) {
+    const filesToCopy = isProd ? [...projectFiles, ".next"] : projectFiles
+    for (const name of filesToCopy) {
       cpSync(join(source, name), join(cwd, name), { recursive: true })
     }
     symlinkSync(join(source, "node_modules"), join(cwd, "node_modules"), "dir")
-    const processHandle = spawn(
-      "pnpm",
-      ["exec", "next", "dev", "-p", String(port), "-H", "127.0.0.1"],
-      {
-        cwd,
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-        env: {
-          ...env,
-          MINIO_PUBLIC_INTERNAL_URL: env.MEDUSA_INTERNAL_URL,
-          MINIO_MEDUSA_BUCKET: "fixture-commerce",
-          MINIO_STRAPI_BUCKET: "fixture-content",
-        },
+    const nextArgs = isProd
+      ? ["exec", "next", "start", "-p", String(port), "-H", "127.0.0.1"]
+      : ["exec", "next", "dev", "-p", String(port), "-H", "127.0.0.1"]
+    const processHandle = spawn("pnpm", nextArgs, {
+      cwd,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...env,
+        MINIO_PUBLIC_INTERNAL_URL: env.MEDUSA_INTERNAL_URL,
+        MINIO_MEDUSA_BUCKET: "fixture-commerce",
+        MINIO_STRAPI_BUCKET: "fixture-content",
       },
-    )
+    })
     return {
       processHandle,
       async stop() {

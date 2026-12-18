@@ -35,7 +35,7 @@ export default async function Footer() {
   ]
 
   return (
-    <footer className="w-full border-t border-border bg-muted/50">
+    <footer className="w-full border-t border-border bg-muted/50 [overflow-anchor:none]">
       <div className="content-container flex w-full flex-col">
         <ServiceHighlights />
 
